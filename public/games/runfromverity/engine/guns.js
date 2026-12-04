@@ -1,0 +1,389 @@
+// Run from Verity — the guns. Shared by the server (which runs every shot) and the browsers (which draw them, play
+// them and aim them), like maze.js.
+//
+// He has HP health: five "wounds" of WOUND each, and every part of him takes it off him, by where the bullet lands
+// (HIT): his head the whole of a hit (the laser carbine you start with takes a wound a headshot, so five put him
+// down), his torso half, an arm or a leg a little. His arms and legs also take LIMB.hp each (one carbine hit) before
+// they go limp, which slows him right down until they grow back. The other guns trade that off different ways (and
+// cost money: bought in Upgrade Development, engine/tree.js). Ammo is worked out from the round's carbine ammo (the
+// difficulty and the ammo setting), so every gun starts with about the same amount of damage in it, and an ammo box is
+// worth about a wound whatever you carry.
+
+export const HP = 500; // (300 till 2026-11-17, when only headshots counted: his torso and limbs taking it too, the bot sims needed more)
+export const WOUND = 100;
+/**
+ * How much of a hit comes off his health, by where it lands: his head all of it, his torso half, an arm or a leg a
+ * little (a limb mostly slows him: LIMB). disguise: × all of it while Falsity looks like one of them (shooting
+ * "one of them" is a risk for him to take, not a free pass), where it lands on the shape he's in.
+ */
+export const HIT = { head: 1, body: 0.5, limb: 0.15, disguise: 1.25 };
+/** What a hit's location is called on the screen (the hit marker): his body is his torso. */
+export const partName = (k, li = null) => (k === 'limb' ? LIMB.names[li] || 'limb' : k === 'body' ? 'torso' : k);
+/**
+ * Below a third of his health he's too hurt for most of his abilities: only his ball (form) and his kill (the lunge;
+ * a grab and the meal aren't abilities) still work, until he heals back over it.
+ */
+export const WEAK = { below: 1 / 3, ok: ['form', 'lunge'] };
+export const weak = (hp, max) => hp > 0 && hp < max * WEAK.below;
+/**
+ * His limbs, in the order his body keeps them (monster.js): left arm, right arm, left leg, right leg. Each takes hp
+ * before it goes limp; it grows back regrow ms later. With limbs down he's slower: speed[how many are down].
+ */
+export const LIMB = { hp: 100, regrow: 15_000, speed: [1, 0.5, 0.3, 0.18, 0.1], names: ['left arm', 'right arm', 'left leg', 'right leg'] };
+/**
+ * A bullet goes through his arms, legs and body and on into whatever of him is behind them on the same line (a leg,
+ * then his head); his head is where it stops. Each limb it goes through leaves it limb of its strength, his body
+ * body of it (a gun with its own pierce keeps that much through anything: the sniper's round doesn't slow down).
+ */
+export const PIERCE = { limb: 0.7, body: 0.5 };
+/** How much of a bullet from gun g is left after going through `part` ('limb' or 'body'). */
+export const pierceKeep = (g, part) => (g.pierce != null ? g.pierce : PIERCE[part] ?? 1);
+/** A leg down: he can't lunge (each: when it grows back, 0 if it's fine). */
+export const legDown = (limbs, now) => Boolean(limbs && (limbs[2] > now || limbs[3] > now));
+/** How fast he can go with these limbs (each one: when it grows back, 0 if it's fine) at time now. */
+export const limbSpeed = (limbs, now) => LIMB.speed[(limbs || []).filter((u) => u > now).length];
+
+/**
+ * His shape for bullets, pose by pose, measured off his rig (public/games/verity/engine/monster.js) so a bullet finds
+ * him where everyone sees him: [forward, up, out to the side] from his hips, metres. body/head: [from, to, radius];
+ * arm/leg: shoulder or hip, elbow or knee, hand or foot (the left one: the right's the mirror). Crawling (and anything
+ * else he's up and about doing), and eating (down over them, his face in theirs).
+ */
+const SHAPE = {
+  crawl: {
+    body: [[-1.05, 1.85], [0.85, 2.0], 0.42], head: [[1.74, 1.62], [1.78, 2.1], 0.3],
+    arm: [[0.65, 2.03, -0.48], [1.51, 1.21, -1.26], [2.05, 0.05, -0.95]], leg: [[-0.97, 1.8, -0.21], [-1.9, 1.54, -1.64], [-1.95, 0.1, -0.8]],
+  },
+  eat: {
+    body: [[-1.0, 1.45], [0.85, 1.12], 0.4], head: [[1.1, 0.3], [1.5, 0.42], 0.32],
+    arm: [[0.68, 1.12, -0.48], [1.28, 0.66, -1.68], [1.33, 0.05, -0.52]], leg: [[-0.92, 1.51, -0.21], [-1.84, 1.53, -1.66], [-1.93, 0.1, -0.82]],
+  },
+};
+/** Where his neck leaves his shoulders (crawling), and how far it stretches down to someone he's pinned. */
+const NECK = { at: [0.8, 2.08], reach: 1.86 };
+/** Falsity looking like one of them: a person's shape (engine/figures.js makeHider), facing the same way he is. */
+const PERSON = {
+  body: [[0, 0.95], [0, 1.36], 0.19], head: [[0, 1.62], [0, 1.72], 0.13], // (apart: a bullet at the face is a headshot)
+  arm: [[0, 1.43, -0.2], [0.1, 1.18, -0.24], [0.22, 1.32, -0.06]], leg: [[0, 0.86, -0.09], [0.01, 0.46, -0.1], [0, 0.06, -0.09]],
+};
+const LIMB_R = 0.17; // (a little more than his arms and legs are thick: they're thin)
+/** His ball (forms.js): its middle, and how close a bullet has to come to it. */
+export const BALL_HIT = { y: 0.25, r: 0.3 };
+
+/**
+ * The bits of him a bullet can hit: [a, b, radius, 'head'|'body'|'limb', li] (li: which limb, LIMB's order; each limb
+ * two pieces, bent at the elbow or knee), a and b points in the world. Shared by the server (which decides) and the
+ * browsers (where a shot's streak stops), so they agree. o: { x, z, yaw, st: his state, form ('ball': just the ball,
+ * a head of sorts: his old face), dead: [4] true for a limb that's down (it hangs limp somewhere else: nothing of it to
+ * hit where it stood), bulk: × his body's width (Obesity), pin: how far in front of his hips the one he's pinned is
+ * (m: his neck stretches down to them, his arms come round either side of them), dis: Falsity looking like one of
+ * them (a person's shape) }.
+ */
+export function bodyParts(o) {
+  const { x, z, yaw = 0, st = 'hunt', form = 'big', dead = null, bulk = 1, pin = null, dis = false } = o;
+  if (form === 'ball' && !dis) return [[[x, BALL_HIT.y, z], [x, BALL_HIT.y + 0.001, z], BALL_HIT.r, 'head']];
+  const f = [-Math.sin(yaw), -Math.cos(yaw)]; const s = [-f[1], f[0]]; // (forward, and his right)
+  const at = (p, flip = 1) => [x + f[0] * p[0] + s[0] * (p[2] || 0) * flip, p[1], z + f[1] * p[0] + s[1] * (p[2] || 0) * flip];
+  const out = [];
+  const limbs = (sh) => {
+    for (let li = 0; li < 4; li++) {
+      if (dead && dead[li]) continue;
+      const [j0, j1, j2] = li < 2 ? sh.arm : sh.leg; const flip = li % 2 ? -1 : 1; // (0, 2: left; 1, 3: the right, mirrored)
+      out.push([at(j0, flip), at(j1, flip), LIMB_R * (dis ? 0.5 : 1), 'limb', li], [at(j1, flip), at(j2, flip), LIMB_R * (dis ? 0.5 : 1), 'limb', li]);
+    }
+  };
+  if (dis) {
+    out.push([at(PERSON.body[0]), at(PERSON.body[1]), PERSON.body[2], 'body'], [at(PERSON.head[0]), at(PERSON.head[1]), PERSON.head[2], 'head']);
+    limbs(PERSON);
+    return out;
+  }
+  if (st === 'down') {
+    // flat on his front: hips behind, chest and head in front, chin on the floor (he can't be hurt down there)
+    return [
+      [at([-1.0, 0.6]), at([0.9, 0.5]), 0.36 * bulk, 'body'], [at([1.85, 0.32]), at([2.0, 0.3]), 0.3, 'head'],
+      [at([0.8, 0.5, -0.5]), at([1.4, 0.05, -1.5]), 0.13, 'limb', 0], [at([0.8, 0.5, 0.5]), at([1.8, 0.05, 1.45]), 0.13, 'limb', 1],
+    ].filter((p) => !(p[3] === 'limb' && dead && dead[p[4]]));
+  }
+  const sh = st === 'eat' ? SHAPE.eat : SHAPE.crawl;
+  out.push([at(sh.body[0]), at(sh.body[1]), sh.body[2] * bulk, 'body']);
+  if (st === 'grab' && pin != null) {
+    // pinning someone: his neck stretched down to them, his face at theirs, his arms either side of them
+    const b = Math.max(1.2, Math.min(2.6, pin));
+    const dx = b - NECK.at[0]; const dy = 0.5 - NECK.at[1]; const d = Math.hypot(dx, dy); const k = Math.min(1, NECK.reach / d);
+    const P = [NECK.at[0] + dx * k, NECK.at[1] + dy * k];
+    out.push([at([P[0], P[1] - 0.2]), at([P[0] + 0.25, P[1] + 0.3]), 0.3, 'head']);
+    limbs({ arm: [[0.65, 2.04, -0.48], [1.0 + 0.36 * b, 1.62, -(1.95 - 0.31 * b)], [b, 0.75, -0.4]], leg: SHAPE.crawl.leg });
+    return out;
+  }
+  out.push([at(sh.head[0]), at(sh.head[1]), sh.head[2], 'head']);
+  limbs(sh);
+  return out;
+}
+
+/**
+ * mode: 'semi' (a shot per click), 'auto' (hold the trigger), 'pump' (a shot per click, then a pump), 'bolt' (one
+ *   round loaded at a time: reloading chambers the next), 'spin' (hold: the barrels spin up, then a stream),
+ *   'orbital' (paints a target for the satellite), 'flame' (hold: a stream of fire, worked out on the server every
+ *   flame.tickMs along where you look: reach m long, cone [radius at the nozzle, + per metre], the stream's axis
+ *   following your aim at up to steer rad/s; dmg is one tick at full heat on his head (G.HIT does the rest, the best
+ *   part in it counting), the heat falling from 1 within flame.near to flame.end at its reach; a limb in it takes
+ *   flame.limb of a tick on its own health; flame.burn × dmg a second for flame.burnMs after; a round is a tick of
+ *   fuel, mag a tank, fullStart: you start with the tank full; flame.ignite ms to come up to heat, flame.tail ms of
+ *   it dying away; a gunshot alert every flame.alert ms; one hit a target every flame.hitEvery ms for the stats),
+ *   'rpg' (a rocket: it flies, and goes off where it lands; windMs into
+ *   the trigger pull it leaves the tube, the rest is the launcher settling; rocket: { speed m/s, radius of the blast,
+ *   hp: × his health a blast right on him takes, limb: what a limb right by it takes (LIMB.hp tears it out), push: how
+ *   far it shoves you back (m, over pushMs), daze: how close you can be to it and not be knocked silly }).
+ * dmg: per hit (per pellet, for pellets > 1); fireMs: the fastest it fires; mag; reloadMs (per shell when shells);
+ * spread (radians): [hip, with the laser on, aiming]; bloom: [per shot from the hip, per shot aiming, most, settles
+ *   per second]; climb: how far a shot kicks the barrel up [hip, aiming]; zoom: aiming narrows the view to
+ *   (1 − zoom); sight: what aiming looks like ('scope', 'holo', 'sniper', 'irons', 'none'); adsSpeed: how fast it
+ *   comes up; loud: how far away he hears it (m); ammo: how much you get, relative to the damage; perRound: the
+ *   damage one round is worth, for the ammo sums (default dmg × pellets); box: rounds in an ammo box (fixed);
+ *   speed: how fast you move carrying it; price: dollars (staffOnly: only staff can hand it out); pierce: what's left
+ *   of a bullet after going through a limb or his body (default PIERCE).
+ */
+export const GUNS = {
+  carbine: {
+    id: 'carbine', name: 'Laser Carbine', short: 'CARBINE', icon: '🔫', price: 0,
+    blurb: 'The one you came in with. Semi-automatic with a scope: {shots}.',
+    mode: 'semi', dmg: 120, perRound: 100, fireMs: 150, mag: 8, reloadMs: 1900, // (dmg ×1.2 at the owner's ask, 2026-12-03; perRound keeps the ammo as it was)
+    spread: [0.032, 0.018, 0.004], bloom: [0.016, 0.005, 0.07, 0.11], climb: [0.026, 0.016],
+    zoom: 0.6, sight: 'scope', adsSpeed: 5.5, loud: 48, ammo: 1, speed: 1,
+  },
+  pistol: {
+    id: 'pistol', name: 'Suppressed Pistol', short: 'PISTOL', icon: '🤫', price: 400,
+    blurb: 'Quiet: he only hears it from close by. Light and quick to aim, with plenty of rounds. {Shots}.',
+    mode: 'semi', dmg: 60, perRound: 50, fireMs: 120, mag: 12, reloadMs: 1300, // (dmg ×1.2 at the owner's ask, 2026-12-03; perRound keeps the ammo as it was)
+    spread: [0.026, 0.016, 0.007], bloom: [0.012, 0.006, 0.05, 0.16], climb: [0.018, 0.012],
+    zoom: 0.25, sight: 'irons', adsSpeed: 9, loud: 14, ammo: 1.25, speed: 1.06,
+  },
+  revolver: {
+    id: 'revolver', name: 'Magnum Revolver', short: 'MAGNUM', icon: '🤠', price: 900,
+    blurb: 'Six heavy rounds: {shots}. It kicks like a mule and it\'s slow to reload.',
+    mode: 'semi', dmg: 180, perRound: 150, fireMs: 420, mag: 6, reloadMs: 2700, // (dmg ×1.2 at the owner's ask, 2026-12-03; perRound keeps the ammo as it was)
+    spread: [0.03, 0.02, 0.006], bloom: [0.03, 0.012, 0.08, 0.12], climb: [0.085, 0.06],
+    zoom: 0.3, sight: 'irons', adsSpeed: 6.5, loud: 58, ammo: 1.1, speed: 1.03,
+  },
+  shotgun: {
+    id: 'shotgun', name: 'Pump Shotgun', short: 'SHOTGUN', icon: '💥', price: 750,
+    blurb: 'Eight pellets a shell: brutal up close, harmless far away. {Shots}. A close blast stops him in his tracks.',
+    mode: 'pump', dmg: 24, pellets: 8, near: 7, far: 24, fireMs: 780, mag: 5, reloadMs: 520, shells: true,
+    spread: [0.085, 0.075, 0.06], bloom: [0, 0, 0, 1], climb: [0.075, 0.055],
+    zoom: 0.15, sight: 'irons', adsSpeed: 6, loud: 50, ammo: 1.3, perRound: 150, speed: 1, stagger: 900, // (dmg ×1.2: 20 → 24 a pellet, 2026-12-03)
+  },
+  rifle: {
+    id: 'rifle', name: 'Assault Rifle', short: 'RIFLE', icon: '🪖', price: 1000,
+    blurb: 'Fully automatic: hold the trigger down. Each hit only stings: {shots}.',
+    mode: 'auto', dmg: 24, perRound: 20, fireMs: 95, mag: 30, reloadMs: 2200, // (dmg ×1.2 at the owner's ask, 2026-12-03; perRound keeps the ammo as it was)
+    spread: [0.03, 0.016, 0.006], bloom: [0.007, 0.0028, 0.055, 0.14], climb: [0.011, 0.007],
+    zoom: 0.45, sight: 'holo', adsSpeed: 6, loud: 52, ammo: 1.5, speed: 0.98,
+  },
+  minigun: {
+    id: 'minigun', name: 'Minigun', short: 'MINIGUN', icon: '🌀', price: 3000,
+    blurb: 'Hold to spin it up, then a wall of lead: {shots}. Heavy: you walk slowly, and you can\'t run or aim while it spins.',
+    mode: 'spin', dmg: 12, perRound: 10, fireMs: 45, spinMs: 650, mag: 150, reloadMs: 4800, // (dmg ×1.2 at the owner's ask, 2026-12-03; perRound keeps the ammo as it was)
+    spread: [0.05, 0.045, 0.05], bloom: [0.002, 0.002, 0.03, 0.2], climb: [0.004, 0.004],
+    zoom: 0, sight: 'none', adsSpeed: 0, loud: 65, ammo: 2.2, speed: 0.72,
+  },
+  flamer: {
+    id: 'flamer', name: 'Flamethrower', short: 'FLAMER', icon: '🔥', price: 3200,
+    blurb: 'It sprays, it doesn\'t shoot: hold the trigger for a stream of fire {fire}. Walls, blocks, doors and anything on the floor stop it. Heavy (no running while it\'s going, no aiming), and loud: nothing quiets that roar.',
+    mode: 'flame', dmg: 28, perRound: 14, ammo: 3, mag: 130, fullStart: true, reloadMs: 3400, fireMs: 100,
+    reach: 7.5, cone: [0.12, 0.11], steer: 9, shake: 1, blue: 0, // (blue: the ★ blue flame's extra heat, engine/tree.js)
+    flame: { tickMs: 100, near: 2, end: 0.35, limb: 0.6, burn: 0.43, burnMs: 3000, burnEvery: 500, ignite: 200, tail: 300, alert: 1500, hitEvery: 1000 },
+    spread: [0, 0, 0], bloom: [0, 0, 0, 1], climb: [0.002, 0.002],
+    zoom: 0, sight: 'none', adsSpeed: 0, loud: 46, speed: 0.92, beam: 'none',
+  },
+  sniper: {
+    id: 'sniper', name: 'Sniper Rifle', short: 'SNIPER', icon: '🎯', price: 2200, // (off: true made it unavailable 2026-12-02 to 12-03, while it was reworked)
+    blurb: '{Shots}. Its round goes through an arm or a leg without slowing down. It holds one round at a time, and an ammo box only gives you one.',
+    mode: 'bolt', dmg: 240, perRound: 300, headFrac: 0.8, fireMs: 1200, mag: 1, reloadMs: 1500, box: 1, pierce: 1, // (×0.8, 2026-12-03: 300 → 240, and a headshot 80% of his health, not all of it. headFrac: of his health, a headshot)
+    spread: [0.1, 0.08, 0], bloom: [0, 0, 0, 1], climb: [0.11, 0.08],
+    zoom: 0.86, sight: 'sniper', adsSpeed: 3.6, loud: 75, ammo: 1, speed: 0.95,
+  },
+  rpg: {
+    id: 'rpg', name: 'Rocket Launcher', short: 'RPG', icon: '🚀', price: 3600,
+    blurb: 'One rocket at a time, and hardly any of them: a rocket in his head takes 80% of his health, and one in his body, or anywhere near him, blows him apart, tearing his arms and legs out so he crawls. The blast hurts him through anything close, and knocks a hole in the walls right next to it. It takes a second to fire (it goes off halfway), and it shoves you back.',
+    mode: 'rpg', dmg: 400, headFrac: 0.8, fireMs: 1000, windMs: 500, mag: 1, reloadMs: 2600, box: 1, perRound: 300,
+    spread: [0.05, 0.04, 0.01], bloom: [0, 0, 0, 1], climb: [0.14, 0.1],
+    zoom: 0.3, sight: 'irons', adsSpeed: 3.2, loud: 80, ammo: 1, speed: 0.9, stagger: 1400, // (ammo: as many rockets as the sniper gets rounds. ×0.8, 2026-12-03: dmg 500 → 400, a direct hit to the head 80% of his health (headFrac), the blast 0.6 → 0.48 of it and 260 → 208 to a limb)
+    rocket: { speed: 38, radius: 4, hp: 0.48, limb: 208, push: 1.4, pushMs: 260, daze: 2.4, wallRadius: 0.9 }, // (wallRadius: walls within it come down; TNT's 1.7)
+  },
+  orbital: {
+    id: 'orbital', name: 'Orbital Strike Cannon', short: 'ORBITAL', icon: '🛰️', price: null, staffOnly: true,
+    blurb: 'Staff only. Paint a target, and the sky opens: a crossfire of lasers erases whatever is there, walls and all. No recharge: call them down as fast as you can click.',
+    mode: 'orbital', dmg: HP, fireMs: 120, mag: null, reloadMs: 0, delayMs: 1700, radius: 4.6, wallRadius: 3.4,
+    spread: [0, 0, 0], bloom: [0, 0, 0, 1], climb: [0.03, 0.02],
+    zoom: 0.4, sight: 'holo', adsSpeed: 5, loud: 0, ammo: 1, speed: 1,
+  },
+};
+
+/**
+ * The quick melee (the melee key, any gun): a punch, or a shoulder with your hands full, at whatever of him is right in
+ * front of you. reach (m, from you to the nearest bit of him) and arc (radians either side of where you face); frac: of
+ * his health it takes (an eighth); push: m he's shoved back; flinch ms; cd: ms between swings; ms: how long the swing
+ * looks (the browser).
+ */
+export const MELEE = { reach: 1.5, arc: 1.1, frac: 1 / 8, push: 0.5, flinch: 500, cd: 800, ms: 380 };
+
+/** The order they're shown in. */
+export const ORDER = ['carbine', 'pistol', 'revolver', 'shotgun', 'rifle', 'minigun', 'flamer', 'sniper', 'rpg', 'orbital'];
+export const DEFAULT_GUN = 'carbine';
+
+export const gunOf = (id) => GUNS[id] || GUNS[DEFAULT_GUN];
+
+/** Is it unavailable right now (off: being reworked)? Nobody can buy, pick, upgrade or carry it: they get the carbine. */
+export const gunOff = (id) => Boolean(GUNS[id] && GUNS[id].off);
+export const OFF_TEXT = 'Unavailable right now: it\'s being reworked.';
+/** Is it off for this player (their wallet view)? Off, and they're not staff and staff didn't give it to them. */
+export const gunBlocked = (w, id, gameId = 'runfromverity') => gunOff(id) && !(w && (w.staff || ((w.gifts || {})[gameId] || []).includes(id)));
+
+/** The damage one round of this gun is worth (for working out how much ammo it gets). */
+const worth = (g) => g.perRound || g.dmg * (g.pellets || 1);
+
+/** This gun's rounds for the same damage as `carbine` carbine rounds (at least one, if there were any). */
+export function roundsFor(id, carbine) {
+  const g = gunOf(id);
+  if (g.mag == null) return Infinity;
+  if (!(carbine > 0)) return 0;
+  return Math.max(1, Math.round((carbine * WOUND) / worth(g) * g.ammo));
+}
+
+/**
+ * What you start the round with: [loaded, spare]. carbine: the round's carbine ammo [loaded, spare] (from the
+ * difficulty and the ammo setting); the same share of it starts in the gun. mag: a bigger magazine than the gun's own
+ * (an upgrade: engine/tree.js), and its extra rounds start in it too (out of the same total).
+ */
+export function startAmmo(id, carbine, mag = null) {
+  const g = gunOf(id);
+  if (g.mag == null) return [Infinity, 0];
+  const cap = mag == null ? g.mag : mag;
+  const total = roundsFor(id, carbine[0] + carbine[1]);
+  if (g.fullStart) { const l = Math.min(cap, total); return [l, total - l]; } // (a tank: you come in with it full, as far as the round's fuel goes)
+  const share = carbine[0] + carbine[1] > 0 ? carbine[0] / (carbine[0] + carbine[1]) : 1;
+  const loaded = Math.min(cap, total, Math.max(1, Math.round(total * share)) + Math.max(0, cap - g.mag));
+  return [loaded, total - loaded];
+}
+
+/** Rounds in an ammo box for this gun (a box is worth `carbine` carbine rounds). */
+export function boxRounds(id, carbine) {
+  const g = gunOf(id);
+  if (g.mag == null) return 0;
+  return g.box || roundsFor(id, carbine);
+}
+
+/** How many carbine rounds this gun's rounds are worth (what's left in a gun spills out as an ammo box). */
+export function toCarbine(id, rounds) {
+  const g = gunOf(id);
+  if (g.mag == null || !(rounds > 0)) return 0;
+  return Math.round((rounds * worth(g)) / WOUND / g.ammo);
+}
+
+/** The most spare rounds you can carry. */
+export function maxReserve(id) {
+  const g = gunOf(id);
+  return g.mag == null ? 0 : Math.min(999, roundsFor(id, 96));
+}
+
+/** How much a pellet (or a bullet) still hurts at distance t (the shotgun's fall off; nothing else does). */
+export function falloff(id, t) {
+  const g = gunOf(id);
+  if (!g.near) return 1;
+  if (t <= g.near) return 1;
+  if (t >= g.far) return 0;
+  return 1 - ((t - g.near) / (g.far - g.near)) * 0.8;
+}
+
+/** Headshots to put him down (for the armory: on a small team; a bigger one gives him more). */
+export const hitsToDown = (id) => shotsToDown(id).head;
+/** Hits (blasts, for a shotgun: about half its pellets land on a limb) to take out a limb. */
+export const hitsToLimb = (id) => { const g = gunOf(id); return Math.ceil(LIMB.hp / (g.dmg * (g.pellets ? Math.ceil(g.pellets / 2) : 1))); };
+
+/**
+ * Hits to put him down by where they land (on a small team: a bigger one gives him more; a shotgun's: blasts with every
+ * pellet in), and what a hit on an arm or a leg takes off his health (it's mostly there to slow him: hitsToLimb takes
+ * one out). From HP and HIT, so the guns' blurbs and the guide stay right if either changes.
+ */
+export function shotsToDown(id, hp = HP) {
+  const g = gunOf(id); const hit = g.dmg * (g.pellets || 1);
+  return { head: Math.ceil(hp / Math.max(hit * HIT.head, g.headFrac ? hp * g.headFrac : 0)), body: Math.ceil(hp / (hit * HIT.body)), limb: Math.round(hit * HIT.limb) };
+}
+const WORDS = ['no', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten', 'eleven', 'twelve'];
+const say = (n) => WORDS[n] || String(n);
+/** "five headshots or ten to the torso put him down, and one hit on an arm or a leg takes it out (and 15 of his 500 health)". */
+export function shotsText(id) {
+  const g = gunOf(id); const k = shotsToDown(id); const limb = hitsToLimb(id); const hit = g.pellets ? 'blast' : 'hit';
+  const head = k.head === 1 ? `one ${g.pellets ? 'blast to the head' : 'headshot'}` : `${say(k.head)} ${g.pellets ? 'blasts to the head' : 'headshots'}`;
+  return `${head} or ${say(k.body)} to the torso put${k.head === 1 && k.body === 1 ? 's' : ''} him down, and ${limb === 1 ? `one ${hit}` : `${say(limb)} ${hit}s`} on an arm or a leg take${limb === 1 ? 's' : ''} it out (and ${k.limb} of his ${HP} health)`;
+}
+
+// ------------------------------------------------------------ the flamethrower's stream (shared: the server hurts with
+// it, the browsers draw it and say its numbers)
+/** How hot the stream is t m along it: 1 within flame.near, falling straight to flame.end at its reach (0 past it). */
+export function flameHeat(g, t) {
+  const F = g.flame;
+  if (t <= F.near) return 1;
+  if (t > g.reach) return 0;
+  return 1 - ((t - F.near) / Math.max(0.01, g.reach - F.near)) * (1 - F.end);
+}
+/** How wide the stream is (its radius, m) t m along it. */
+export const flameRadius = (g, t) => g.cone[0] + g.cone[1] * t;
+/** Coming up to heat: the first flame.ignite ms after the trigger's pulled, 0.4 → 1. */
+export const flameIgnite = (g, ms) => Math.min(1, 0.4 + 0.6 * Math.max(0, ms) / Math.max(1, g.flame.ignite));
+/**
+ * The stream's axis turning toward where you aim (dir, aim: unit vectors) by at most steer rad/s over dt s: it lags a
+ * swing a little, like a liquid would. Returns a new unit vector.
+ */
+export function flameSteer(dir, aim, dt, steer) {
+  const dot = Math.max(-1, Math.min(1, dir[0] * aim[0] + dir[1] * aim[1] + dir[2] * aim[2]));
+  const ang = Math.acos(dot); const most = steer * dt;
+  if (ang <= most || ang < 1e-4) return aim.slice();
+  const k = most / ang; // (a straight blend: close enough over a tick)
+  const out = [dir[0] + (aim[0] - dir[0]) * k, dir[1] + (aim[1] - dir[1]) * k, dir[2] + (aim[2] - dir[2]) * k];
+  const l = Math.hypot(out[0], out[1], out[2]) || 1;
+  return [out[0] / l, out[1] / l, out[2] / l];
+}
+/** Health off him a second of full-on fire with this part of him the best in it ('head' | 'body' | 'limb'), at heat. */
+export const flamePerSec = (id, part = 'head', heat = 1) => { const g = gunOf(id); return g.dmg * HIT[part] * heat * (1000 / g.flame.tickMs); };
+/**
+ * Seconds of full-on fire to put him down (a small team: hp), with his head in it or only his torso, up close and at
+ * the far end; and the tank's seconds.
+ */
+export function fireToDown(id, hp = HP) {
+  const g = gunOf(id); const t = (part, heat) => Math.round((hp / flamePerSec(id, part, heat)) * 10) / 10;
+  return { head: t('head', 1), body: t('body', 1), headFar: t('head', g.flame.end), bodyFar: t('body', g.flame.end), tank: Math.round((g.mag * g.flame.tickMs) / 100) / 10 };
+}
+const secs = (n) => `${n % 1 ? n.toFixed(1) : n} second${n === 1 ? '' : 's'}`;
+/** "7.5 m long: up close about 1.8 seconds on his head or 3.6 on his torso put him down…" (the blurb's {fire}). */
+export function fireText(id) {
+  const g = gunOf(id); const k = fireToDown(id);
+  return `${g.reach} m long that widens as it goes and cools toward the end: up close about ${secs(k.head)} with his head in it or ${k.body} on his torso put him down (${k.headFar} and ${k.bodyFar} at the far end), an arm or a leg in it goes limp in under a second, and he burns for ${g.flame.burnMs / 1000} more after. A tank lasts ${secs(k.tank)}; swapping it takes a while`;
+}
+
+for (const g of Object.values(GUNS)) {
+  if (!g.blurb.includes('{')) continue;
+  if (g.mode === 'flame') { g.blurb = g.blurb.replace('{fire}', fireText(g.id)); continue; }
+  const t = shotsText(g.id);
+  g.blurb = g.blurb.replace('{shots}', t).replace('{Shots}', t[0].toUpperCase() + t.slice(1));
+}
+
+/** Directions for a shot's pellets: `n` directions in a cone of `spread` around `dir` (unit). */
+export function pelletDirs(dir, n, spread, rnd = Math.random) {
+  const out = [];
+  // two axes across the shot
+  const up = Math.abs(dir[1]) > 0.95 ? [1, 0, 0] : [0, 1, 0];
+  let ax = [dir[1] * up[2] - dir[2] * up[1], dir[2] * up[0] - dir[0] * up[2], dir[0] * up[1] - dir[1] * up[0]];
+  const al = Math.hypot(...ax) || 1;
+  ax = ax.map((v) => v / al);
+  const ay = [dir[1] * ax[2] - dir[2] * ax[1], dir[2] * ax[0] - dir[0] * ax[2], dir[0] * ax[1] - dir[1] * ax[0]];
+  for (let i = 0; i < n; i++) {
+    // spread evenly round a ring, a little random, so a shell's pattern is a pattern
+    const a = (i / n) * Math.PI * 2 + rnd() * 0.8;
+    const r = spread * (i === 0 ? rnd() * 0.25 : 0.45 + rnd() * 0.55);
+    const d = dir.map((v, k) => v + ax[k] * Math.cos(a) * r + ay[k] * Math.sin(a) * r);
+    const l = Math.hypot(...d);
+    out.push(d.map((v) => v / l));
+  }
+  return out;
+}

@@ -1,0 +1,5 @@
+{
+  "type": "module",
+  "private": true,
+  "description": "Lets the Bullis Games server import these browser modules (shared house layout, line of sight, pathfinding)."
+}

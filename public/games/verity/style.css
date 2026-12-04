@@ -1,0 +1,268 @@
+/* Verity — a quiet, clean office HUD in his yellow. Most of it fades away so the floor (and he) do the talking. */
+.vy {
+  position: relative; width: 100%; height: min(78vh, 760px); min-height: 420px; overflow: hidden;
+  background: #000; border-radius: 18px; user-select: none; -webkit-user-select: none;
+  font-family: 'Helvetica Neue', Helvetica, Arial, system-ui, sans-serif, "Noto Color Emoji"; color: #e2e0d8;
+  --vy-yellow: #f2c40c;
+}
+.vy:fullscreen { height: 100vh; border-radius: 0; }
+.vy-canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; outline: none; cursor: crosshair; }
+
+.vy-dot { position: absolute; left: 50%; top: 50%; width: 4px; height: 4px; margin: -2px 0 0 -2px; border-radius: 50%; background: rgba(240, 236, 220, 0.45); z-index: 4; pointer-events: none; transition: transform 0.15s, background 0.15s; }
+.vy-dot.on { transform: scale(2); background: rgba(250, 245, 230, 0.9); }
+.vy-ring {
+  position: absolute; left: 50%; top: 50%; width: 34px; height: 34px; margin: -17px 0 0 -17px; border-radius: 50%; z-index: 4; pointer-events: none; opacity: 0;
+  background: conic-gradient(var(--vy-yellow) var(--p, 0deg), rgba(255, 255, 255, 0.12) 0);
+  -webkit-mask: radial-gradient(circle, transparent 12px, #000 13px); mask: radial-gradient(circle, transparent 12px, #000 13px);
+}
+.vy-ring.on { opacity: 1; }
+.vy-prompt {
+  position: absolute; left: 50%; top: calc(50% + 30px); transform: translateX(-50%); z-index: 4; pointer-events: none;
+  font-size: 14px; letter-spacing: 0.03em; color: rgba(240, 236, 224, 0.92); text-shadow: 0 1px 6px #000; opacity: 0; transition: opacity 0.15s; white-space: nowrap;
+}
+.vy-prompt.on { opacity: 1; }
+
+.vy-cores, .vy-clock {
+  position: absolute; top: 14px; z-index: 4; pointer-events: none; font-size: 14px; letter-spacing: 0.04em;
+  color: rgba(232, 228, 214, 0.78); text-shadow: 0 1px 8px #000;
+}
+.vy-cores { left: 18px; }
+.vy-cores.done { color: #8fe29a; }
+.vy-cores-open { color: #8fe29a; }
+.vy-clock { right: 18px; text-align: right; font-variant-numeric: tabular-nums; }
+.vy-time { font-size: 18px; font-weight: 300; letter-spacing: 0.08em; }
+.vy-count { margin-top: 2px; font-size: 12px; color: rgba(242, 196, 12, 0.75); letter-spacing: 0.06em; }
+
+.vy-rec {
+  position: absolute; top: 14px; left: 50%; transform: translateX(-50%); z-index: 4; pointer-events: none; display: flex; align-items: center; gap: 6px;
+  font: 600 12px/1 'Courier New', monospace, "Noto Color Emoji"; letter-spacing: 0.2em; color: #ff4a3a; opacity: 0; transition: opacity 0.2s; text-shadow: 0 0 8px rgba(255, 40, 20, 0.6);
+}
+.vy-rec.on { opacity: 1; }
+.vy-rec-dot { width: 9px; height: 9px; border-radius: 50%; background: #ff3a2a; box-shadow: 0 0 8px #ff2010; animation: vy-blink 1s steps(2) infinite; }
+@keyframes vy-blink { 50% { opacity: 0.2; } }
+
+.vy-friend { position: absolute; left: 14px; bottom: 44px; z-index: 4; pointer-events: none; display: flex; align-items: center; gap: 10px; opacity: 0.9; }
+.vy-friend-face { width: 38px; height: 38px; filter: drop-shadow(0 0 6px rgba(242, 196, 12, 0.35)); }
+.vy-friend-label { font-size: 11px; letter-spacing: 0.08em; color: rgba(242, 196, 12, 0.85); text-transform: uppercase; margin-bottom: 4px; }
+.vy-friend-bar { width: 110px; height: 5px; background: rgba(255, 255, 255, 0.1); border-radius: 3px; overflow: hidden; }
+.vy-friend-fill { height: 100%; width: 55%; background: var(--vy-yellow); transition: width 0.4s, background 0.4s; }
+
+.vy-battery { position: absolute; left: 18px; bottom: 16px; z-index: 4; display: flex; align-items: center; gap: 8px; pointer-events: none; opacity: 0.75; }
+.vy-bat-icon { font-size: 14px; }
+.vy-bat { width: 70px; height: 7px; border: 1px solid rgba(230, 226, 210, 0.5); border-radius: 2px; padding: 1px; }
+.vy-bat-fill { height: 100%; background: rgba(236, 232, 214, 0.85); border-radius: 1px; transition: width 0.3s; }
+.vy-battery.low .vy-bat-fill { background: #d0402a; }
+.vy-battery.off { opacity: 0.35; }
+.vy-stamina { position: absolute; left: 50%; bottom: 18px; transform: translateX(-50%); width: 140px; height: 3px; background: rgba(255, 255, 255, 0.08); z-index: 4; opacity: 0; transition: opacity 0.4s; pointer-events: none; }
+.vy-stamina.on { opacity: 1; }
+.vy-stamina-fill { height: 100%; background: rgba(230, 226, 214, 0.6); }
+
+.vy-nearby {
+  position: absolute; right: 18px; top: 64px; z-index: 4; pointer-events: none; font: 600 13px/1 'Courier New', monospace, "Noto Color Emoji"; color: #e8dcc0;
+  background: rgba(20, 16, 6, 0.55); padding: 6px 9px; border-left: 3px solid var(--vy-yellow); opacity: 0; transition: opacity 0.5s;
+}
+.vy-nearby.on { opacity: 1; }
+.vy-back {
+  position: absolute; left: 50%; top: 22%; transform: translateX(-50%); z-index: 5; pointer-events: none; font-size: 15px; letter-spacing: 0.05em;
+  color: #ffe9b0; text-shadow: 0 0 12px rgba(255, 140, 20, 0.6), 0 1px 4px #000; opacity: 0; transition: opacity 0.3s;
+}
+.vy-back.on { opacity: 1; animation: vy-pulse 1.2s ease-in-out infinite; }
+@keyframes vy-pulse { 50% { opacity: 0.55; } }
+
+.vy-msg {
+  position: absolute; left: 50%; top: 30%; transform: translate(-50%, 8px); z-index: 5; pointer-events: none; max-width: 80%; text-align: center;
+  font-size: 18px; font-style: italic; letter-spacing: 0.02em; color: #ece6d6; text-shadow: 0 2px 12px #000, 0 0 3px #000;
+  opacity: 0; transition: opacity 0.6s, transform 0.6s;
+}
+.vy-msg.on { opacity: 1; transform: translate(-50%, 0); }
+
+/* what's being said */
+.vy-subs { position: absolute; left: 50%; bottom: 74px; transform: translateX(-50%); z-index: 6; width: min(760px, 88%); display: flex; flex-direction: column; align-items: center; gap: 6px; pointer-events: none; }
+.vy-sub-line {
+  max-width: 100%; padding: 6px 12px; border-radius: 6px; background: rgba(0, 0, 0, 0.62); font-size: 16px; line-height: 1.35; text-align: center;
+  color: #f2efe4; text-shadow: 0 1px 2px #000; transition: opacity 0.6s; animation: vy-in 0.25s ease-out;
+}
+.vy-sub-line.out { opacity: 0; }
+.vy-sub-who { font-weight: 700; letter-spacing: 0.04em; }
+.vy-sub-line.verity .vy-sub-who { color: var(--vy-yellow); }
+.vy-sub-line.verity { color: #fff6d8; }
+.vy-sub-line.shout { font-weight: 800; font-size: 19px; letter-spacing: 0.04em; color: #ffd0b8; background: rgba(40, 0, 0, 0.7); animation: vy-in 0.25s ease-out, vy-shake 0.18s linear 3; }
+.vy-sub-line.muffled { font-style: italic; color: #c8c0a8; }
+.vy-sub-line.mimic { color: #dfe6ea; filter: blur(0.2px); animation: vy-in 0.25s ease-out, vy-glitch 2.2s steps(1) infinite; }
+.vy-sub-line.me { color: #b8d4ff; }
+.vy-sub-line.them { color: #dcdcdc; }
+@keyframes vy-in { from { opacity: 0; transform: translateY(6px); } }
+@keyframes vy-shake { 25% { transform: translateX(-3px); } 75% { transform: translateX(3px); } }
+@keyframes vy-glitch { 0%, 92% { transform: none; } 93% { transform: translateX(4px) skewX(8deg); } 96% { transform: translateX(-3px); } }
+
+/* his question */
+.vy-ask {
+  position: absolute; left: 50%; top: 62px; transform: translateX(-50%); z-index: 7; width: min(560px, 90%); padding: 14px 16px 12px;
+  background: linear-gradient(180deg, rgba(36, 30, 6, 0.92), rgba(16, 14, 6, 0.92)); border: 1px solid rgba(242, 196, 12, 0.45); border-radius: 12px;
+  box-shadow: 0 10px 40px rgba(0, 0, 0, 0.7), 0 0 24px rgba(242, 196, 12, 0.15); display: none;
+}
+.vy-ask.on { display: block; animation: vy-in 0.3s ease-out; }
+/* he sits on the floor in front of you, so his question goes at the top, clear of him */
+.vy:has(.vy-ask.on) .vy-msg { top: max(40%, 200px); }
+.vy:has(.vy-touch) .vy-ask, .vy:has(.vy-touch) .vy-nearby { top: 104px; }
+.vy-ask-q { font-size: 18px; color: #fff3c4; margin-bottom: 10px; text-align: center; }
+.vy-ask-opts { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.vy-ask-opt {
+  display: flex; align-items: center; gap: 8px; padding: 9px 10px; border-radius: 8px; border: 1px solid rgba(242, 196, 12, 0.3); background: rgba(255, 255, 255, 0.04);
+  color: #f0ead8; font: inherit; font-size: 13px; text-align: left; cursor: pointer;
+}
+.vy-ask-opt:hover { background: rgba(242, 196, 12, 0.14); }
+.vy-ask-opt .kbd, .vy-quick-row .kbd { min-width: 20px; text-align: center; padding: 1px 5px; border: 1px solid rgba(242, 196, 12, 0.5); border-radius: 4px; color: var(--vy-yellow); font-size: 12px; }
+.vy-ask-timer { margin-top: 10px; height: 3px; background: rgba(255, 255, 255, 0.08); border-radius: 2px; overflow: hidden; }
+.vy-ask-fill { height: 100%; width: 100%; background: var(--vy-yellow); }
+
+/* quick questions */
+.vy-quick {
+  position: absolute; right: 18px; top: 50%; transform: translateY(-50%); z-index: 7; width: min(300px, 80%); padding: 12px; display: none;
+  background: rgba(14, 12, 6, 0.9); border: 1px solid rgba(242, 196, 12, 0.35); border-radius: 12px;
+}
+.vy-quick.on { display: block; animation: vy-in 0.2s ease-out; }
+.vy-quick-title { font-size: 12px; letter-spacing: 0.1em; text-transform: uppercase; color: var(--vy-yellow); margin: 0 0 8px 4px; }
+.vy-quick-row { display: flex; align-items: center; gap: 10px; width: 100%; padding: 6px 6px; border: 0; border-radius: 6px; background: none; color: #ece6d4; font: inherit; font-size: 13px; text-align: left; cursor: pointer; }
+.vy-quick-row:hover { background: rgba(242, 196, 12, 0.12); }
+
+/* talking to him */
+.vy-talk {
+  position: absolute; left: 50%; bottom: 22px; transform: translateX(-50%); z-index: 8; width: min(620px, 92%); display: none; align-items: center; gap: 10px;
+  padding: 8px 12px; background: rgba(10, 10, 8, 0.92); border: 1px solid rgba(242, 196, 12, 0.5); border-radius: 10px; box-shadow: 0 0 30px rgba(242, 196, 12, 0.12);
+}
+.vy-talk.on { display: flex; }
+.vy-talk-label { color: #b8d4ff; font-weight: 700; font-size: 13px; }
+.vy-talk-input { flex: 1; min-width: 0; background: transparent; border: 0; outline: none; color: #fff; font: inherit; font-size: 15px; }
+.vy-talk-hint { font-size: 11px; color: #8a8676; white-space: nowrap; }
+.vy-mic {
+  position: absolute; left: 50%; bottom: 22px; transform: translateX(-50%); z-index: 8; display: none; align-items: center; gap: 10px; max-width: 80%;
+  padding: 8px 14px; background: rgba(10, 10, 8, 0.92); border: 1px solid rgba(255, 90, 70, 0.6); border-radius: 20px; color: #ffe0d8; font-size: 14px;
+}
+.vy-mic.on { display: flex; }
+.vy-mic-dot { width: 10px; height: 10px; border-radius: 50%; background: #ff3a2a; animation: vy-blink 0.8s steps(2) infinite; flex: none; }
+.vy-phone { position: absolute; right: 20px; bottom: 50px; z-index: 5; font-size: 22px; opacity: 0; pointer-events: none; transition: opacity 0.2s; }
+.vy-phone.on { opacity: 1; animation: vy-shake 0.12s linear 6; }
+
+.vy-spec {
+  position: absolute; left: 50%; bottom: 20px; transform: translateX(-50%); z-index: 5; pointer-events: none;
+  font-size: 13px; letter-spacing: 0.05em; color: rgba(232, 228, 214, 0.75); opacity: 0;
+}
+.vy-spec.on { opacity: 1; }
+
+.vy-list {
+  position: absolute; left: 50%; top: 18%; transform: translateX(-50%); z-index: 6; min-width: 280px; padding: 14px 18px;
+  background: rgba(8, 8, 6, 0.85); border: 1px solid rgba(242, 196, 12, 0.2); border-radius: 10px; opacity: 0; pointer-events: none;
+}
+.vy-list.on { opacity: 1; }
+.vy-list-title { font-size: 13px; color: var(--vy-yellow); margin-bottom: 8px; letter-spacing: 0.06em; }
+.vy-list-row { display: flex; justify-content: space-between; gap: 24px; padding: 4px 0; font-size: 14px; }
+.vy-list-row.taken, .vy-list-row.gone { color: #a04a3a; }
+.vy-list-row.escaped { color: #8fd39a; }
+.vy-list-st { color: #8a8676; font-style: italic; }
+
+/* looking out from a hiding place */
+.vy-hideview { position: absolute; inset: 0; z-index: 3; pointer-events: none; display: none; }
+.vy-hideview.on { display: block; }
+.vy-hideview.slats {
+  background:
+    repeating-linear-gradient(180deg, rgba(0,0,0,0.97) 0 18px, rgba(0,0,0,0.55) 18px 22px, rgba(0,0,0,0.12) 22px 30px),
+    linear-gradient(90deg, #000 0 28%, transparent 38% 62%, #000 72%);
+}
+.vy-hideview.crack { background: linear-gradient(90deg, #000 0 45%, rgba(0,0,0,0.25) 48%, transparent 49.5% 50.5%, rgba(0,0,0,0.25) 52%, #000 55%); }
+.vy-hideview.stall { background: linear-gradient(180deg, #000 0 72%, rgba(0,0,0,0.3) 78%, transparent 82% 96%, #000 98%), linear-gradient(90deg, rgba(0,0,0,0.9), transparent 20% 80%, rgba(0,0,0,0.9)); }
+
+/* a note you picked up */
+.vy-read { position: absolute; inset: 0; z-index: 7; display: grid; place-items: center; pointer-events: none; opacity: 0; transition: opacity 0.4s; }
+.vy-read.on { opacity: 1; }
+.vy-paper {
+  width: min(440px, 82%); padding: 26px 30px 18px; transform: rotate(-0.8deg);
+  background: linear-gradient(170deg, #f1efe8, #dedbd2); color: #22232a;
+  box-shadow: 0 20px 60px rgba(0, 0, 0, 0.8);
+}
+.vy-paper-head { font: 700 11px/1 'Helvetica Neue', Arial, sans-serif, "Noto Color Emoji"; letter-spacing: 0.14em; color: #3a3c46; padding-bottom: 8px; border-bottom: 2px solid #c9a43a; margin-bottom: 14px; }
+.vy-paper-text { font-family: 'Courier New', Courier, monospace, "Noto Color Emoji"; font-size: 15px; line-height: 1.55; white-space: pre-wrap; }
+.vy-paper-hint { margin-top: 16px; font-size: 11px; font-style: italic; color: #6a6a66; text-align: right; }
+
+/* overlays */
+.vy-overlay { position: absolute; inset: 0; z-index: 9; display: none; place-items: center; background: rgba(0, 0, 0, 0.72); }
+.vy-overlay.open { display: grid; }
+.vy-card {
+  width: min(600px, 92%); max-height: 92%; overflow: auto; padding: 28px 30px; text-align: center;
+  background: radial-gradient(ellipse at top, rgba(60, 46, 4, 0.5), rgba(6, 6, 4, 0.94)); border: 1px solid rgba(242, 196, 12, 0.22); border-radius: 14px;
+  box-shadow: 0 30px 80px rgba(0, 0, 0, 0.8);
+}
+.vy-title { font-size: 44px; letter-spacing: 0.3em; font-weight: 300; color: #fff2c0; text-shadow: 0 0 26px rgba(242, 196, 12, 0.5); margin-left: 0.3em; }
+.vy-sub { margin-top: 2px; font-size: 12px; letter-spacing: 0.2em; text-transform: uppercase; color: #a89c70; }
+.vy-lore { margin: 16px auto 6px; max-width: 460px; font-style: italic; color: #c4bca4; line-height: 1.5; }
+.vy-goal { margin: 12px 0 4px; color: #ece6d4; }
+.vy-rule { margin: 6px 0 8px; color: var(--vy-yellow); }
+.vy-ai { margin: 4px auto 14px; max-width: 460px; font-size: 12px; color: #b8d4a0; }
+.vy-ai.off { color: #8a8676; }
+.vy-keys { display: grid; grid-template-columns: 1fr 1fr; gap: 6px 18px; margin: 14px 0; text-align: left; font-size: 12px; color: #bcb6a2; }
+.vy-key { display: flex; align-items: center; gap: 10px; }
+.vy-key .kbd { min-width: 70px; text-align: center; padding: 3px 6px; border: 1px solid rgba(242, 196, 12, 0.3); border-radius: 5px; color: #f0e6c4; font-size: 11px; }
+.vy-prefs { display: grid; grid-template-columns: 1fr 1fr; gap: 10px 18px; margin: 10px 0 16px; font-size: 12px; color: #a8a28e; text-align: left; }
+.vy-prefs label { display: flex; flex-direction: column; gap: 4px; }
+.vy-prefs input[type=range] { accent-color: var(--vy-yellow); }
+.vy-prefs select { background: #12100a; color: #ece6d4; border: 1px solid rgba(242, 196, 12, 0.3); border-radius: 6px; padding: 4px 6px; font: inherit; }
+.vy-go { background: #8a6a06; color: #fff8e0; border: 1px solid var(--vy-yellow); letter-spacing: 0.08em; }
+.vy-go:hover { background: #a07c08; }
+.vy-go-row { display: flex; justify-content: center; align-items: center; gap: 10px; flex-wrap: wrap; }
+.vy-fs { background: transparent; color: #ece6d4; border: 1px solid rgba(242, 196, 12, 0.35); }
+.vy-fs:hover { background: rgba(242, 196, 12, 0.12); }
+.vy-hint { margin-top: 12px; font-size: 12px; color: #8a8676; font-style: italic; }
+.vy-dead { background: rgba(0, 0, 0, 0.6); }
+.vy-dead-card .vy-title { font-size: 32px; letter-spacing: 0.2em; }
+.vy-fade { position: absolute; inset: 0; z-index: 6; background: #000; opacity: 0; pointer-events: none; }
+
+.vy-loading { position: absolute; inset: 0; z-index: 10; display: grid; place-content: center; justify-items: center; gap: 14px; background: #000; }
+.vy-loading-title { font-size: 38px; letter-spacing: 0.4em; color: var(--vy-yellow); margin-left: 0.4em; font-weight: 300; }
+.vy-loading-text { font-style: italic; color: #8a8676; }
+.vy-bar { width: 220px; height: 2px; background: rgba(255, 255, 255, 0.08); }
+.vy-bar-fill { height: 100%; width: 0; background: var(--vy-yellow); transition: width 0.2s; }
+
+/* touch */
+.vy-touch { position: absolute; inset: 0; z-index: 6; pointer-events: none; }
+.vy-stick { position: absolute; left: 22px; bottom: 26px; width: 110px; height: 110px; border-radius: 50%; background: rgba(255, 255, 255, 0.07); border: 1px solid rgba(255, 255, 255, 0.15); pointer-events: auto; touch-action: none; }
+.vy-stick-knob { position: absolute; left: 50%; top: 50%; width: 46px; height: 46px; margin: -23px 0 0 -23px; border-radius: 50%; background: rgba(255, 255, 255, 0.22); }
+.vy-tbtn {
+  position: absolute; width: 54px; height: 54px; border-radius: 50%; border: 1px solid rgba(255, 255, 255, 0.2); background: rgba(10, 10, 8, 0.5);
+  font-size: 22px; pointer-events: auto; touch-action: none; color: #fff;
+}
+.vy-tbtn.on { background: rgba(242, 196, 12, 0.35); }
+.vy-tbtn.use { right: 22px; bottom: 30px; width: 66px; height: 66px; }
+.vy-tbtn.light { right: 100px; bottom: 22px; }
+.vy-tbtn.run { right: 22px; bottom: 112px; }
+.vy-tbtn.crouch { right: 100px; bottom: 90px; }
+.vy-tbtn.talkb { right: 22px; bottom: 182px; }
+.vy-tbtn.askb { right: 100px; bottom: 158px; }
+.vy-tbtn.backb { left: 50%; bottom: 150px; transform: translateX(-50%); width: 66px; height: 66px; background: rgba(140, 60, 0, 0.55); }
+.vy-tbtn.pause { right: 16px; top: 54px; width: 42px; height: 42px; font-size: 16px; }
+
+@media (max-width: 640px) {
+  .vy-title { font-size: 30px; }
+  .vy-keys, .vy-prefs { grid-template-columns: 1fr; }
+  .vy-ask-opts { grid-template-columns: 1fr; }
+  .vy-sub-line { font-size: 14px; }
+  .vy-friend { bottom: 150px; }
+}
+
+/* the jump scare: nothing on screen but him */
+.vy.scaring > :not(canvas) { visibility: hidden; }
+
+/* the pulse pistol, once you have it, and how long he's down for */
+.vy-gun {
+  position: absolute; left: 18px; top: 40px; z-index: 4; pointer-events: none; display: none; align-items: center; gap: 7px;
+  font-size: 13px; letter-spacing: 0.05em; color: #bfefff; text-shadow: 0 0 8px rgba(56, 200, 255, 0.6), 0 1px 4px #000;
+}
+.vy-gun.on { display: flex; }
+.vy-gun-key { border-color: rgba(120, 220, 255, 0.6) !important; color: #bfefff !important; }
+.vy-stun {
+  position: absolute; left: 50%; top: 36px; transform: translateX(-50%); z-index: 5; pointer-events: none; display: none;
+  font: 700 15px/1 system-ui, sans-serif, "Noto Color Emoji"; letter-spacing: 0.06em; color: #d8f6ff; padding: 6px 12px; border-radius: 6px;
+  background: rgba(10, 40, 60, 0.7); border: 1px solid rgba(120, 220, 255, 0.5); text-shadow: 0 0 8px rgba(56, 200, 255, 0.8);
+}
+.vy-stun.on { display: block; animation: vy-pulse 1s ease-in-out infinite; }
+.vy-tbtn.fireb { right: 178px; bottom: 34px; width: 60px; height: 60px; background: rgba(40, 140, 200, 0.55); }
+.vy:has(.vy-touch) .vy-gun { top: 104px; }

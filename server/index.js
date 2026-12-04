@@ -1,0 +1,103 @@
+'use strict';
+
+const path = require('path');
+const http = require('http');
+const express = require('express');
+const { Server } = require('socket.io');
+
+const GameRegistry = require('./core/GameRegistry');
+const RoomManager = require('./core/RoomManager');
+const Stats = require('./core/Stats');
+const Wallet = require('./core/Wallet');
+const Auth = require('./core/Auth');
+const Accounts = require('./core/Accounts');
+const Moderation = require('./core/Moderation');
+const Staff = require('./core/Staff');
+const Tunnel = require('./core/Tunnel');
+const { setupNetwork, logVisitor } = require('./core/Network');
+const QRCode = require('qrcode');
+
+const PORT = Number(process.env.PORT) || 3000;
+const HOST = process.env.HOST || '0.0.0.0';
+const PUBLIC_DIR = path.join(__dirname, '..', 'public');
+
+async function main() {
+  console.log('\n💣 Bullis Games is starting...');
+  const registry = new GameRegistry();
+  await registry.loadAll();
+  const stats = new Stats(registry);
+  const wallet = new Wallet({ registry });
+
+  const app = express();
+  const server = http.createServer(app);
+  const io = new Server(server, { pingInterval: 10_000, pingTimeout: 8_000 });
+
+  const network = await setupNetwork(PORT);
+  const { lanOrigin } = network;
+  const auth = new Auth();
+  const accounts = new Accounts(auth);
+  const moderation = new Moderation();
+  const manager = new RoomManager({ io, registry, stats, wallet, auth, accounts, moderation, lanOrigin, network });
+  wallet.attach(io, manager);
+  // the internet link (optional, through ngrok): for devices that can't reach this computer over the Wi-Fi
+  const tunnel = new Tunnel(PORT, (t) => {
+    network.publicOrigin = t.state === 'on' ? t.url : null;
+    network.tunnel = t.info();
+    io.emit('server:network', manager.publicNetwork());
+    if (t.state === 'on') console.log(`\n   🌍 Internet link: ${t.url}   (works from any network; anyone with it can join, so share it carefully)\n`);
+    else if (t.state === 'error') console.log(`\n   🌍 Internet link didn't start: ${t.error}\n`);
+    else if (t.state === 'off') console.log('   🌍 Internet link off.');
+  });
+  network.tunnel = tunnel.info();
+  new Staff({ io, manager, auth, moderation, registry, stats, tunnel }); // eslint-disable-line no-new
+
+  app.disable('x-powered-by');
+  app.use((req, _res, next) => {
+    const via = req.headers['x-forwarded-for'];
+    if (via && /^(::ffff:)?127\.0\.0\.1$|^::1$/.test(req.socket.remoteAddress)) logVisitor(String(via).split(',')[0].trim(), '🌍 visitor (internet link) from');
+    else logVisitor(req.socket.remoteAddress, '👋 visitor from');
+    next();
+  });
+  app.use(express.static(PUBLIC_DIR, { extensions: ['html'] }));
+  // 3D engine for games like Bullis Craft, served locally so it works on locked-down networks.
+  app.use('/vendor/three', express.static(path.join(__dirname, '..', 'node_modules', 'three', 'build'), { maxAge: '7d' }));
+
+  app.get('/api/games', (_req, res) => res.json(registry.list()));
+  app.get('/api/rooms', (_req, res) => res.json(manager.publicRooms()));
+  // QR code (SVG) for invite links — only for links that point at this server.
+  app.get('/api/qr', async (req, res) => {
+    const text = String(req.query.text || '');
+    const allowed = [lanOrigin, network.mdnsOrigin, network.publicOrigin, `http://localhost:${PORT}`].filter(Boolean);
+    if (text.length > 300 || !allowed.some((o) => text.startsWith(o))) return res.status(400).end();
+    const svg = await QRCode.toString(text, { type: 'svg', margin: 1, color: { dark: '#0d0e1f', light: '#ffffff' } });
+    res.type('image/svg+xml').set('Cache-Control', 'max-age=3600').send(svg);
+  });
+  app.get('/api/health', (_req, res) => res.json({ ok: true, ...manager.serverStats() }));
+  // How to reach this server (the same info every browser gets), plus whether the internet link is on, starting,
+  // off or failed. The Dock launcher (launcher/) reads it to open the internet link.
+  app.get('/api/network', (_req, res) => res.json({ ...manager.publicNetwork(), tunnelState: tunnel.state }));
+
+  // Single-page app: every other route serves the shell (e.g. /room/ABCD).
+  app.get('*', (_req, res) => res.sendFile(path.join(PUBLIC_DIR, 'index.html')));
+
+  server.listen(PORT, HOST, () => {
+    console.log(`\n✅ Bullis Games running at http://localhost:${PORT}`);
+    if (network.shortUrl) console.log(`   📶 Coworkers on the Wi-Fi can type: ${network.shortUrl}   (or ${lanOrigin})`);
+    else if (lanOrigin) console.log(`   📶 Coworkers on the Wi-Fi can join at ${lanOrigin}`);
+    console.log('   (Other devices that reach this server show up below as 👋 / 📡 lines.)');
+    console.log(auth.googleClientId
+      ? `   🔐 Google sign-in: ON${auth.allowedDomain ? ` (only @${auth.allowedDomain})` : ''} · staff emails: ${auth.staffEmails().length}`
+      : '   🔐 Google sign-in: off (add googleClientId to data/config.json to enable)');
+    console.log(`   🛡️  Staff key: ${auth.staffKey}  (also in data/staff-key.txt — keep it secret)`);
+    console.log(process.env.BULLIS_TUNNEL === '1'
+      ? '   🌍 Starting the internet link…'
+      : '   🌍 Someone can\'t get in over the Wi-Fi? Start an internet link: npm run share (or the staff panel → Settings).');
+    console.log('');
+    if (process.env.BULLIS_TUNNEL === '1') tunnel.start();
+  });
+}
+
+main().catch((err) => {
+  console.error(err);
+  process.exit(1);
+});

@@ -1,0 +1,143 @@
+/* Granny — a dark, quiet HUD. Almost everything fades away so the house does the talking. */
+.vr {
+  position: relative; width: 100%; height: min(78vh, 760px); min-height: 420px; overflow: hidden;
+  background: #000; border-radius: 18px; user-select: none; -webkit-user-select: none;
+  font-family: Georgia, 'Times New Roman', serif, "Noto Color Emoji"; color: #d8d0c4;
+}
+.vr:fullscreen { height: 100vh; border-radius: 0; }
+.vr-canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; outline: none; cursor: crosshair; }
+
+.vr-dot { position: absolute; left: 50%; top: 50%; width: 4px; height: 4px; margin: -2px 0 0 -2px; border-radius: 50%; background: rgba(230, 220, 200, 0.45); z-index: 4; pointer-events: none; transition: transform 0.15s, background 0.15s; }
+.vr-dot.on { transform: scale(2); background: rgba(240, 230, 210, 0.9); }
+.vr-prompt {
+  position: absolute; left: 50%; top: calc(50% + 28px); transform: translateX(-50%); z-index: 4; pointer-events: none;
+  font-size: 15px; letter-spacing: 0.04em; color: rgba(235, 228, 214, 0.9); text-shadow: 0 1px 6px #000; opacity: 0; transition: opacity 0.15s;
+}
+.vr-prompt.on { opacity: 1; }
+
+.vr-pages, .vr-clock {
+  position: absolute; top: 14px; z-index: 4; pointer-events: none; font-size: 15px; letter-spacing: 0.05em;
+  color: rgba(225, 216, 200, 0.75); text-shadow: 0 1px 8px #000;
+}
+.vr-pages { left: 18px; }
+.vr-pages.done { color: #e8c76a; }
+.vr-clock { right: 18px; font-variant-numeric: tabular-nums; }
+
+.vr-battery { position: absolute; left: 18px; bottom: 16px; z-index: 4; display: flex; align-items: center; gap: 8px; pointer-events: none; opacity: 0.75; }
+.vr-bat-icon { font-size: 15px; filter: grayscale(0.6); }
+.vr-bat { width: 70px; height: 7px; border: 1px solid rgba(220, 210, 190, 0.5); border-radius: 2px; padding: 1px; }
+.vr-bat-fill { height: 100%; background: rgba(230, 220, 190, 0.85); border-radius: 1px; transition: width 0.3s; }
+.vr-battery.low .vr-bat-fill { background: #c0392b; }
+.vr-battery.off { opacity: 0.35; }
+.vr-stamina { position: absolute; left: 50%; bottom: 18px; transform: translateX(-50%); width: 140px; height: 3px; background: rgba(255, 255, 255, 0.08); z-index: 4; opacity: 0; transition: opacity 0.4s; pointer-events: none; }
+.vr-stamina.on { opacity: 1; }
+.vr-stamina-fill { height: 100%; background: rgba(220, 215, 205, 0.6); }
+
+.vr-msg {
+  position: absolute; left: 50%; top: 30%; transform: translate(-50%, 8px); z-index: 5; pointer-events: none; max-width: 80%; text-align: center;
+  font-size: 19px; font-style: italic; letter-spacing: 0.03em; color: #e6ddcc; text-shadow: 0 2px 12px #000, 0 0 3px #000;
+  opacity: 0; transition: opacity 0.6s, transform 0.6s;
+}
+.vr-msg.on { opacity: 1; transform: translate(-50%, 0); }
+
+.vr-spec {
+  position: absolute; left: 50%; bottom: 20px; transform: translateX(-50%); z-index: 5; pointer-events: none;
+  font-size: 14px; letter-spacing: 0.05em; color: rgba(225, 216, 200, 0.75); opacity: 0;
+}
+.vr-spec.on { opacity: 1; }
+
+.vr-list {
+  position: absolute; left: 50%; top: 18%; transform: translateX(-50%); z-index: 6; min-width: 260px; padding: 14px 18px;
+  background: rgba(8, 6, 6, 0.82); border: 1px solid rgba(200, 180, 160, 0.18); border-radius: 10px; opacity: 0; pointer-events: none;
+}
+.vr-list.on { opacity: 1; }
+.vr-list-title { font-size: 14px; color: #a89c8a; margin-bottom: 8px; letter-spacing: 0.06em; }
+.vr-list-row { display: flex; justify-content: space-between; gap: 24px; padding: 4px 0; font-size: 15px; }
+.vr-list-row.caught, .vr-list-row.gone { color: #8a3a32; text-decoration: line-through; }
+.vr-list-row.escaped { color: #7aa07a; }
+.vr-list-st { color: #8a8070; font-style: italic; }
+
+/* looking out from a hiding place */
+.vr-hideview { position: absolute; inset: 0; z-index: 3; pointer-events: none; display: none; }
+.vr-hideview.on { display: block; }
+.vr-hideview.slats {
+  background:
+    repeating-linear-gradient(180deg, rgba(0,0,0,0.97) 0 18px, rgba(0,0,0,0.55) 18px 22px, rgba(0,0,0,0.12) 22px 30px),
+    linear-gradient(90deg, #000 0 28%, transparent 38% 62%, #000 72%);
+}
+.vr-hideview.crack { background: linear-gradient(90deg, #000 0 45%, rgba(0,0,0,0.25) 48%, transparent 49.5% 50.5%, rgba(0,0,0,0.25) 52%, #000 55%); }
+.vr-hideview.sheet {
+  background:
+    radial-gradient(ellipse 30% 22% at 50% 70%, transparent 40%, rgba(12,10,8,0.92) 100%),
+    linear-gradient(180deg, rgba(40,34,28,0.96) 0 58%, transparent 66%);
+}
+.vr-hideview.bed { background: linear-gradient(180deg, #050403 0 46%, rgba(5,4,3,0.75) 52%, transparent 60%), linear-gradient(90deg, rgba(0,0,0,0.85), transparent 18% 82%, rgba(0,0,0,0.85)); }
+
+/* the page you just picked up */
+.vr-read { position: absolute; inset: 0; z-index: 7; display: grid; place-items: center; pointer-events: none; opacity: 0; transition: opacity 0.5s; }
+.vr-read.on { opacity: 1; }
+.vr-paper {
+  width: min(420px, 80%); padding: 34px 34px 22px; transform: rotate(-1.2deg);
+  background: linear-gradient(160deg, #e9e1cc, #d4c6a4); color: #241c18;
+  box-shadow: 0 20px 60px rgba(0, 0, 0, 0.8), inset 0 0 60px rgba(90, 60, 20, 0.35);
+}
+.vr-paper-text { font-family: 'Snell Roundhand', 'Segoe Script', 'Bradley Hand', 'Brush Script MT', cursive, "Noto Color Emoji"; font-size: 24px; line-height: 1.45; }
+.vr-paper-hint { margin-top: 18px; font-size: 12px; font-style: italic; color: #6a5a48; text-align: right; }
+
+/* overlays */
+.vr-overlay { position: absolute; inset: 0; z-index: 8; display: none; place-items: center; background: rgba(0, 0, 0, 0.72); }
+.vr-overlay.open { display: grid; }
+.vr-card {
+  width: min(560px, 92%); max-height: 92%; overflow: auto; padding: 30px 32px; text-align: center;
+  background: radial-gradient(ellipse at top, rgba(40, 10, 10, 0.55), rgba(6, 4, 4, 0.92)); border: 1px solid rgba(200, 160, 140, 0.15); border-radius: 14px;
+  box-shadow: 0 30px 80px rgba(0, 0, 0, 0.8);
+}
+.vr-title { font-size: 46px; letter-spacing: 0.32em; font-weight: 400; color: #e8dccb; text-shadow: 0 0 24px rgba(180, 30, 20, 0.45); margin-left: 0.32em; }
+.vr-sub { margin-top: 2px; font-size: 14px; letter-spacing: 0.18em; text-transform: uppercase; color: #a08a7a; }
+.vr-lore { margin: 16px auto 6px; max-width: 440px; font-style: italic; color: #b8aa98; line-height: 1.5; }
+.vr-goal { margin: 12px 0 4px; color: #e6dccb; }
+.vr-rule { margin: 6px 0 14px; color: #d98a7a; }
+.vr-keys { display: grid; grid-template-columns: 1fr 1fr; gap: 6px 18px; margin: 14px 0; text-align: left; font-family: system-ui, sans-serif, "Noto Color Emoji"; font-size: 13px; color: #b8ac9c; }
+.vr-key { display: flex; align-items: center; gap: 10px; }
+.vr-key .kbd { min-width: 64px; text-align: center; padding: 3px 6px; border: 1px solid rgba(220, 200, 180, 0.25); border-radius: 5px; color: #e0d6c6; font-size: 12px; }
+.vr-prefs { display: grid; grid-template-columns: 1fr 1fr; gap: 10px 18px; margin: 10px 0 16px; font-family: system-ui, sans-serif, "Noto Color Emoji"; font-size: 12px; color: #a89c8c; text-align: left; }
+.vr-prefs label { display: flex; flex-direction: column; gap: 4px; }
+.vr-prefs input[type=range] { accent-color: #b3261e; }
+.vr-prefs select { background: #140e0c; color: #e0d6c6; border: 1px solid rgba(220, 200, 180, 0.25); border-radius: 6px; padding: 4px 6px; font: inherit; }
+.vr-go { background: #7a1712; color: #f4e8dc; border: 1px solid #b3261e; letter-spacing: 0.08em; }
+.vr-go:hover { background: #95201a; }
+.vr-go-row { display: flex; justify-content: center; align-items: center; gap: 10px; flex-wrap: wrap; }
+.vr-fs { background: transparent; color: #e0d6c6; border: 1px solid rgba(200, 160, 140, 0.3); }
+.vr-fs:hover { background: rgba(200, 160, 140, 0.12); }
+.vr-hint { margin-top: 12px; font-size: 13px; color: #8a7e70; font-style: italic; }
+.vr-dead { background: rgba(0, 0, 0, 0.6); }
+.vr-dead-card .vr-title { font-size: 34px; letter-spacing: 0.22em; }
+.vr-fade { position: absolute; inset: 0; z-index: 6; background: #000; opacity: 0; pointer-events: none; }
+
+.vr-loading { position: absolute; inset: 0; z-index: 9; display: grid; place-content: center; justify-items: center; gap: 14px; background: #000; }
+.vr-loading-title { font-size: 40px; letter-spacing: 0.4em; color: #c8bcaa; margin-left: 0.4em; }
+.vr-loading-text { font-style: italic; color: #8a7e70; }
+.vr-bar { width: 220px; height: 2px; background: rgba(255, 255, 255, 0.08); }
+.vr-bar-fill { height: 100%; width: 0; background: #b3261e; transition: width 0.2s; }
+
+/* touch */
+.vr-touch { position: absolute; inset: 0; z-index: 5; pointer-events: none; }
+.vr-stick { position: absolute; left: 22px; bottom: 60px; width: 120px; height: 120px; border-radius: 50%; pointer-events: auto; touch-action: none; background: rgba(255, 255, 255, 0.06); border: 1px solid rgba(255, 255, 255, 0.2); }
+.vr-stick-knob { position: absolute; left: 50%; top: 50%; width: 50px; height: 50px; margin: -25px 0 0 -25px; border-radius: 50%; background: rgba(255, 255, 255, 0.25); }
+.vr-tbtn { position: absolute; width: 58px; height: 58px; border-radius: 50%; pointer-events: auto; touch-action: none; border: 1px solid rgba(255, 255, 255, 0.25); background: rgba(0, 0, 0, 0.35); color: #fff; font-size: 22px; }
+.vr-tbtn.on { background: rgba(179, 38, 30, 0.5); }
+.vr-tbtn.use { right: 28px; bottom: 90px; width: 74px; height: 74px; }
+.vr-tbtn.light { right: 116px; bottom: 60px; }
+.vr-tbtn.run { right: 28px; bottom: 180px; }
+.vr-tbtn.crouch { right: 110px; bottom: 140px; }
+.vr-tbtn.pause { right: 18px; top: 44px; width: 44px; height: 44px; font-size: 16px; }
+
+@media (max-width: 760px) {
+  .vr { height: calc(100vh - 200px); }
+  .vr-card { padding: 20px 18px; }
+  .vr-title { font-size: 30px; }
+  .vr-lore { font-size: 14px; margin-top: 10px; }
+  .vr-keys { grid-template-columns: 1fr 1fr; font-size: 12px; }
+  .vr-key .kbd { min-width: 36px; }
+  .vr-prefs { grid-template-columns: 1fr; }
+}

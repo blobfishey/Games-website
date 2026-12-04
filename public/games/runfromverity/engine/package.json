@@ -1,0 +1,5 @@
+{
+  "type": "module",
+  "private": true,
+  "description": "Lets the Bullis Games server import these browser modules (the shared Backrooms level: generation, collisions, sight lines, pathfinding)."
+}

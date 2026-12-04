@@ -1,0 +1,18 @@
+node_modules/
+data/stats.json
+data/stats.json.tmp
+.DS_Store
+data/config.json
+data/secret.key
+data/staff-key.txt
+data/bans.json
+data/staff-log.jsonl
+data/stats-backup-*.json
+data/worlds/
+data/anthropic-key.txt
+data/openai-key.txt
+
+# player data (passwords, wallets) - stays local only
+data/accounts.json
+data/wallets.json
+data/wallets.backup-*.json

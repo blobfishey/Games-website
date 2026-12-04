@@ -1,0 +1,2 @@
+# Words that should NOT be accepted in Word Bomb — one per line.
+# Restart the server after editing.

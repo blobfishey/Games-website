@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <!-- (an iPad or phone: Add to Home Screen opens it full screen, with no browser bars) -->
+  <link rel="manifest" href="/manifest.json" />
+  <meta name="theme-color" content="#0d0e1f" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="Bullis Games" />
+  <link rel="apple-touch-icon" href="/icons/icon-180.png" />
+  <title>Bullis Games</title>
+  <meta name="description" content="Bullis Games — the office arcade. Multiplayer games for the whole team." />
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>💣</text></svg>" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600;700&family=Nunito:wght@400;600;700;800&display=swap" rel="stylesheet" />
+  <script>
+    // Emojis. Apple devices (Mac, iPhone, iPad) keep their own emojis. Everyone else (Windows, Chromebooks, Linux,
+    // Android) gets Google's Noto Color Emoji, so they all see the same set, and newer emojis (like 🫥) don't show as
+    // empty boxes on older Windows. Every font list on the site ends in "Noto Color Emoji": on an Apple device that
+    // font is never loaded, so the list skips it and the system's own emojis are used, as before.
+    (function () {
+      var ua = navigator.userAgent || '';
+      var pf = (navigator.userAgentData && navigator.userAgentData.platform) || navigator.platform || '';
+      if (/mac|iphone|ipad|ipod/i.test(pf) || /Macintosh|iPhone|iPad|iPod/.test(ua)) return;
+      document.documentElement.classList.add('emoji-noto');
+      var l = document.createElement('link');
+      l.rel = 'stylesheet';
+      l.href = 'https://fonts.googleapis.com/css2?family=Noto+Color+Emoji&display=swap';
+      // the ones painted onto the games' 3D textures and maps (drawn once, so they need the font there first)
+      l.onload = function () {
+        try { document.fonts.load('32px "Noto Color Emoji"', '⌨⏳☢♥⚙⚡⛶✋✓✖✨❗➤🌀🍩🎡🎧🎭🎯🏃🏋👁👋👑👯👻💗💡💥💨💵📦📫🔋🔌🔦🔧🔫🔲🕹🖐🗺😈😱🚪🛑🛗🛞🛰🟡🟩🥛🧠🧨🧵🪂🫣🫥💣🧬📏✊🤫🔴🤠💠🪖🧯🔭🟢🔉🎒⏩🔇🧱💻📡🥽🌟🩹💉🛡📢🫧🔒'); } catch (e) { /* (older browsers: they load as they're used) */ }
+      };
+      document.head.appendChild(l);
+    })();
+  </script>
+  <link rel="stylesheet" href="/css/main.css" />
+  <link rel="stylesheet" href="/css/staff.css" />
+</head>
+<body>
+  <div class="bg-decor" aria-hidden="true"></div>
+  <div id="app">
+    <div class="boot">
+      <div class="boot-bomb">💣</div>
+      <div>Loading Bullis Games…</div>
+    </div>
+  </div>
+  <div id="toasts" aria-live="polite"></div>
+  <div id="modal-root"></div>
+  <canvas id="confetti" aria-hidden="true"></canvas>
+  <script src="/socket.io/socket.io.js"></script>
+  <script type="module" src="/js/app.js"></script>
+</body>
+</html>

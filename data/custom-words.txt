@@ -1,0 +1,4 @@
+# Custom words for Word Bomb — one per line, lowercase letters only.
+# Add company names, product names, team jargon, inside jokes, etc.
+# Restart the server after editing.
+bullis
