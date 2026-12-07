@@ -9,6 +9,7 @@ const DATA_DIR = path.join(__dirname, '..', '..', 'data');
 const CONFIG_FILE = path.join(DATA_DIR, 'config.json');
 const SECRET_FILE = path.join(DATA_DIR, 'secret.key');
 const STAFF_KEY_FILE = path.join(DATA_DIR, 'staff-key.txt');
+const STAFF_HASH_FILE = path.join(DATA_DIR, 'staff-key.hash');
 const SESSION_DAYS = 30;
 
 const DEFAULT_CONFIG = {
@@ -37,6 +38,17 @@ const b64 = (s) => Buffer.from(s).toString('base64url');
 const unb64 = (s) => Buffer.from(s, 'base64url').toString('utf8');
 const sha = (s) => crypto.createHash('sha256').update(s).digest('hex');
 
+const SCRYPT = { N: 2 ** 16, r: 8, p: 1, maxmem: 128 * 1024 * 1024 };
+const hashKey = (key, salt) => crypto.scryptSync(key, salt, 64, SCRYPT);
+
+/** The committed salted hash ("salt:hash" in hex), or null. */
+function readStaffHash() {
+  try {
+    const [salt, hash] = fs.readFileSync(STAFF_HASH_FILE, 'utf8').trim().split(':').map((h) => Buffer.from(h, 'hex'));
+    return salt.length && hash.length === 64 ? { salt, hash } : null;
+  } catch { return null; }
+}
+
 /**
  * Optional Google Sign-In + staff access.
  *
@@ -44,11 +56,20 @@ const sha = (s) => crypto.createHash('sha256').update(s).digest('hex');
  *    (signature, audience, expiry) and hand back our own signed session token.
  *  - Staff key: a random key in data/staff-key.txt (printed at startup) that grants staff
  *    without Google. Regenerating it signs out every key-based staff session.
+ *  - Hashed mode: with no STAFF_KEY and no staff-key.txt (a fresh copy on another server),
+ *    data/staff-key.hash is used. The key still signs in but can't be read, shown or
+ *    regenerated there. Update it with `node scripts/hash-staff-key.js`.
  */
 class Auth {
   constructor() {
     this.secret = readOrCreate(SECRET_FILE, () => crypto.randomBytes(48).toString('hex'));
-    this._staffKey = readOrCreate(STAFF_KEY_FILE, () => `bullis-${crypto.randomBytes(9).toString('base64url')}`);
+    this._staffHash = !process.env.STAFF_KEY && !fs.existsSync(STAFF_KEY_FILE) ? readStaffHash() : null;
+    // A hash file that can't be read must not fall through to making (and printing) a new key.
+    if (!this._staffHash && !process.env.STAFF_KEY && !fs.existsSync(STAFF_KEY_FILE) && fs.existsSync(STAFF_HASH_FILE)) {
+      throw new Error('data/staff-key.hash is damaged.');
+    }
+    this._staffKey = this._staffHash ? null
+      : readOrCreate(STAFF_KEY_FILE, () => `bullis-${crypto.randomBytes(9).toString('base64url')}`);
     this._staffKeyMtime = this._keyMtime();
     this.loadConfig();
   }
@@ -98,8 +119,12 @@ class Auth {
     fs.writeFileSync(CONFIG_FILE, JSON.stringify(this.config, null, 2));
   }
 
+  get staffKeyHashed() {
+    return Boolean(this._staffHash);
+  }
+
   get keyVersion() {
-    return sha(this.staffKey).slice(0, 10);
+    return sha(this._staffHash ? this._staffHash.hash : this.staffKey).slice(0, 10);
   }
 
   publicConfig() {
@@ -122,13 +147,15 @@ class Auth {
   }
 
   staffKeyLogin(key) {
-    const a = Buffer.from(sha(String(key || '').trim()));
-    const b = Buffer.from(sha(this.staffKey));
+    const given = String(key || '').trim().slice(0, 200);
+    const a = this._staffHash ? hashKey(given, this._staffHash.salt) : Buffer.from(sha(given));
+    const b = this._staffHash ? this._staffHash.hash : Buffer.from(sha(this.staffKey));
     if (!crypto.timingSafeEqual(a, b)) throw new Error('Wrong staff key.');
     return { kind: 'key', name: 'Staff', keyVersion: this.keyVersion };
   }
 
   regenerateStaffKey() {
+    if (this._staffHash) throw new Error('This server only has a hash of the staff key — change it on your own computer.');
     if (process.env.STAFF_KEY) throw new Error('The staff key is set by the STAFF_KEY env var — change it there.');
     this._staffKey = `bullis-${crypto.randomBytes(9).toString('base64url')}`;
     fs.writeFileSync(STAFF_KEY_FILE, `${this._staffKey}\n`, { mode: 0o600 });

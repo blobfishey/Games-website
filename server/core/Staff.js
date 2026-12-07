@@ -456,6 +456,7 @@ class Staff {
         return { log: 'Regenerated the staff key (key-based staff sessions signed out)', key };
       }
       case 'showKey':
+        if (this.auth.staffKeyHashed) throw new Error('This server only has a hash of the staff key, so it can\'t be shown.');
         return { log: 'Viewed the staff key', key: this.auth.staffKey };
       case 'autopilot': {
         // "Bot mode" for yourself: the game plays your turns like a bot.

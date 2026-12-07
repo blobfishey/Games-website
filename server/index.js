@@ -88,7 +88,9 @@ async function main() {
     console.log(auth.googleClientId
       ? `   🔐 Google sign-in: ON${auth.allowedDomain ? ` (only @${auth.allowedDomain})` : ''} · staff emails: ${auth.staffEmails().length}`
       : '   🔐 Google sign-in: off (add googleClientId to data/config.json to enable)');
-    console.log(`   🛡️  Staff key: ${auth.staffKey}  (also in data/staff-key.txt — keep it secret)`);
+    console.log(auth.staffKeyHashed
+      ? '   🛡️  Staff key: set (stored only as a hash)'
+      : `   🛡️  Staff key: ${auth.staffKey}  (also in data/staff-key.txt — keep it secret)`);
     console.log(process.env.BULLIS_TUNNEL === '1'
       ? '   🌍 Starting the internet link…'
       : '   🌍 Someone can\'t get in over the Wi-Fi? Start an internet link: npm run share (or the staff panel → Settings).');
