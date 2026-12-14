@@ -585,7 +585,8 @@ export function useSculpt(T, d) {
 /**
  * Build the tall one. The first one is heavy (sculpting takes a moment); later copies reuse the sculpture.
  * progress(f) is called as it goes. opts.material: draw every part with this one material (his ghost);
- * opts.eyeMaterial: and the eyes with this one.
+ * opts.eyeMaterial: and the eyes with this one. opts.quick: if he isn't sculpted yet, use the lighter head and body
+ * and leave the fine sculpting for another time (a computer that's slow to load).
  * Returns { root, headPivot, setMode, update, headWorld, dispose }, and for anything that wants to dress him differently
  * (Run from Verity's types): mats { skin, headSkin, eye }, torso, headG (the head, in head space), limbParts.
  */
@@ -599,13 +600,13 @@ export async function makeMonster(T, lib, progress = () => {}, opts = {}) {
   const headSkin = ghost || skin.clone();
   const jawHead = ghost ? noJaw : jawShader(T, headSkin, 'verity-head');
   progress(0.05); await tick();
-  if (!SCULPT) {
+  if (!SCULPT && !opts.quick) {
     const headGeo = buildHeadGeometry(T);
     progress(0.45); await tick();
     SCULPT = { headGeo, teethGeo: buildTeeth(T), torsoGeo: buildTorsoGeometry(T) };
   }
   if (!SCULPT_LO) SCULPT_LO = { headGeo: buildHeadGeometry(T, 0.013), torsoGeo: buildTorsoGeometry(T, 0.8, 0.35) };
-  const { headGeo, teethGeo, torsoGeo } = SCULPT;
+  const { headGeo, teethGeo, torsoGeo } = SCULPT || { headGeo: SCULPT_LO.headGeo, teethGeo: buildTeeth(T), torsoGeo: SCULPT_LO.torsoGeo };
   const shared = new Set([headGeo, teethGeo.upper, teethGeo.lower, torsoGeo, SCULPT_LO.headGeo, SCULPT_LO.torsoGeo]);
   progress(0.75); await tick();
 

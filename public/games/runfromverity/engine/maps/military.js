@@ -36,7 +36,7 @@ const sideCell = (n, s, k, a) => (s === 0 ? [a, k] : s === 2 ? [a, n - 1 - k] : 
  */
 function buildBase(map, X) {
   const n = map.cols; const { rnd, ri, ns } = X;
-  const hS = Math.floor(rnd() * 4); const gD = n <= 14 ? 1 : 2;
+  const hS = M.outsideSide(map, Math.floor(rnd() * 4)); const gD = n <= 14 ? 1 : 2;
   const mb = { hS, gD, kind: new Int8Array(n * n), roomAt: new Int16Array(n * n).fill(-1), cut: new Int16Array(n * n).fill(-1), rail: [], blast: [], checks: [], door: null };
   Object.defineProperty(map, 'mb', { value: mb, writable: true, configurable: true, enumerable: true });
   const K = { corr: 1, room: 2, gal: 3 }; mb.K = K;
@@ -118,7 +118,7 @@ function buildBase(map, X) {
     eachCell(map, (c, r, i) => {
       if (mb.kind[i] !== K.corr) return;
       for (let d = 0; d < 4; d++) {
-        if (inside(map, c + DIRS[d][0], r + DIRS[d][1]) || M.edgeKind(map, c, r, d) !== M.KIND.wall) continue;
+        if (inside(map, c + DIRS[d][0], r + DIRS[d][1]) || M.edgeKind(map, c, r, d) !== M.KIND.wall || !M.outsideOk(map, d)) continue; // (a Glitch piece: not where the next piece is)
         const ways = [0, 1, 2, 3].filter((e) => !M.wallAt(map, c, r, e)).length;
         ends.push({ c, r, d, s: (ways === 1 ? 2 : 0) + hash2(c, r, ns + 3) });
       }
@@ -413,6 +413,8 @@ function keepClear(map, rc) {
 
 export const baseLayout = {
   build: (map, X) => buildBase(map, X),
+  // (Shrunk's mouse holes: not behind a checkpoint's sandbags, nor inside the armoury's cage)
+  holeOk: (map, c, r) => { const mb = map.mb; if (!mb) return true; const i = r * map.cols + c; const rm = mb.kind[i] === mb.K.room ? map.rooms[mb.roomAt[i]] : null; return !mb.checks.some((k) => k.c === c && k.r === r) && !(rm && rm.kind === 'armoury'); },
   // (the way out of a one-floor round: a plain stretch of the outside wall, never the railing or the blast door)
   exitOk: (map, c, r, d) => M.edgeKind(map, c, r, d) === M.KIND.wall,
   // (breakers and the vault's switches: in the rooms, the motor pool and the gallery; never on the corridors)
@@ -842,7 +844,7 @@ function baseFx(F) {
     if (!['mess', 'briefing', 'barracks'].includes(rm.kind)) return;
     let n = 0;
     for (let r = rm.r0; r < rm.r0 + rm.h && n < (rm.kind === 'mess' ? 2 : 1); r++) for (let c = rm.c0; c < rm.c0 + rm.w && n < (rm.kind === 'mess' ? 2 : 1); c++) for (let d = 0; d < 4; d++) {
-      if (n >= (rm.kind === 'mess' ? 2 : 1) || !M.wallAt(map, c, r, d) || M.edgeKind(map, c, r, d) !== M.KIND.wall || F.hash(c * 3 + d, r, ri2 + 77) > 0.3 || rm.doors.some(([x, y]) => x === c && y === r)) continue;
+      if (n >= (rm.kind === 'mess' ? 2 : 1) || !M.wallAt(map, c, r, d) || M.edgeKind(map, c, r, d) !== M.KIND.wall || F.hash(c * 3 + d, r, ri2 + 77) > 0.3 || rm.doors.some(([x, y]) => x === c && y === r) || (map.exit && map.exit.c === c && map.exit.r === r && map.exit.side === d)) continue; // (never over the way out)
       const [dx, dz] = DIRS[d]; const ax = -dz; const az = dx; const wx = M.center(c) + dx * (C / 2 - HW - 0.07); const wz = M.center(r) + dz * (C / 2 - HW - 0.07);
       const k = Math.floor(F.hash(c, r, d + 9) * 3);
       cloth('flag', [wx - ax * 0.42, 2.72, wz - az * 0.42], [wx + ax * 0.42, 2.72, wz + az * 0.42], [0, -1.35, 0], [-dx, 0, -dz], 6, 8, [k / 3, (k + 1) / 3], { amp: 0.07, ph: c * 1.3 + r, wall: [c, r, d] });

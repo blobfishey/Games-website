@@ -67,7 +67,7 @@ function rayRect2(ox, oz, dx, dz, rc) {
 
 const FlameMixin = {
   /** Where the fire comes from (a little under the eye: the nozzle's at your hip, but the stream's where you look). */
-  flameEye(h) { return [h.p[0], (h.f & 2 ? this.M.CROUCH_EYE : this.M.EYE) - 0.16, h.p[2]]; },
+  flameEye(h) { const k = this.hiderK || 1; return [h.p[0], ((h.f & 2 ? this.M.CROUCH_EYE : this.M.EYE) - 0.16) * k, h.p[2]]; },
 
   /** The trigger: down (on) or up. The server keeps it going till they let go, run dry, or can't any more. */
   flameAction(h, p, now) {
@@ -77,12 +77,13 @@ const FlameMixin = {
     if (g.mode !== 'flame' || h.status !== 'alive' || (h.flame && h.flame.on)) return;
     if (now < h.terrorUntil || now < h.dazedUntil || h.knock || this.handsFull(h) || h.reloadUntil || this.phase === 'ride') return;
     if (h.ammo <= 0) { this.emit('dry', { flame: 1 }, h.id); if (h.reserve > 0 && h.bot) this.reload(h, now); return; }
+    if (now < (h.jamUntil || 0)) { if (!h.bot) this.emit('jammed', { until: h.jamUntil }, h.id); return; } // (The Turncoat jammed it)
     const old = h.flame;
     h.flame = { on: true, since: now, at: now, d: lookDir(h.r[0], h.r[1]), offAt: 0, alertAt: 0, blue: g.blue ? 1 : 0, hit: old ? old.hit : {}, cook: new Map(), heartAt: 0, sync: now };
     h.shotAt = now;
     h.stats.shots++; // (a spray is a shot: "no shots" missions)
     this.endInvis(h, 'shot');
-    this.emit('flame', { id: h.id, on: 1, ...(h.flame.blue ? { blue: 1 } : {}) });
+    this.emit('flame', { id: h.id, on: 1, ...(h.flame.blue ? { blue: 1 } : {}), ...(this.skinned(h, 'flamer') ? { sk: 1 } : {}) });
     this.flameNoise(h, g, now);
     this.dirty = true;
   },
@@ -248,6 +249,14 @@ const FlameMixin = {
         const o = pc.hi ? this.hiders.get(pc.hi) : null;
         if (o) this.hiderBoxOut(o, now, 'shot');
         this.parcelGone(pc.id, 'burnt', h.id);
+      }
+    }
+    // Infection's zombies: the fire knocks them down (./events.js zombieShot)
+    if (this.eventId === 'infection') {
+      for (const z of this.hiders.values()) {
+        if (z.status !== 'zombie' || z.left) continue;
+        const c = axisSeg(eye, d, far, [z.p[0], 0.2, z.p[2]], [z.p[0], 1.6, z.p[2]]);
+        if (inCone(c, M.HIDER_R) && this.flameClear(eye, c.p, solid)) this.zombieShot(z.id, h, now);
       }
     }
     // his ghosts, the Lord's copies, his copy: they go up

@@ -99,7 +99,11 @@ export const TntFxMixin = {
     g.lookAt(from[0] + p.dir[0], from[1] + p.dir[1], from[2] + p.dir[2]);
     g.rotateY(Math.PI); // (built facing −z: lookAt turns +z to it)
     this.scene.add(g);
-    this.rocketFx.set(p.id, { p, g, flame, t0: this.time, from, smokeAt: 0 });
+    if (p.sk) { // (the Wrapped Present launcher's: its rocket's wrapped too, and it sparkles: skinfx.js)
+      if (!this.rocketMats.wrapped) Object.assign(this.rocketMats, { wrapped: new T.MeshStandardMaterial({ color: 0xc41626, roughness: 0.4, emissive: 0x2a0306 }), ribbon: new T.MeshStandardMaterial({ color: 0xffc53d, roughness: 0.3, metalness: 0.5, emissive: 0x2a1c02 }) });
+      body.material = this.rocketMats.wrapped; tip.material = this.rocketMats.ribbon;
+    }
+    this.rocketFx.set(p.id, { p, g, flame, t0: this.time, from, smokeAt: 0, holiday: Boolean(p.sk) });
   },
 
   /** Where it went off: the TNT's blast (flash, shake, sparks, smoke, a scorch), and the walls right by it in pieces. */
@@ -107,6 +111,7 @@ export const TntFxMixin = {
     const fx = this.rocketFx.get(p.id);
     if (fx) { this.scene.remove(fx.g); fx.g.traverse((o) => { if (o.geometry) o.geometry.dispose(); }); this.rocketFx.delete(p.id); }
     this.onTntBoom({ id: p.id, by: p.by, x: p.x, z: p.z, walls: p.walls, verity: 0 });
+    if (fx && fx.holiday) this.confettiBlast(p.x, p.y, p.z); // (a wrapped present going off)
     if (p.y > 0.6) this.addSparks([p.x, p.y, p.z], 30, this.sparkMat); // (in the air: on him)
     if (p.by === this.ctx.me && p.verity) this.message(p.head ? "🚀 Right in the face! He's down." : `🚀 Blew him apart! (${p.verity} damage)`, 2000, 'good');
   },
@@ -134,6 +139,7 @@ export const TntFxMixin = {
       const d = Math.min(p.far, p.speed * t);
       g.position.set(fx.from[0] + p.dir[0] * d, fx.from[1] + p.dir[1] * d, fx.from[2] + p.dir[2] * d);
       fx.flame.scale.setScalar(0.8 + Math.random() * 0.5);
+      if (fx.holiday) this.rocketSparkle(fx, g.position, p.dir, dt);
       fx.smokeAt -= dt;
       if (fx.smokeAt <= 0) {
         fx.smokeAt = 0.03;

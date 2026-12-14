@@ -15,6 +15,8 @@ export function RoomView({ code, navigate }) {
   let lobbyUi = null;
   let resultsTimer = null;
   let left = false;
+  let pkCan = false; // (🧗 parkour practice: may I, mid-round? the server says: pk:can)
+  const practice = () => import('/games/runfromverity/parkour/client.js').then((m) => m.openPractice({ room: code })).catch((err) => { console.error(err); toast('Practice didn\'t load.', 'error'); });
 
   // ------------------------------------------------------------ skeleton
   const titleEl = h('h1', `Room ${code}`);
@@ -375,6 +377,7 @@ export function RoomView({ code, navigate }) {
       return;
     }
     sound.play('join');
+    try { localStorage.setItem('bullis.lastRoom', JSON.stringify({ code, at: Date.now() })); } catch { /* ignore */ } // (the home page's Rejoin)
   }
 
   // ---------------------------------------------------------------- render
@@ -407,6 +410,7 @@ export function RoomView({ code, navigate }) {
 
   function switchStage(mode) {
     stageMode = mode;
+    pkCan = false;
     if (gameHost) { gameHost.destroy(); gameHost = null; }
     clearInterval(resultsTimer);
     stopConfetti(); // (the results' celebration doesn't carry on over the lobby or the next round)
@@ -442,6 +446,7 @@ export function RoomView({ code, navigate }) {
       h('div.row', h('span', { style: { fontSize: '22px' } }, m.icon), h('b', m.name),
         spectating && h('span.chip.warn', '👀 Spectating — you\'ll join next round')),
       h('div.spacer'),
+      room.gameId === 'runfromverity' && (spectating || pkCan) && h('button.btn.btn-sm', { title: 'Parkour practice while you wait (you keep your place here)', onclick: practice }, '🧗 Practice'),
       h('button.btn.btn-sm.btn-ghost', {
         title: 'Full screen (Esc to leave)',
         onclick: () => toggleFullscreen(stage.querySelector('.game-mount')),
@@ -508,7 +513,7 @@ export function RoomView({ code, navigate }) {
           h('span.chip', `${m.minPlayers === 1 ? 'Solo OK' : `Min ${m.minPlayers}`} · max ${room.maxPlayers}`))),
         h('details', { style: { maxWidth: '360px' } },
           h('summary', { style: { cursor: 'pointer', fontWeight: 800 } }, '📖 How to play'),
-          h('ol.howto', { style: { marginTop: '10px' } }, m.howToPlay.map((t) => h('li', gameText(t)))))));
+          h('ol.howto', { style: { marginTop: '10px' } }, m.howToPlay.filter((t) => !t.startsWith('❄️') || (store.state.season && store.state.season.id === 'winter')).map((t) => h('li', gameText(t)))))));
 
       // the game's lobby panel (mounted once per game)
       if ((m.lobby || null) !== widgetFor) {
@@ -590,9 +595,11 @@ export function RoomView({ code, navigate }) {
           h('div.hint', room.players.length === 1 && m.minPlayers === 1
             ? 'Solo practice — or invite coworkers / add bots for a real match.'
             : `${room.players.length} player${room.players.length === 1 ? '' : 's'} in the room`)),
-        host
-          ? h('button.btn.btn-go.btn-xl', { disabled: !enough, onclick: () => { sound.play('go'); net.send('room:start'); } }, '▶ Start game')
-          : h('button.btn', { onclick: openInvite }, '📨 Invite friends'),
+        h('div.row', { style: { gap: '8px', flexWrap: 'wrap', justifyContent: 'flex-end' } },
+          room.gameId === 'runfromverity' && !room.countdown && h('button.btn.btn-lg', { title: 'Parkour practice while you wait (you keep your seat)', onclick: practice }, '🧗 Practice'),
+          host
+            ? h('button.btn.btn-go.btn-xl', { disabled: !enough, onclick: () => { sound.play('go'); net.send('room:start'); } }, '▶ Start game')
+            : h('button.btn', { onclick: openInvite }, '📨 Invite friends')),
       );
     };
 
@@ -751,12 +758,16 @@ export function RoomView({ code, navigate }) {
       navigate('/');
     }),
     net.on('toast', ({ text, type }) => toast(text, type || 'info')),
+    net.on('pk:can', ({ code: c, ok }) => { if (c === code && pkCan !== ok) { pkCan = ok; renderGameToolbar(); } }),
   );
+  // (leaving the room: its practice closes too)
+  cleanups.push(() => { if (window.bullisPractice) import('/games/runfromverity/parkour/client.js').then((m) => m.closePractice('left')).catch(() => {}); });
   // Re-join automatically after a dropped connection.
   cleanups.push(store.on('identifiedAt', () => { if (!left) join(); }));
 
   // Typing anywhere (outside inputs) focuses chat, unless a game wants the keys.
   const onKey = (e) => {
+    if (window.bullisPractice) return; // (🧗 practice open over the room: its keys)
     // Enter (or "/") anywhere outside an input jumps into chat — during games too, when it isn't your turn.
     const idle = !document.activeElement || document.activeElement === document.body;
     if (idle && e.key === '/') {

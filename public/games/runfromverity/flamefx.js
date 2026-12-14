@@ -18,6 +18,7 @@
 
 import * as M from './engine/maze.js';
 import { flameSteer, flameRadius, bodyParts } from './engine/guns.js';
+import { INFECT } from './engine/events.js';
 import { typeOf } from './engine/vtypes.js';
 import { sprites } from './engine/mapfx.js';
 
@@ -34,7 +35,13 @@ const rnd = Math.random;
 const HEAT = {
   orange: [[0, [1.8, 1.3, 0.55]], [0.06, [1.8, 0.75, 0.1]], [0.22, [1.6, 0.38, 0.02]], [0.55, [1.1, 0.14, 0.01]], [1, [0.42, 0.04, 0.01]]],
   blue: [[0, [1.4, 1.7, 2.0]], [0.12, [0.45, 1.0, 2.1]], [0.35, [0.25, 0.5, 1.8]], [0.7, [0.45, 0.22, 1.0]], [1, [0.3, 0.1, 0.35]]],
+  // the Frostbite skin (looks only): white with a pale ice-cyan, nothing like the ★ blue's deep blue and violet (that
+  // one hits harder, so "blue" has to keep meaning it); with the ★ blue too, a white core and still that blue
+  ice: [[0, [1.9, 2.1, 2.2]], [0.12, [1.25, 1.85, 2.0]], [0.35, [0.7, 1.45, 1.6]], [0.65, [0.45, 0.95, 1.08]], [1, [0.3, 0.42, 0.48]]],
+  iceblue: [[0, [1.9, 2.0, 2.2]], [0.12, [0.8, 1.5, 2.3]], [0.35, [0.25, 0.55, 2.1]], [0.7, [0.45, 0.28, 1.2]], [1, [0.32, 0.18, 0.45]]],
 };
+const RAMP = (blue, frost) => (frost ? (blue ? 'iceblue' : 'ice') : blue ? 'blue' : 'orange');
+const FLAKES = 160; // (the Frostbite skin's snowflakes)
 function heatCol(ramp, t, out) {
   const R = HEAT[ramp];
   for (let i = 1; i < R.length; i++) {
@@ -68,6 +75,15 @@ function paint(T, kind) {
     g.fillStyle = gr; g.beginPath(); g.arc(32, 32, 30, 0, Math.PI * 2); g.fill();
     blob(23, 21, 7, 0.9);
   } else if (kind === 'confetti') { g.fillStyle = '#fff'; g.beginPath(); g.roundRect(14, 22, 36, 20, 4); g.fill(); }
+  else if (kind === 'flake') {
+    g.strokeStyle = '#fff'; g.lineWidth = 4; g.lineCap = 'round';
+    for (let k = 0; k < 6; k++) {
+      const a = (k / 6) * Math.PI * 2; const x = Math.cos(a); const y = Math.sin(a);
+      g.beginPath(); g.moveTo(32, 32); g.lineTo(32 + x * 27, 32 + y * 27);
+      for (const side of [-0.8, 0.8]) { g.moveTo(32 + x * 16, 32 + y * 16); g.lineTo(32 + x * 16 + Math.cos(a + side) * 9, 32 + y * 16 + Math.sin(a + side) * 9); }
+      g.stroke();
+    }
+  }
   const t = new T.CanvasTexture(c); t.colorSpace = T.SRGBColorSpace;
   return t;
 }
@@ -104,7 +120,7 @@ function paintFlame(T) {
 
 /** A pool of particles (struct of arrays). */
 function pool(n) {
-  return { n, count: 0, shown: true, x: new Float32Array(n), y: new Float32Array(n), z: new Float32Array(n), vx: new Float32Array(n), vy: new Float32Array(n), vz: new Float32Array(n), age: new Float32Array(n), life: new Float32Array(n), go: new Float32Array(n), stop: new Float32Array(n), size: new Float32Array(n), seed: new Float32Array(n), kind: new Uint8Array(n), blue: new Uint8Array(n), live: new Uint8Array(n), next: 0, alive: 0 };
+  return { n, count: 0, shown: true, x: new Float32Array(n), y: new Float32Array(n), z: new Float32Array(n), vx: new Float32Array(n), vy: new Float32Array(n), vz: new Float32Array(n), age: new Float32Array(n), life: new Float32Array(n), go: new Float32Array(n), stop: new Float32Array(n), size: new Float32Array(n), seed: new Float32Array(n), kind: new Uint8Array(n), blue: new Uint8Array(n), frost: new Uint8Array(n), live: new Uint8Array(n), next: 0, alive: 0 };
 }
 /** A free slot (the oldest if none). */
 function take(P) {
@@ -126,14 +142,15 @@ export const FlameFxMixin = {
   /** At load, before the warm-up compile (client.js build): the pools, the light, the screen's warm edges. */
   flameSetup() {
     const T = this.T;
-    this.flameTex = { flame: paint(T, 'flame'), smoke: paint(T, 'smoke'), scorch: paint(T, 'scorch'), bubble: paint(T, 'bubble'), confetti: paint(T, 'confetti'), dot: this.lib.dot() };
+    this.flameTex = { flame: paint(T, 'flame'), smoke: paint(T, 'smoke'), scorch: paint(T, 'scorch'), bubble: paint(T, 'bubble'), confetti: paint(T, 'confetti'), flake: paint(T, 'flake'), dot: this.lib.dot() };
     const n = BUDGET.high;
     this.flameFire = sprites(T, this.U, this.flameTex.flame, n, { blend: 'normal', lit: false, order: 7 }); // (not added on: over a bright wall that would just be the wall)
     this.flameSpark = sprites(T, this.U, this.flameTex.dot, SPARKS, { blend: 'add', lit: false, order: 8 });
     this.flameSmoke = sprites(T, this.U, this.flameTex.smoke, SMOKE, { blend: 'normal', lit: true, order: 6 });
     this.flameScorch = sprites(T, this.U, this.flameTex.scorch, SCORCH, { flat: true, lit: true, blend: 'normal', order: 1 });
-    for (const sp of [this.flameFire, this.flameSpark, this.flameSmoke, this.flameScorch]) this.scene.add(sp.mesh);
-    this.flameP = { fire: pool(n), spark: pool(SPARKS), smoke: pool(SMOKE) };
+    this.flameFlake = sprites(T, this.U, this.flameTex.flake, FLAKES, { blend: 'add', lit: false, order: 9 });
+    for (const sp of [this.flameFire, this.flameSpark, this.flameSmoke, this.flameScorch, this.flameFlake]) this.scene.add(sp.mesh);
+    this.flameP = { fire: pool(n), spark: pool(SPARKS), smoke: pool(SMOKE), flake: pool(FLAKES) };
     this.scorches = { at: new Float32Array(SCORCH * 8), live: new Uint8Array(SCORCH), next: 0 };
     this.flames = new Map(); // id → a stream: { id, mine, on, at, offAt, d, blue, acc, loop, eye, far }
     this.flameLight = new T.PointLight(0xff8a3a, 0, 9, 2);
@@ -166,7 +183,7 @@ export const FlameFxMixin = {
       this.trigger = false;
       return;
     }
-    this.ctx.send('flame', { on: 1 });
+    this.ctx.send('flame', { on: 1 }); this.warAttacked();
     this.flameOn(me, { blue: g.blue ? 1 : 0 });
     this.fuelT = 0;
   },
@@ -186,7 +203,9 @@ export const FlameFxMixin = {
     if (S && S.on) { S.blue = p.blue ? 1 : S.blue; return; }
     const src = this.flameSource(id);
     if (!src) return;
-    S = { id, mine, on: true, at: this.time, offAt: 0, d: src.dir.slice(), blue: p.blue ? 1 : 0, acc: 0, loop: null, eye: src.eye, far: 3 };
+    // (the Frostbite skin: as the gun you see it coming out of is painted)
+    const rifle = mine ? this.gunView.rifle : this.remotes.get(id).fig.rifle;
+    S = { id, mine, on: true, at: this.time, offAt: 0, d: src.dir.slice(), blue: p.blue ? 1 : 0, frost: p.sk || rifle.skin === 'frost' ? 1 : 0, acc: 0, loop: null, eye: src.eye, far: 3 };
     this.flames.set(id, S);
     // the whoomp: a puff of fire round the nozzle, a flash of light, the sound
     for (let k = 0; k < 26; k++) this.flameEmit(S, src, 0.18 + rnd() * 0.25, true);
@@ -242,17 +261,24 @@ export const FlameFxMixin = {
     P.vy[i] = d[1] * fwd + (u[1] * Math.cos(a) + w[1] * Math.sin(a)) * sp;
     P.vz[i] = d[2] * fwd + (u[2] * Math.cos(a) + w[2] * Math.sin(a)) * sp;
     P.age[i] = 0; P.life[i] = puff ? 0.3 + rnd() * 0.15 : 0.5 + rnd() * 0.22; P.go[i] = 0; P.stop[i] = puff ? 99 : S.far + rnd() * 0.3;
-    P.size[i] = size; P.seed[i] = rnd(); P.kind[i] = puff ? 3 : 0; P.blue[i] = S.blue; P.live[i] = 1;
+    P.size[i] = size; P.seed[i] = rnd(); P.kind[i] = puff ? 3 : 0; P.blue[i] = S.blue; P.frost[i] = S.frost || 0; P.live[i] = 1;
   },
 
   /** A spark or an ember (kind 0), or a bit of the white-hot core (kind 1). */
-  spark(x, y, z, vx, vy, vz, life, blue = 0, kind = 0) {
+  spark(x, y, z, vx, vy, vz, life, blue = 0, kind = 0, frost = 0) {
     const P = this.flameP.spark; const i = take(P);
-    P.x[i] = x; P.y[i] = y; P.z[i] = z; P.vx[i] = vx; P.vy[i] = vy; P.vz[i] = vz; P.age[i] = 0; P.life[i] = life; P.seed[i] = rnd(); P.blue[i] = blue; P.live[i] = 1; P.kind[i] = kind;
+    P.x[i] = x; P.y[i] = y; P.z[i] = z; P.vx[i] = vx; P.vy[i] = vy; P.vz[i] = vz; P.age[i] = 0; P.life[i] = life; P.seed[i] = rnd(); P.blue[i] = blue; P.frost[i] = frost; P.live[i] = 1; P.kind[i] = kind;
   },
 
-  smoke(x, y, z, size = 0.35) {
+  /** A snowflake off the Frostbite skin's stream: it drifts, tumbles and melts away. */
+  flake(x, y, z, vx, vy, vz) {
+    const P = this.flameP.flake; const i = take(P);
+    P.x[i] = x; P.y[i] = y; P.z[i] = z; P.vx[i] = vx; P.vy[i] = vy; P.vz[i] = vz; P.age[i] = 0; P.life[i] = 0.7 + rnd() * 0.8; P.seed[i] = rnd(); P.size[i] = 0.05 + rnd() * 0.08; P.live[i] = 1;
+  },
+
+  smoke(x, y, z, size = 0.35, frost = 0) {
     const P = this.flameP.smoke; const i = take(P);
+    P.frost[i] = frost;
     P.x[i] = x; P.y[i] = y; P.z[i] = z; P.vx[i] = (rnd() - 0.5) * 0.4; P.vy[i] = 0.5 + rnd() * 0.5; P.vz[i] = (rnd() - 0.5) * 0.4;
     P.age[i] = 0; P.life[i] = 1.5 + rnd() * 1.1; P.size[i] = size; P.seed[i] = rnd(); P.live[i] = 1;
   },
@@ -338,7 +364,7 @@ export const FlameFxMixin = {
     for (const [id, r] of this.remotes) {
       const fl = r.t && r.t.s === 'alive' && r.t.fl;
       const S = this.flames.get(id);
-      if (fl && (!S || !S.on)) this.flameOn(id, { blue: fl & 2 ? 1 : 0 });
+      if (fl && (!S || !S.on)) this.flameOn(id, { blue: fl & 2 ? 1 : 0, sk: r.t.sk });
       else if (!fl && S && S.on && this.time - S.at > 0.4) this.flameOff(id);
       if (r.fig.motion && r.fig.motion.burning) r.fig.motion.burning(Boolean(fl));
     }
@@ -368,9 +394,14 @@ export const FlameFxMixin = {
       // the white-hot core: short-lived, added-on glows along the first couple of metres (the spark pool's)
       if (!this.fun) {
         S.core = (S.core || 0) + dt * Math.min(260, rate * 0.55);
-        while (S.core >= 1) { S.core -= 1; const v = SPEED * (0.9 + rnd() * 0.2); this.spark(src.nozzle[0], src.nozzle[1], src.nozzle[2], S.d[0] * v + (rnd() - 0.5) * 0.6, S.d[1] * v + (rnd() - 0.5) * 0.6, S.d[2] * v + (rnd() - 0.5) * 0.6, 0.09 + rnd() * 0.08, S.blue, 1); }
+        while (S.core >= 1) { S.core -= 1; const v = SPEED * (0.9 + rnd() * 0.2); this.spark(src.nozzle[0], src.nozzle[1], src.nozzle[2], S.d[0] * v + (rnd() - 0.5) * 0.6, S.d[1] * v + (rnd() - 0.5) * 0.6, S.d[2] * v + (rnd() - 0.5) * 0.6, 0.09 + rnd() * 0.08, S.blue, 1, S.frost); }
       }
-      if (rnd() < dt * (this.fun ? 26 : 16)) { const k = rnd() * Math.min(S.far, 4); this.spark(src.nozzle[0] + S.d[0] * k, src.nozzle[1] + S.d[1] * k, src.nozzle[2] + S.d[2] * k, S.d[0] * 6 + (rnd() - 0.5) * 3, S.d[1] * 6 + 1.5 + rnd() * 2, S.d[2] * 6 + (rnd() - 0.5) * 3, 0.5 + rnd() * 0.7, S.blue); }
+      if (rnd() < dt * (this.fun ? 26 : 16)) { const k = rnd() * Math.min(S.far, 4); this.spark(src.nozzle[0] + S.d[0] * k, src.nozzle[1] + S.d[1] * k, src.nozzle[2] + S.d[2] * k, S.d[0] * 6 + (rnd() - 0.5) * 3, S.d[1] * 6 + 1.5 + rnd() * 2, S.d[2] * 6 + (rnd() - 0.5) * 3, 0.5 + rnd() * 0.7, S.blue, 0, S.frost); }
+      // snowflakes off the Frostbite skin's (in Fun mode too)
+      if (S.frost) {
+        S.snow = (S.snow || 0) + dt * 46;
+        while (S.snow >= 1) { S.snow -= 1; const k = 0.2 + rnd() * Math.max(0.2, Math.min(S.far, 5) - 0.2); const w = 0.15 + k * 0.28; this.flake(src.nozzle[0] + S.d[0] * k + (rnd() - 0.5) * w, src.nozzle[1] + S.d[1] * k + (rnd() - 0.5) * w, src.nozzle[2] + S.d[2] * k + (rnd() - 0.5) * w, S.d[0] * 2.5 + (rnd() - 0.5) * 1.4, S.d[1] * 2.5 + (rnd() - 0.3) * 1.2, S.d[2] * 2.5 + (rnd() - 0.5) * 1.4); }
+      }
       // the light: on the nearest stream, a little way along it
       const L = Math.min(S.far, 3) * 0.5;
       const mid = [src.nozzle[0] + S.d[0] * L, src.nozzle[1] + S.d[1] * L, src.nozzle[2] + S.d[2] * L];
@@ -388,13 +419,15 @@ export const FlameFxMixin = {
       Lt.position.set(nearest.mid[0], nearest.mid[1], nearest.mid[2]);
       const fl = 0.85 + Math.sin(this.time * 31) * 0.08 + Math.sin(this.time * 17.3 + 1) * 0.07 + rnd() * 0.06;
       Lt.intensity = (2.6 + this.flameFlash * 3) * fl * (this.fun ? 0.6 : 1);
-      if (this.fun) Lt.color.setHSL((this.time * 0.35) % 1, 0.8, 0.6); else if (nearest.S.blue) Lt.color.setRGB(0.45, 0.65, 1); else Lt.color.setRGB(1, 0.55, 0.22);
+      if (this.fun) Lt.color.setHSL((this.time * 0.35) % 1, 0.8, 0.6); else if (nearest.S.blue) Lt.color.setRGB(0.45, 0.65, 1); else if (nearest.S.frost) Lt.color.setRGB(0.72, 0.87, 1); else Lt.color.setRGB(1, 0.55, 0.22);
     } else Lt.intensity = 0;
     // the screen's edges warm while yours is going (or you're right by someone's)
     const warm = this.myFlame() ? 1 : nearest && nd < 3 ? 0.4 : 0;
     this.flameHeatK += (warm - this.flameHeatK) * Math.min(1, dt * (warm > this.flameHeatK ? 3 : 1.5));
     const op = this.fun ? this.flameHeatK * 0.35 : this.flameHeatK * 0.55;
     if (Math.abs(op - (this.flameHeatOp || 0)) > 0.01) { this.flameHeatOp = op; this.flameHeatEl.style.opacity = op.toFixed(2); this.flameHeatEl.classList.toggle('fun', Boolean(this.fun)); }
+    const mineS = this.flames.get(me);
+    if (mineS && mineS.on && this.flameHeatIce !== Boolean(mineS.frost)) { this.flameHeatIce = Boolean(mineS.frost); this.flameHeatEl.classList.toggle('ice', this.flameHeatIce); } // (frost at the edges, not heat)
     this.burnFx(dt);
   },
 
@@ -411,7 +444,7 @@ export const FlameFxMixin = {
       F.age[i] += dt;
       if (F.age[i] >= F.life[i]) {
         F.live[i] = 0; F.count--; fire.hide(i);
-        if (!fun && rnd() < 0.22 && F.kind[i] !== 3) this.smoke(F.x[i], F.y[i], F.z[i], 0.3 + rnd() * 0.3);
+        if (!fun && rnd() < 0.22 && F.kind[i] !== 3) this.smoke(F.x[i], F.y[i], F.z[i], 0.3 + rnd() * 0.3, F.frost[i]);
         continue;
       }
       const vx = F.vx[i]; const vy = F.vy[i]; const vz = F.vz[i];
@@ -431,7 +464,7 @@ export const FlameFxMixin = {
           F.vx[i] = (-vz / h) * (rnd() - 0.5) * 4.5 - (vx / h) * 0.6; F.vz[i] = (vx / h) * (rnd() - 0.5) * 4.5 - (vz / h) * 0.6; F.vy[i] = (rnd() - 0.3) * 2.4;
         }
         if (!fun && rnd() < 0.035) this.scorch(F.x[i], floor ? 0.012 : F.y[i], F.z[i], floor || roof ? null : [-(vx / (Math.hypot(vx, vz) || 1)), 0, -(vz / (Math.hypot(vx, vz) || 1))]);
-        if (rnd() < 0.08) this.spark(F.x[i], F.y[i], F.z[i], (rnd() - 0.5) * 4, 1 + rnd() * 3, (rnd() - 0.5) * 4, 0.4 + rnd() * 0.5, F.blue[i]);
+        if (rnd() < 0.08) this.spark(F.x[i], F.y[i], F.z[i], (rnd() - 0.5) * 4, 1 + rnd() * 3, (rnd() - 0.5) * 4, 0.4 + rnd() * 0.5, F.blue[i], 0, F.frost[i]);
       }
       const k = F.age[i] / F.life[i];
       const along = clamp(F.go[i] / 7.5, 0, 1);
@@ -443,7 +476,7 @@ export const FlameFxMixin = {
         F.vx[i] += Math.sin(this.time * 7 + F.seed[i] * 40) * dt * 2;
       } else {
         size = F.kind[i] === 3 ? F.size[i] * (1 + k * 2.5) : Math.max(0.08, flameRadius({ cone: [0.08, 0.12] }, F.go[i]) * 1.6) * (0.7 + F.seed[i] * 0.6) * (F.kind[i] === 2 ? 1.35 : 1);
-        heatCol(F.blue[i] ? 'blue' : 'orange', Math.max(along, k * 0.85), col);
+        heatCol(RAMP(F.blue[i], F.frost[i]), Math.max(along, k * 0.85), col);
         a = (1 - k * k) * (k < 0.05 ? k / 0.05 : 1) * (F.kind[i] === 2 ? 0.7 : F.kind[i] === 3 ? 0.5 : 0.62);
       }
       fire.set(i, F.x[i], F.y[i], F.z[i], size, a, col[0], col[1], col[2], F.seed[i] * 6.28 + F.age[i] * (F.seed[i] - 0.5) * 6);
@@ -461,13 +494,13 @@ export const FlameFxMixin = {
       const k = S.age[i] / S.life[i];
       if (S.kind[i] === 1) {
         // the core: straight out, a hot glow that swells and dies in a moment
-        if (S.blue[i]) { col[0] = 0.9; col[1] = 1.6; col[2] = 3.2; } else { col[0] = 2.6; col[1] = 1.7 - k * 0.8; col[2] = 0.7 - k * 0.5; }
+        if (S.frost[i] && !S.blue[i]) { col[0] = 1.9; col[1] = 2.5; col[2] = 3.1; } else if (S.blue[i]) { col[0] = 0.9; col[1] = 1.6; col[2] = 3.2; } else { col[0] = 2.6; col[1] = 1.7 - k * 0.8; col[2] = 0.7 - k * 0.5; }
         sp.set(i, S.x[i], S.y[i], S.z[i], 0.05 + k * 0.22 + S.seed[i] * 0.05, (1 - k) * 0.5, col[0], col[1], col[2], S.seed[i] * 6);
         continue;
       }
       S.vx[i] *= Math.exp(-1.5 * dt); S.vz[i] *= Math.exp(-1.5 * dt); S.vy[i] += (fun ? -0.8 : 0.6 - S.age[i] * 2.4) * dt;
       if (S.y[i] < 0.02) { S.y[i] = 0.02; S.vy[i] = Math.abs(S.vy[i]) * 0.3; }
-      if (fun) rainbow(S.seed[i], col, 1.6); else if (S.blue[i]) { col[0] = 1.2; col[1] = 2; col[2] = 4; } else { col[0] = 4; col[1] = 2.2 - k; col[2] = 0.5; }
+      if (fun) rainbow(S.seed[i], col, 1.6); else if (S.frost[i] && !S.blue[i]) { col[0] = 2.6; col[1] = 3.2; col[2] = 4; } else if (S.blue[i]) { col[0] = 1.2; col[1] = 2; col[2] = 4; } else { col[0] = 4; col[1] = 2.2 - k; col[2] = 0.5; }
       const tw = 0.7 + Math.sin(this.time * 30 + S.seed[i] * 50) * 0.3;
       sp.set(i, S.x[i], S.y[i], S.z[i], fun ? 0.07 : 0.035 + S.seed[i] * 0.02, (1 - k) * tw, col[0], col[1], col[2], S.seed[i] * 6 + S.age[i] * 9);
     }
@@ -485,10 +518,24 @@ export const FlameFxMixin = {
       if (K.y[i] > ceil - 0.3) K.y[i] = ceil - 0.3;
       const k = K.age[i] / K.life[i];
       const c = fun ? 0.9 : 0.16;
-      if (fun) rainbow(K.seed[i], col, 1); else { col[0] = c; col[1] = c * 0.95; col[2] = c * 0.9; }
+      if (fun) rainbow(K.seed[i], col, 1); else if (K.frost[i]) { col[0] = 0.13; col[1] = 0.2; col[2] = 0.3; } else { col[0] = c; col[1] = c * 0.95; col[2] = c * 0.9; }
       sm.set(i, K.x[i], K.y[i], K.z[i], K.size[i] * (1 + k * 2.4), (fun ? 0.3 : 0.42) * (1 - k) * Math.min(1, k * 6), col[0], col[1], col[2], K.seed[i] * 6 + K.age[i] * 0.4);
     }
     if (smokeOn) sm.flush();
+    // snowflakes (the Frostbite skin): drifting down, tumbling
+    const N = T.flake; const nf = this.flameFlake;
+    const flakesOn = awake(N, nf);
+    for (let i = 0; flakesOn && i < N.n; i++) {
+      if (!N.live[i]) { nf.hide(i); continue; }
+      N.age[i] += dt;
+      if (N.age[i] >= N.life[i]) { N.live[i] = 0; N.count--; nf.hide(i); continue; }
+      const d = Math.exp(-1.6 * dt);
+      N.vx[i] *= d; N.vz[i] *= d; N.vy[i] = N.vy[i] * d - 0.7 * dt;
+      N.x[i] += (N.vx[i] + Math.sin(this.time * 3 + N.seed[i] * 30) * 0.2) * dt; N.y[i] = Math.max(0.02, N.y[i] + N.vy[i] * dt); N.z[i] += N.vz[i] * dt;
+      const k = N.age[i] / N.life[i];
+      nf.set(i, N.x[i], N.y[i], N.z[i], N.size[i], Math.min(1, k * 8) * (1 - k * k), 2.6, 3.1, 3.6, N.seed[i] * 6 + N.age[i] * (N.seed[i] - 0.5) * 7);
+    }
+    if (flakesOn) nf.flush();
     // scorch marks, fading
     const Z = this.scorches; const sc = this.flameScorch; const m4 = this.flameM4 || (this.flameM4 = new this.T.Matrix4()); const q = this.flameQ || (this.flameQ = new this.T.Quaternion()); const v3 = this.flameV3 || (this.flameV3 = new this.T.Vector3()); const s3 = this.flameS3 || (this.flameS3 = new this.T.Vector3());
     const up = this.flameUp || (this.flameUp = new this.T.Vector3(0, 1, 0));
@@ -535,7 +582,7 @@ export const FlameFxMixin = {
         const P = this.flameP.fire; const i = take(P);
         P.x[i] = p[0] + (rnd() - 0.5) * 0.25; P.y[i] = p[1] + (rnd() - 0.3) * 0.2; P.z[i] = p[2] + (rnd() - 0.5) * 0.25;
         P.vx[i] = (rnd() - 0.5) * 0.5; P.vy[i] = 0.8 + rnd() * 1.2; P.vz[i] = (rnd() - 0.5) * 0.5;
-        P.age[i] = 0; P.life[i] = 0.4 + rnd() * 0.35; P.go[i] = 1 + rnd() * 2.5; P.stop[i] = 99; P.size[i] = 0.16 + rnd() * 0.2; P.seed[i] = rnd(); P.kind[i] = 3; P.blue[i] = B.blue || 0; P.live[i] = 1;
+        P.age[i] = 0; P.life[i] = 0.4 + rnd() * 0.35; P.go[i] = 1 + rnd() * 2.5; P.stop[i] = 99; P.size[i] = 0.16 + rnd() * 0.2; P.seed[i] = rnd(); P.kind[i] = 3; P.blue[i] = B.blue || 0; P.frost[i] = 0; P.live[i] = 1;
         if (rnd() < 0.12 && !this.fun) this.smoke(p[0], p[1] + 0.2, p[2], 0.2);
       }
     }
@@ -562,7 +609,7 @@ export const FlameFxMixin = {
     const v = H.v; const R = H.vr;
     if (!v || !R || v.hid) return null;
     const now = this.ctx.serverNow();
-    return bodyParts({ x: R.x, z: R.z, yaw: R.yaw, st: v.st, form: v.form === 'ball' && ['hunt', 'down', 'noclip'].includes(v.st) ? 'ball' : 'big', bulk: typeOf(v.type).bulk || 1, dead: v.limbs ? v.limbs.map((u) => u > now) : null, dis: Boolean(v.dis) });
+    return bodyParts({ x: R.x, z: R.z, yaw: R.yaw, st: v.st, form: v.form === 'ball' && ['hunt', 'down', 'noclip'].includes(v.st) ? 'ball' : 'big', bulk: typeOf(v.type).bulk || 1, dead: v.limbs ? v.limbs.map((u) => u > now) : null, dis: Boolean(v.dis), scale: v.sz || (v.sm ? INFECT.scale : 1), ys: v.ys || v.sz || (v.sm ? INFECT.scale : 1) }); // (sz/ys: Colossus, Hunting Season)
   },
 
   /** Fun mode on or off: the pools' textures swapped (each keeps a map: nothing recompiles). */

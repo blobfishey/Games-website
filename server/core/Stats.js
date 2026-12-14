@@ -5,16 +5,18 @@ const path = require('path');
 
 // Override with BULLIS_STATS_FILE (e.g. to keep test runs out of the real leaderboard).
 const STATS_FILE = process.env.BULLIS_STATS_FILE || path.join(__dirname, '..', '..', 'data', 'stats.json');
-const DATA_DIR = path.dirname(STATS_FILE);
-
 /**
  * Tiny JSON-file persistence for the cross-game leaderboard.
  * Keyed by the browser's persistent profile id (not the socket id), so a player's
  * history follows them across sessions on the same browser.
  */
 class Stats {
-  constructor(registry) {
+  /** file: the stats file (default BULLIS_STATS_FILE, else data/stats.json). linked: core/CloudSync.js. */
+  constructor(registry, file = null) {
     this.registry = registry;
+    this.file = file || STATS_FILE;
+    this.linked = false;
+    this.unreadable = false;
     this.data = { players: {} };
     this._saveTimer = null;
     this.load();
@@ -22,12 +24,13 @@ class Stats {
 
   load() {
     try {
-      if (fs.existsSync(STATS_FILE)) {
-        this.data = JSON.parse(fs.readFileSync(STATS_FILE, 'utf8'));
+      if (fs.existsSync(this.file)) {
+        this.data = JSON.parse(fs.readFileSync(this.file, 'utf8'));
         this.data.players = this.data.players || {};
         if (this.migrate()) this.save();
       }
     } catch (err) {
+      this.unreadable = true;
       console.warn('Could not read stats file, starting fresh:', err.message);
     }
   }
@@ -52,12 +55,15 @@ class Stats {
 
   save() {
     clearTimeout(this._saveTimer);
-    this._saveTimer = setTimeout(() => {
-      fs.mkdirSync(DATA_DIR, { recursive: true });
-      const tmp = `${STATS_FILE}.tmp`;
-      fs.writeFileSync(tmp, JSON.stringify(this.data, null, 2));
-      fs.renameSync(tmp, STATS_FILE);
-    }, 500);
+    this._saveTimer = setTimeout(() => this.saveNow(), 500);
+  }
+
+  saveNow() {
+    clearTimeout(this._saveTimer);
+    fs.mkdirSync(path.dirname(this.file), { recursive: true });
+    const tmp = `${this.file}.tmp`;
+    fs.writeFileSync(tmp, JSON.stringify(this.data, null, 2));
+    fs.renameSync(tmp, this.file);
   }
 
   /**
@@ -78,7 +84,9 @@ class Stats {
       entry.avatar = p.avatar;
       entry.color = p.color;
       entry.lastSeen = Date.now();
-      const g = (entry.games[gameId] ||= { played: 0, wins: 0, stats: {} });
+      // (gen: which leaderboard reset it's from, when accounts are cloud-linked)
+      const gen = this.data.resets && this.data.resets[gameId];
+      const g = (entry.games[gameId] ||= { played: 0, wins: 0, stats: {}, ...(gen ? { gen } : {}) });
       g.played += 1;
       if (winners.has(p.id)) g.wins += 1;
 
@@ -141,12 +149,15 @@ class Stats {
 
   /** Wipe one game's leaderboard. Writes a backup first; returns the backup file name. */
   reset(gameId) {
-    fs.mkdirSync(DATA_DIR, { recursive: true });
-    const backup = path.join(DATA_DIR, `stats-backup-${Date.now()}.json`);
+    const dir = path.dirname(this.file);
+    fs.mkdirSync(dir, { recursive: true });
+    const backup = path.join(dir, `stats-backup-${Date.now()}.json`);
     fs.writeFileSync(backup, JSON.stringify(this.data, null, 2));
     for (const entry of Object.values(this.data.players)) {
       if (entry.games) delete entry.games[gameId];
     }
+    // (cloud-linked: counted, so the other server resets too and can't bring the old board back)
+    if (this.linked) (this.data.resets ||= {})[gameId] = (this.data.resets[gameId] || 0) + 1;
     this.save();
     return path.basename(backup);
   }

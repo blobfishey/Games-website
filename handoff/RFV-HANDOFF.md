@@ -2997,3 +2997,703 @@ tree-data checks (the node count, and probably the price-ladder / ×10 / spacing
 visibly catching fire before they break (they take the damage and break; there's no charring look on them first), his
 true form burning (only his ball). The flame's one PointLight costs every lit pixel for every player; not measured on
 its own (it can't be removed at runtime without a recompile).
+
+---
+
+## 2026-12-07 — Prompt 29, batch 1: Double Trouble, The Glitch, Infection
+
+**What changed**
+- `engine/events.js`: three new entries (`doubletrouble`, `glitch`, `infection`) and in `EVENT_ORDER`; new fields `min`,
+  `big`, `goal: { hider, him }`, `floors: 'one'`, `vault: false`, `ammo: 'unlimited'`; `INFECT` (small ones' numbers),
+  `CAPS` (pay/mission caps with unlimited ammo), `fits(id, n)`, `whyNot(id, n)`, `pickEvent(setting, last, rnd, n)`.
+- Server: `index.js` (preview counts players and passes n; a forced Event that doesn't fit → classic round + `eventWhy`
+  announced; the hooks below wired into constructor, tick, eaten, end, checkEnd, reloads, getState `rifts`; small-Verity
+  rules), `events.js` (all three Events), `gear.js` (Quick Reload refills via `refill`), `missions.js` (hider stats
+  capped by `payCaps`). The Glitch sets `levelId = 'glitch'` (so level missions don't count it as another level).
+- Shared: `maze.js` (`dims`, `pieceOf` breaker spread, `defAt`/`tileAt` so water, gas and his squeeze follow the piece),
+  `guns.js` (`bodyParts` `scale`), new `engine/maps/glitch.js` (registered in `maps/index.js`, `floorOnly`).
+- Browser: new `engine/glitchworld.js` (per-piece walls/floor/ceiling/fixtures/props, merged palette, seam and rift
+  meshes), new `glitchfx.js` (mixin: seams/rifts animation, fog/far/audio/footsteps follow the camera's piece, every
+  piece's map `fx` with offset camera/audio/light/tint/obj proxies, `rift` event). `world.js` exports `wallFaces` (new
+  `keep` option), `gridPlane`, `wallGeometry(…, keep)`, `makeFixtures`; `rebuildWalls` defers to `level.pieces`.
+  `client.js`: Glitch preload paints only its pieces' textures; `floorLib()` = first piece's; small rigs ×0.6 and their
+  hit shapes; more of him mid-round (`moreOfHim` from `applyState`); Infection makes two of his lights from the start
+  (a light added mid-round would recompile every lit shader). `hud.js`: goal under the clock (Infection: how many are
+  still themselves), ∞ reserve with unlimited ammo. `eventfx.js`: `rift`, `infect`, `infected`. `levelfx.js`:
+  `hereLevel`, piece fx dispose/update, door sound offsets. `funtext.js`: Fun versions (Infection → 🎈 Tag Team) and the
+  Glitch's Fun lore. Words: `howToPlay` Events line, README Events section.
+
+**How a new Event plugs in** (batches 2 and 3)
+1. Catalog (`engine/events.js`): `{ id, name, icon, color, text, him }` plus as needed `min` (fewest players, people +
+   room bots; `fits`/`whyNot`/`pickEvent(…, n)` do the rest: random never draws it, forced says why and plays classic),
+   `goal: { hider, him }` (shown under the clock; start with an emoji), `floors: 'one'`, `vault: false`,
+   `ammo: 'unlimited'` (turns on `CAPS` via `this.payCaps`, ∞ in the HUD, reserves topped up in `refill`). Add it to
+   `EVENT_ORDER`, and a Fun version in `funtext.js` `FUN_EVENTS` (only what changes; a `goal` too if its words change).
+2. Server hooks (`server/games/runfromverity/events.js`, a `case`/`if` on `this.eventId` in each): `eventSetup()`
+   (before the map: mapOpts, payCaps), `eventWorld(first)` (after the map), `eventStart`, `updateEvent(now, dt)`,
+   `eventAnnounce()` (chat at the start), `eventEaten(v, h, now)` (someone caught, before checkEnd),
+   `eventCheckEnd()` (return true if it ended the round), `eventEnd({ reason, out, lived, turned, eatenRows, lives,
+   safe, kept, n })` → `{ verityWins?, title?, order?(vRow, hiderRows, verityWins) }` (who won, the results title, the
+   ranking), `eventTurnedLine(v, was)` (a turned player's results line), `eventPay(playerMoney, { rows, played,
+   verityWins })` (extra pay; keep the missions' no-farming rules), `payStats(h)` (capped stats for pay), `refill(h,
+   take)` (reloads), `rulesFor(v)` (per-place rules for him/bots; the Glitch uses it). Picking who's who:
+   `extraVerity(chosen, all, n)` in the constructor (Double Trouble).
+3. Browser: `eventfx.js` `eventLevel(s)` (set-up; everything made here is compiled with the level: no mid-round
+   compiles) and `onEventFx(type, p)` for its socket events.
+4. Tests: part EV in `scripts/runfromverity-test.js` (in-process) has a helper `make(people, settings, preview)` and a
+   temp wallet; add the Event's rule, both win conditions, the player-count rule, results/pay, and a bot round.
+
+**Numbers**: Double Trouble min 3; CAPS dmg 2000, hits 40, heads 12, knockdowns 3, limbs 8, saves 4. The Glitch: pieces
+2×2×11 small, 3×2×11 medium, 3×2×12 large; 3–4 doorways a seam; rift reach 0.75 m, 5 s before again, out 1.1 m off.
+Infection min 3; small ×0.6 size, ×0.9 speed, ×1.6 pin/bite time, ×2.5 damage taken; down 2.5 s, up 2.5 s later.
+
+**Tested**: part EV, 43 checks, in-process (`ONLY=EV URL=… STAFF_KEY=… node scripts/runfromverity-test.js`), incl. the
+Glitch's 210-seed path check (every spawn to every breaker and the exit; worst build 84 ms, about 19–27 ms on average).
+Browser on an isolated server (port 3111, temp files): Glitch as hider (hotel, sewer waterfall fx, seams, a rift) and as
+Verity (mall piece); Infection as hider (a small one, mid-round body added) and as the infected small Verity; Double
+Trouble as hider (goal line, ∞) and as Verity. Glitch level build 81–145 ms; ~7 libs' textures (only its pieces'),
+152 textures / 719 geometries on the GPU, JS heap ~61 MB. No console errors. Program count unchanged by the seams,
+rifts, pieces and a body added mid-round (the only new programs seen were for floor items synced after the warm-up
+compile, which is how every level already behaves).
+
+**Not done / uncertain**: balance with real players (bot rounds only finish); Safari/iPad not checked; the Glitch's
+continuous map-fx sounds that use their own panner (Level 1's belt hum, Level 2's water) are placed by the proxy, but
+a sound moved later by `placeNode` is offset correctly only when passed a position array (it is); Level 1's
+Flickering and Level 3's surges/whispers aren't carried into Glitch pieces; a hotel door's swing is offset for sound
+only. The seams' look is a first pass (owner may want it calmer/louder).
+
+## Prompt 29, batch 2: Don't Blink, Colossus, Hunting Season, The Closing Dark (2026-12-07)
+
+**What changed** (built on batch 1, uncommitted): four new Events in `engine/events.js` (EVENTS + EVENT_ORDER, text/him/goal,
+`min`), with Fun versions in `funtext.js` (Statues, Giant Bounce Castle, Catch the Bunny, Bedtime), README bullets and
+howToPlay. Numbers live in `BLINK`, `COLOSSUS`, `HUNT`, `CLOSING` in `engine/events.js`.
+- **Don't Blink** (min 3): Verity is ×1.9 speed but turns to stone while any hider can see him (view cone, line of
+  sight, within 30 m / 9 m in mist, and lit: light ≥ 0.22, a flashlight beam, NVG, or closer than 2.5 m). Stone: no
+  moves, grabs, eating, tricks or parcels; bullets bounce. Every 8–12 s each hider blinks (warning 1.5 s, eyes shut
+  0.5 s); staring 3 s makes them let go. His footsteps are silent to hiders. Wins as a normal round.
+- **Colossus** (min 2): one giant plain Verity (×2.6 wide, ×1.38 tall, hit shapes stoop under the 3 m ceiling), ×0.9
+  speed, never heals, health 500 × (6 + 2.5 per hider), no tricks, no breakers, one floor, no vault, unlimited ammo
+  (pay capped). He walks through walls, knocking them down; his attack with nobody to grab is a stomp (walls in 2.6 m,
+  hiders in 4.2 m knocked flat, 7 s cooldown). Shots to the back of his head ×2. Hiders win by downing him once; he
+  wins by flattening 40% of the inside walls, by time, or by eating everyone.
+- **Hunting Season** (min 2): roles flipped. One small (×0.55) Verity, ×1.15 speed, 3 lives, no breakers, one floor,
+  no vault, unlimited ammo, at most a 5-minute clock. A sensor pings his spot to everyone every 15 s (5 m off). Each
+  knockdown takes a life; he comes back 8 s later. Hunters win when all lives are gone; he wins if time runs out
+  (+$25 per life kept; hunters get no survival pay).
+- **The Closing Dark** (min 2): one floor, no vault. A void closes in 4 stages (radius ×0.78/0.58/0.40/0.24 of the
+  start, at 18/36/54/72% of the round, 20 s warning) on the exit (or the map centre with no breakers). Breakers and items
+  caught outside are moved inward or removed; Verity is pushed in. A hider outside for 4 s is swallowed (counts for
+  him). Wins as normal; the swallowed count as his.
+
+**New hooks for batch 3** (server `events.js` mixin unless said):
+- `eventDown(v, byId, now)`: return true to take over a knockdown.
+- `hurtMul(v, byId, wound)`: damage multiplier.
+- `sizeOf(v, y)`: his size (used by parts/headOf/grab/scales).
+- `eventState(viewerId)`: extra getState fields.
+- `eventBot(bot, now, dt)`: return true to drive the Verity bot.
+- `botWatch(hb, h, v, sees, now)`: hider bot facing.
+- `darkPull(hb, me, now)`: a hider bot goal.
+- `eventEnd` may return `lives` (overrides who survived, for pay and winners) and `winners`.
+- Catalog `veritys: 1` (forces one Verity) and `breakers: 0`.
+- `M.breakerSpot(map, c, r, rnd)` extracted in `maze.js` (same rnd order).
+- `v.stone` gates move, attack, grab, abilities and parcels.
+- verSnap sends `sz`/`ys` (rig, hit shapes, third-person camera all scale).
+- `v.giant` uses `vtype(v).walls`.
+- Client `goalExtra()` in eventfx for the goal line.
+- The void wall is built at level load (no mid-round compiles).
+
+**Tested**:
+- Part EV2 in `scripts/runfromverity-test.js` (in-process, temp wallet) passes 3 runs in a row: each Event's rules, both
+  win conditions, player-count rule, results, ranking and pay, plus a 4-bot round of each that finishes.
+- I fixed a flaky stomp check: Ben is now placed at his side, out of grab reach.
+- A quick bot look (5 rounds each, not a sim, before the last tune): Don't Blink he won 2/5, Hunting he won 5/5,
+  Closing he won 4/5, Colossus the hiders won (then flatten was set to 0.4 and speed 0.9, not rechecked).
+- Changed client files pass `node --check`.
+
+**Not done / uncertain**:
+- **No browser screenshots.** The room's add-bot menu wouldn't open in the hidden pane and the battery was low, so the
+  look of each Event and the no-new-shader-programs check in the browser are untested.
+- Balance with real players is unchecked; Hunting looks hard for the hunters with bots.
+- Don't Blink's "seen" test is server-side only; a hider may think they're looking at him when the light rule says no.
+
+## Prompt 29, batch 3 (2026-12-07): 🐭 Shrunk (done), The Other Side and The Turncoat (see below)
+
+**Shrunk** (`shrunk`, min 3, one floor, no vault; numbers in `SHRUNK`, engine/events.js):
+- Hiders are ×0.15 (`g.hiderK`): the client's eye height (`hider.js tinyK()`), other hiders' figures (client.js remote
+  `fig.root.scale`), spectating, and where shots/flame come from on the server (`shoot`, `flame.js flameEye`, the bot's aim) all scale.
+- He sees ×0.4 as far, hears ×1.25 as far (squeaks). One grab or one swipe eats them (no pin): `tryGrab` and `swat`
+  in index.js call `eaten` directly; he then can't grab for `chew` 8 s.
+- Mouse holes (`placeHoles`/`inHole`/`updateHoles`/`holePull` in server events.js; `eventState` sends `holes`;
+  `eventfx.js holesMake` draws dark arches, one unlit material, at level load): crouched within 0.8 m (bots: just in
+  it), he can't grab or swipe you; 8 s at a time, then 15 s before the holes hide you again. Bots duck into one when
+  he's within 12 m (`darkPull` → `holePull`, the 'inward' mode, which now beats 'flee' in Shrunk).
+- Breakers are levers that need two holding E (the hold loop in `updateHiders`: `pair`); the last one alive pulls
+  alone at ×0.4. `taskMode` is off (no screen jobs). The Hacker Laptop gets one half way at most (gear.js `hackDone`).
+  A lone holder tells the hider bots, and bots prefer a breaker someone's already on, then the same one by id.
+- Their hits do ×0.35 (`hurtMul`); 4 hits on the same leg within 5 s trip him (`tripCheck`: `v.stunUntil` 4 s,
+  `tripped` event, eventfx message).
+- Wins as a normal round. Fun mode: "Honey, I Shrunk the Team".
+- Tested: part EV3 (`EV3=shrunk ONLY=EV3 URL=… STAFF_KEY=… node scripts/runfromverity-test.js`, in-process, temp
+  wallet): forced-with-2 → classic, random never draws it with 2, holes sent, lone lever doesn't move, a pair finishes
+  it, ×0.35, trip, hole blocks grab and swipe, hole time-out, a swipe eats, hiders win by escaping (paid), he wins by
+  swiping both, a 5-bot round finishes.
+- **Balance not right with bots**: 5-bot rounds end in 45–100 s with him winning (he finds them fast). Not tuned
+  further. No browser check (the look of the tiny view, the holes, the lever) — battery.
+
+**The Other Side** (`otherside`, min 2, one floor, no vault; numbers in `OTHER`): done.
+- Every hider and Verity has a `side` (0 theirs, 1 the rotted copy); he starts on 1. `apart(a, b)` (server events.js)
+  is the one check: `tryGrab`, `swat`, `hurt` (a shot from the other side does nothing), the hold loop (a breaker only on
+  one side can't be held from the other), the fear in `updateHiders`, the VerityBot's `canSee`/`listen`, the hider
+  bots' `foe`, and `hiderSnap(forVerity)` (his browser gets other-side hiders as `hid: 1`). Snapshots carry `sd`.
+- Mirrors (`sidesSetup`, `updateMirrors`, `crossOver`): step within 0.8 m and you cross (4 s before again). **A walk-in,
+  not the use key** (simpler, the same for him, bots and touch; the prompt said "use key": the owner may want a key).
+- Breakers: the first on both sides, then alternating (1, 0, …). Blocks, objects, items are shared between sides.
+- Bots: `mirrorBot` (his bot through the nearest mirror when nobody's on his side, or nobody seen for 20 s and at least
+  as many over there), `mirrorVia` (hider bots cross to reach a one-side breaker).
+- Browser (`eventfx.js mirrorsMake`/`sidesFrame`, the `mirror` event; client.js keeps `mySide` from your own snapshot):
+  mirror meshes at level load (unlit), the rotted side tints `uCellColor` × `OTHER.rot`, other-side hiders, him and
+  breakers are hidden each frame. No new lights or shaders mid-round.
+- Not done: the rotted side is only a tint (no rotted textures/props); a hit across sides still sends a 0-damage `hit`
+  event; items and objects aren't per-side. Tested: part EV3 (`EV3=otherside`), all pass; 5-bot round finished at 223 s,
+  his bot used mirrors 25 times, hider bots 31. No browser check.
+
+**The Turncoat** (`turncoat`, min 4, one floor, no vault; numbers in `TURN`): done.
+- `pickTurncoat` (eventWorld, first): one alive hider at random (person or bot) → `this.tc` (server only). Only their
+  browser is told: the `turncoat` event (to them) and `tc` in their own `getState` (`eventState(viewerId)` now gets the
+  viewer). Nothing else carries it: not snapshots, roster, other events or chat. He isn't told either.
+- Actions (`turnAction`, from hiderAction `turn` / `accuse`): cut (U, at a breaker that's on: off 8 s later, looks like
+  a smashed one, 45 s cd, not after the exit opens), mark (I: `reveal` 6 s, 2.5 s later, 20 m, 35 s cd), jam (O:
+  `h.jamUntil` 4 s, checked in `shoot` and `flame.js flameAction`, 15 m, 30 s cd). Anyone else pressing them is told
+  privately "You're not the turncoat". Keys in keys.js (Y accuse, U/I/O), `hider.js turnKey`/`lookingAt`.
+- "Can't hurt anyone": read as no harm to hiders (there's no friendly fire anyway); their shots on him count normally,
+  so they can play along without giving themselves away.
+- Accuse (`updateTurncoat`/`verdict`): held 2.5 s within 15 m in plain view; decided once ceil(half) of those alive
+  (at most all but the accused) are holding. Right: `turncoatCaught` to all, stunned 8 s, tricks done. Wrong: accusers
+  `reveal`ed 15 s, 30 s before anyone can accuse again.
+- Winning (`eventEnd`): the normal tally without the turncoat; if he wins, the turncoat is a winner (ranked right after
+  him, +$115 in all); if not, $15 and ranked last. The title and their row name them.
+- Bots: the turncoat bot never switches breakers on (bots.js), cuts/jams/marks when it can (`tcBot`); other bots
+  suspect whoever was in range when they were jammed or marked (`suspect`), accuse their top suspect, and join an
+  accusation that fits (30% one that doesn't).
+- Tested (part EV3, `EV3=turncoat`): player-count rule, only the turncoat's browser told, others' key presses refused
+  privately, cut/jam/mark, **the leak check** (every event each other browser was sent, three ticks of snapshots,
+  each one's `getState`, snapshot keys, the Event's chat lines: nothing names the turncoat), wrong and right
+  accusations, both wins with ranking and temp-wallet pay, a 5-bot round (5 runs in a row pass). Full EV3 (45 checks),
+  EV2 and EV all pass after batch 3.
+- Not done: no touch buttons for Y/U/I/O; no browser check; the staff panel wasn't looked at for leaks (staff only);
+  balance unchecked (bots: he won the 5-bot rounds, turncoat caught 1 in 5).
+
+**Batch 3, overall not done**: no browser screenshots for any of the three (battery); balance with real players; Shrunk
+is very hard for bot hiders.
+
+**Batch 3, fixes after review (2026-12-07, later)** (these replace what the notes above say on the same points):
+- The Other Side's mirrors are now **keys** for people: hiders' use key (E) within 1.6 m of a mirror (`hider.js
+  interact` → `nearMirror` → action `mirror`), his new bindable **mirror key** (G, keys.js verity list, seeker.js) within
+  2.2 m; bots still step in (0.8 m). `useMirror` in server events.js. `OTHER.again` is 2 s now. (Walk-in for everyone
+  made one-cell corridors with a mirror impossible to pass without crossing.)
+- A shot across sides now does nothing at all in `hurt` (no 0-damage `hit` event, no marker).
+- `sidesFrame` only hides (updateRemotes/updateMonster set visibility every frame before it); his ball and disguise
+  figure are hidden too.
+- The Turncoat: `eventCheckEnd` ends the round once only the turncoat is left in it (it used to wait for them). The
+  key letters are out of the catalog/Fun text (the turncoat's own message uses `fillKeys`). README: TNT and rockets
+  daze anyone close, the turncoat's too (that's not new).
+- Shrunk: hider bots aim at his right leg 75% of the time (`aimPoint`), to trip him. Bot hiders still lose in 50–110 s.
+- EV3 now runs in the full suite (`!only || only === 'EV3'`); `EV3=shrunk,otherside,turncoat` picks which. EV3 (50),
+  EV2 (62) and EV (43) all pass.
+- Restart the server for these (Ctrl+C, then `npm start`); refresh the page for the client side.
+
+## 2026-12-07 — 🔥 Flamethrower nerf (done) and 📶 lag diagnostics (in progress)
+
+**Flamethrower** (owner: damage ~85%, ammo 75%): `GUNS.flamer` `dmg` 28 → 23.8, `ammo` 3 → 2.25, `mag` 130 → 98 (the tank
+too, so every path is 75%: with a fixed tank, pouches/Bullet Excess weren't); big/light tank +40/−35 → +30/−26;
+tree `flamer-tank` +25 → +19. `damageHead` carries what rounding leaves from one fire tick to the next (`v.fireCarry`),
+so limb-only ticks and burning drop too. Texts, README, part FL updated; FL_LOCAL passes.
+Medium/normal fuel 129 → 96 ticks; plenty 343 → 257; box 64 → 48; 1 s on his head 280 → 238; burn 36 → 31.
+His parcel bursting still kills a whole limb (that's the parcel's rule for any gun).
+
+## 💰 Cashout Event (2026-12-07)
+
+The hiders open a vault (use key on it; its dial turns for 25 s with ticks and a countdown screen, then it bursts with confetti). They carry the cash box (everyone sees the carrier, who moves at ×0.8) to the cashout, a tall machine placed at 0.75 of the farthest walking distance from the vault. Delivering starts a 60 s count. When it ends, the hiders win. A Verity who holds his smash key (Q, rebindable; the slot also works on touch) within 2.8 m of the cashout for 4 s steals it and wins. Letting go, being stunned or downed, any hit that makes him flinch, or moving more than 1.2 m resets it. Falsity can steal while disguised, and only Verity browsers get the stealer's index. Time running out or all hiders eaten counts as a Verity win, and the clock holds while it counts. If the carrier is caught, downed, leaves, gets boxed in a parcel or goes invisible, the box drops at a reachable spot (`lootSpot`). Pay: +$25 open, +$40 deliver, +$40 steal (once each per round). Catalog: min 2, floors:'one', vault:false, breakers:0, no exit. Numbers are in `CASHOUT` in engine/events.js.
+Files: new server/games/runfromverity/cashout.js and public/games/runfromverity/cashoutfx.js, plus small hooks in server events.js/index.js/bots.js and in client.js, eventfx.js, hider.js, seeker.js, hud.js, touch.js, keys.js, funtext.js, README. Test part CO (34 checks, in-process). Bot hider/Verity logic is in cashPull/cashBot (not balanced; hider bots lose often).
+
+### 📶 Lag diagnostics (2026-12-07, done)
+**Cause found and fixed**: Socket.IO queues without limit for a slow connection (`engine.io` `writeBuffer`); RFV sends
+13–19 KB/s. Faked at 12 KB/s: ping 4 s+ and "ping timeout" drop within ~15 s; with the fix it comes down to 50–600 ms
+after ~15 s and stays connected. Also: without `tryAllTransports` a WebSocket-blocked network never connected at all.
+**Pieces**: new `server/core/Lag.js` (pacing: marks answered by `net.js`, real round trip measured first, then only a
+queue is held; `classify`, `clean`, capped `data/lag-reports.jsonl`), `Room.broadcast/sendTo` (`_paced`), RFV
+`static mergeTick`, `/api/lag/echo`, `staff:lagReports` + staff 📶 Lag tab, new `public/js/core/lag.js` (prompt,
+measuring, fixes, undo, ease-off), `window.bullisLowGraphics` in RFV `applyQuality`/`watchFps`, README.
+**Rules to keep**: a new high-rate round event should go in the game's `mergeTick` (only `type: 'tick'` is paced).
+**Checked**: in-process (validation, verdicts, file cap, merge, pacing/room paths); fake 12 KB/s and 1.2 s-latency
+proxies (the far-away player still gets ~20 ticks/s); in the browser pane: prompt, "this computer" and "connection
+backlog" verdicts, Undo, the staff tab. **Not checked**: touch/iPad and fullscreen placement of the card, pointer-locked
+look of it, the 90 s ease-off, the WebSocket retry, Safari/Firefox, other games with a slow link, a real slow network.
+**After review, same day**: other round events no longer push a held snapshot out (39 flame `hit`s a second did); a
+hidden Verity's `vt` is held with the tick; others' flame hits are thinned to 3 a second for a paced player only (RFV
+`static lagSkips`); games without `mergeTick` aren't told anything changed. Fake 12 KB/s link, four flamethrowers:
+queue delay 11 s before → 220 ms paced, 70 ms after the check, 440 ms as a hidden Verity. Touch card checked at 1024×768
+(synthetic taps), not on a real iPad.
+
+## ❄️ Prompt 30, the winter season (2026-12-08)
+
+- **Switch (done):** `server/core/Season.js` (`SEASONS` table, file `BULLIS_SEASON_FILE` or `data/season.json`; no file =
+  winter on), `RoomManager.season` (sent in `server:hello`, `io.emit('season')` on change), staff `staff:settings`
+  `season { on, id }` (logged "Season: 🎄 Winter → off"), staff panel ⚙️ Settings → ❄️ Winter season card. Client:
+  `public/js/core/season.js` (html.season-winter, decorations behind the page, music), app.js stores `season`.
+- **Festive site (done):** `public/css/winter.css`, everything under `html.season-winter`; `--red/--green` untouched.
+- **Music (done):** `public/js/core/music.js` (Web Audio carols, 🎵 button in the top bar: `shared.js musicButton`,
+  `music.duck(key, {gain, lp})` for games); `sound.js` gained `onMute`, `context`, `wake`.
+- **Hat (done):** `engine/tree.js` `SEASON_BRANCHES`/`SEASON_NODES` (hub `winter`, free; `xmas-hat` $750, item kind
+  `hat`), `nodesFor(season)`, `anyNode(id)`; `NODES` itself is unchanged, so the tree's "N of M unlocked", refunds
+  (v2/v3), missions and staff give/take never see it. `shopItems()` adds `xmas-hat` and a free `nohat` (slot `hat`,
+  `season: 'winter'`); `Wallet.js` refuses buying/equipping any item whose `season` isn't the live one (it stays owned).
+  Equip key `runfromverity:hat`. Server `server/games/runfromverity/season.js` (SeasonMixin): `this.season` is taken
+  from `room.manager.season` when the round starts (null with no manager: tests, sims), `this.hats` (ids wearing it),
+  `hats` event on equip mid-round, `season`/`hats` in getState. Client: `makeHider(..., { hat })` builds `makeHat`
+  on the head (always built, `setHat` toggles it; no shadow, not raycast: shots are worked out on the server);
+  `client.js hatOn(id)` / `setHats`; remotes use `t.as || id` (a stand-in wears the hat of whoever it looks like);
+  `typefx.js updateDisguise` passes `hat: this.hatOn(sv.dis)` (Falsity copies it). Your own figure isn't drawn, so
+  it never blocks your view. Tree UI (`upgrades.js`): every `NODE[id]` → `anyNode(id)`, `BR` = branches + season
+  branches, re-lays out on `store.on('season')`, `SLOTS.hat` (Wear it / Take it off), always through `wallet:equip`.
+- **Presents (done):** `engine/winter.js` `PRESENT = { pay: 20, perRound: 3, perDay: 15, count: hiders + 2, 3..8 }`,
+  4 wraps. Server: `placePresents` after each floor's `placeItems`; `pickup` → `openPresent` (bots never; caps answer
+  `nope` with `present: 'round'|'day'`); `presentsPay` in `end()` pays players still in the room and stores
+  `{ day, presents }` under the wallet entry's `season` (not when the round's tampered). Day = server's local date.
+  Bot hiders' pass-by pickups skip them (`bots.js`). Client: `makeItem` 'present' (paper, lid, ribbons, bow; ×1.15,
+  nothing like his brown parcels), hider prompt "E: 🎁 Open the present (+$20)", `presentFx` (bell arpeggio
+  `audio.present()`, message through `ft()` for Fun mode, `funConfetti` at the spot). Touch ✋ is the same `pickup`.
+- **Snow (done):** `snowfx.js` (SnowFxMixin): `snowBuild(s)` in setupLevel and swapLevel before `compileHidden`,
+  `snowWalls()` in `wallsChanged`, `snowFrame(dt)` per frame, `snowQuality()` in applyQuality. Drifts on plain wall
+  edges only (not shelves/vault/lift), corners ×1.4, open ends tapered; skipped in water/pits and the exit, lift and
+  breaker cells and near Shrunk's mouse holes; Shrunk 0.02 m. Floor patches in 30% of cells. Measured on Military
+  (14×14, Medium, pane hidden so ms are rough): snow mesh 9,648 triangles, +1–2 draw calls (106k → 116k triangles a
+  frame), flake update 0.007 ms/frame, drift rebuild 1.8 ms. No new shader programs at runtime from snow, presents or
+  the hat (the one program compiled mid-test was an existing MeshPhysical prop).
+- **Music in a round:** `client.js duckMusic()` each frame (told only on change): 0.3 gain / 2.6 kHz in a round;
+  hiding alive 0.18 / 1.8 kHz, × fading to 0 from 20 m to 8 m from the one of him `updateAudio` makes sound for
+  (`this.musicNear`: never one hidden, in a parcel or disguised, so the music can't say which one he is). Removed in
+  `destroy()`. The flake cloud is shown for `compileHidden` whatever the preset, so stepping up never compiles mid-round.
+  Choice: the music follows the **live** switch (it's sitewide), while snow/presents/hats follow the round's snapshot.
+- **Help:** a ❄️ line in `howToPlay`, hidden by `room.js` while the season's off.
+- **Tests run:** scratchpad `season-sw.js` (sockets: hello, non-staff refused, staff off/on, everyone told, saved,
+  logged) and `season-ip.js` (30 checks, all pass, in-process: hat buy/wear/off and season-off refusals, ordinary items
+  still selling with the season on and off; presents placed, caps per round
+  and per day, bots, leaving early, pay, snapshot through a mid-round flip, no manager = off, NODES unchanged).
+  Browser on a test server: festive home page and music popover; a winter round (presents, snow, a figure with the
+  hat, opening one); the tree's Winter branch appearing and going live; flipping off: decorations and the 🎵 button
+  gone, next round no snow/presents.
+- **Not done / to look at:** the results screen and lobby show avatars, not 3D figures, so there's no hat there; the
+  drifts don't follow The Glitch's per-piece floor heights if a piece has one (The Glitch wasn't looked at in the browser); bots
+  never wear hats; no snow on the start screen preview (none is built there); right at a wall's foot a drift can cover
+  the edge of an orbital strike's floor ring (0.03 m up) or a floor line (floor patches sit 2-5 mm up with a depth offset).
+
+---
+
+## What changed: rejoin, and jumping in when loading is slow (2026-12-08)
+
+**Rejoin.** Anyone who leaves a round in progress (Leave, closed tab, timed out) gets their place back when they return:
+hiding as they were, or the Verity a bot was minding. The home page shows "↩ Rejoin your game" for the last room
+(`bullis.lastRoom` in localStorage; socket `room:canRejoin`). Game hooks: `canRejoin(id)`, `onPlayerRejoin(player)`,
+`noRejoin(id)` (`core/Room.js` join and removePlayer; other games have none, so they behave as before). Left while
+grabbed: out for the round. Removed by the host or staff: no rejoin. A locked room lets a rejoiner back; a full one
+doesn't. If the last person leaves, the room closes as before, so there's nothing to rejoin.
+
+**Slow loading (over 10 s).** `client.js` `rushWatch`/`rush`: reuses the helpers' light start (stand-in textures, no
+shader warm-up) plus `makeMonster`'s new `quick` (lighter sculpt), draws straight away and fills in textures in the
+background. Still no state from the server: sends `resync` every 3 s. Floor changes skip the warm-up for a rushed
+player. `localStorage 'bullis.rushMs'` shortens the limit for testing. "Click to begin" still shows (the browser needs a
+click to take the mouse). A slow download of the 3D engine itself isn't helped.
+
+---
+
+## What changed: The Glitch made solid, smaller, and quiet at the seams (2026-12-08)
+
+**What was wrong.** (1) Each level draws scenery *outside* its own map on a random side (the subway's tunnel and trains
+up to 30 m, the base's hangar and blast-door tunnel 26 m, Level 3's turbine hall and yard 15 m, Level 1's docks, trailer
+and car-park ramp, containment's cells). In The Glitch that "outside" was the next piece, so whole drawn things stood in
+another level with nothing solid there. (2) Seam doorways were knocked through walls that had fixed props on them
+(conveyors, cable trays, frames, signs, pipes pouring in, gas vents), leaving see-through props in the doorway; seam
+edges could be railings/roller doors depending on piece order. (3) A piece's sub-map didn't know the whole map's exit,
+so props were drawn over it (a Level 1 guard rail across the exit, a military flag over it); the exit could also land on
+a Level 1 railing edge. (4) The rifts were random: some sat in corridors (a wall nobody could pass), by doorways, or
+on top of items and presents. (5) "👾 Now entering …" on every crossing.
+
+**What changed.**
+- `maze.js`: `opts.outside` (non-enumerable `map.outside`), `outsideOk`, `outsideSide`. Military, containment,
+  subway, Level 3, Level 1 (outer side), Level 1 conveyors' hatch ends, Level 2 daylight grates use them. A normal round
+  has no `outside`: same rnd() calls, maps identical (hash of 4,950 normal maps, and the levels' own data, unchanged).
+- `maps/glitch.js`: sizes `small [2,1,11] medium [2,2,10] large [2,2,13]` (every piece on a corner); seam edges forced
+  to plain wall; doorways only where both pieces have a plain wall, dry, and the level's new `layout.seamOk` agrees
+  (Level 1: no dock/conveyor/ramp cell; Level 2: no vent/grate/outfall on that side); objects 1.6 m clear of doorways;
+  `exitOk` needs a plain outer wall and `seamOk`; the sub-map gets the whole map's exit when it's in that piece.
+- `glitchworld.js`: `pieceBox` + `trimPiece` cut each piece's props at its seams and take everything out of each
+  seam doorway's volume (0.7 m either side, below 2.4 m); emitters there dropped; the doorway shimmer is drawn on the
+  jambs, not across the opening.
+- `glitchfx.js`: the piece-name pop-up is gone (no other crossing pop-ups existed).
+- `military.js` fx: no flag over the exit (this also fixes a normal-round case).
+- Server `events.js` `placeRifts`: one per piece on open floor (the 3×3 round it open), else a junction/room cell that
+  isn't the only way anywhere, else any cell that isn't; never by the start, a breaker, the exit, the vault, a seam
+  doorway or an item/present.
+- Text: the Event's text and goal line, help (`index.js` howToPlay), countdown kicker, fun-mode text, README.
+
+**Sizes (cells you can walk to, average).** Normal small 194 / medium 322 / large 527. Glitch before 479 / 719 / 857
+(×2.5 / ×2.2 / ×1.6); after 239 / 394 / 670 (×1.23 / ×1.23 / ×1.27). His start by the corridors: Glitch 23 / 28 / 39
+cells vs normal 21 / 31 / 40. Rifts 2 / 4 / 4 (were 4 / 6 / 6).
+
+**Tests.** New part **GL** (`ONLY=GL`, in-process, `scripts/rfv-glitch-check.mjs`): 330 real rounds' maps (server
+items, winter presents, rifts, objects), every size, every level a piece 100+ times: nothing drawn you'd walk through
+that the level on its own wouldn't have; nothing of a piece in the next, or cut in half; every seam doorway clear; every
+solid thing drawn; every spawn to breakers, exit, items, presents, rifts and back by `blocked()` (hiders round objects
+and rifts, him at VERITY_R); sizes and start distance. Passes; on the old tree (`GL_ROOT=<copy>`) 60 seeds gave 797
+problems. `GL_K=n GLDEBUG=1` looks into one seed. Part EV updated (4 pieces, 4 rifts, breakers spread over the
+pieces); passes. 30 five-bot Glitch rounds all finished; bots standing still 25 s+ happened about as often as on normal
+levels (0.9 per round vs 0–1.6), never at a seam.
+
+**Found in normal levels (not changed):** Level 1's exit can be on a guard-rail edge (~9% of maps; Level 1 has no
+`exitOk`); Level 1 conveyor boxes poke up to ~0.3 m through the belt's end walls into the next room; the mall's toilet
+sinks and valves/handwheels in Level 3 stand 0.4–0.5 m off the wall, not solid; hider bots in `escape` (and some other
+modes) set a goal once and, if `findPath` returns null (objects moved or barricades since), stand still until the mode
+changes (bots.js `setGoal`).
+
+**Not done / uncertain:** no browser pass: the Mac was on battery at 16-18% (memory note: don't drain a low battery),
+so nothing was looked at on screen. The checks above build the browser's own meshes in Node; still worth a look by eye:
+the seam shimmer now on the jambs, ceiling pipes ending at a seam line, snow drifts at seam doorways (drifts use the
+whole map's walls and tile-aware wading, so they should taper at the openings). Medium's start distance is ~10%
+shorter than a normal medium (28 vs 31 cells). Part OB's "4–12 kinds of object" check fails on The Glitch's
+`kinds: { box: 1 }`; that was already so before this work.
+
+## 2026-12-08: Hunting ammo, the mirror prompt, mouse holes right through (three owner complaints)
+
+**Hunting Season: no more infinite ammo.** `ammo: 'unlimited'` is gone from the catalog (engine/events.js), so refill,
+the reserve top-up, the ∞ in the HUD and the pay caps all fall back to the room's usual ammo; texts (catalog, Fun,
+announce, howToPlay, README) now say "the usual ammo, crates drop". New `HUNT.drops` = { first 20 s, every 30 s,
+most 8, per 1, min 2 }: `huntDrop` (server events.js) crashes in one crate of ammo boxes (3 rounds each, 5 on plenty),
+max(2, hunters × 1 × the ammo setting's multiplier) boxes, announced like a supply drop, and every hider bot learns
+where they are. Bot hunters restock (bots.js `ammoBox`, mode 'restock') when the flamer's under 15 or their rounds
+are under two kills' worth. Pay: no payCaps (ammo is finite as in Supply Drops; damage pay is bounded by his 3
+lives plus healing). Budget (EV2 prints the full table, every gun incl. flamer/explosives, 1 and 6 hunters): need
+1500 torso damage for 3 lives (HP 500, one Verity). Start ammo alone falls short for 1 hunter everywhere (e.g. medium
+carbine 15 rounds = 1800 head / 900 torso); with the 8 crates every gun clears it (medium carbine 63 rounds → 3780,
+sniper 21 → 2520; hard/scarce carbine 7 → 55 rounds → 3300). Bots: still hard for them; the one four-bot round
+run after the change he won on time (they lost 5/5 before). No balance sims were run (per the rules).
+
+**The Other Side: the mirror prompt.** `OTHER.use 1.6 / useHim 2.2 / lag 0.4` and `mirrorNear()` (engine/events.js)
+are shared by the browser and server, so the prompt shows exactly where pressing works (server allows +0.4 m lag).
+Hider: "E: 🪞 Step through the mirror (to the rotted side / gloomy (Fun) / back to your own side)", with the player's
+own bound key, beats item/parcel/block prompts (joined to an object prompt when carrying), shows the cooldown
+("The mirror will take you again in N s"). Him: "G: …" in hud.js next to his form/sabotage prompt, 🪞 touch button.
+Mirrors: a floor ring of the use radius, and the one in reach glows. Mirror spots avoid items and objects in reach.
+Server refuses when cooling down, knocked, dazed, or (him) not hunting. Verity's crossing message now names his side.
+
+**Shrunk: mouse holes go right through.** Holes are edges now: a plain inside wall between two cells anyone can walk
+to (never outer wall, deep water/pit, exit, elevator, vault, a seam the level forbids, or new per-level `holeOk`:
+mall shop fronts, escalator well and toilets; military checkpoints and the armoury cage), with both mouths clear of
+solids/objects/switches/items and reachable from their cell's middle; 6 m apart, then 2.4 m on crowded small levels
+to reach the minimum of 6. Push into the wall within 0.55 m of an end for 0.2 s (hider.js holePush → 'hole') and you
+crawl 0.9 s (server holeCrawl/updateHoles; moves ignored, he can't see/grab/swipe you, others don't draw you) and come
+out of the other end; 2.5 s before the holes take you again; a blocked far end is refused with a message. Crouching
+at either end still hides you (8 s, then 15 s off). Bots crawl when he's within 8 m and the far end is farther from
+him. Arches are drawn on both faces 2.2 cm off the wall (in front of skirtings and decals).
+
+**Proof.** EV2 (Hunting ammo block) and EV3 (otherside + shrunk, incl. 108 maps × every level: 2,127 holes all valid
+with a real crawl on each map; bots crawled in a five-bot round) pass in-process. A scratch raycast check of the
+browser's own meshes at 36 maps / 618 holes found nothing drawn in any doorway (scripts/rfv-glitch-check.mjs
+`raster` now takes an optional height band). Browser on an isolated port-3141 server: Hunting HUD showed 3/3 (no ∞),
+the goal line and a supply drop marker; as a hider, walked to a mirror (prompt "E: …"), pressed E and crossed (cooldown
+text after); as Verity, "G: …" prompt, pressed G and crossed; in Shrunk, walked into a hole and came out on the far
+side of the wall (2.03 → 2.97 m across a wall at 2.5), both ways, with the prompts shown.
+
+**Not done / notes.** In a throttled (hidden) browser pane the 0.2 s push takes longer, because pushT counts frame
+time. The ≥6 holes check over random seeds could in theory fail on an unusually crowded small level. Hunting is still
+hard for bot hunters.
+
+## Infection: one starter, and zombies (2026-12-08)
+
+- **One to start.** `engine/events.js` infection has `veritys: 1`: exactly one of him (one bot if bots play him), whatever the count, "two from", staff picks (the first pick plays) or How many Veritys. His health uses the room's usual number (`nUsual` in index.js constructor) so he isn't scaled as if alone against everyone. Small ones made mid-round are unchanged.
+- **Zombies.** A never-Verity player (staff 'never') who is caught gets up as a hider with status `'zombie'` instead of a small Verity (server/games/runfromverity/events.js `infect` → `zombify`). Not in `aliveHiders()`/`inPlay()`, so he ignores them and they count for his side. Numbers: `ZOMBIE` in engine/events.js: speed 2.9 m/s (walk 1.75, sprint 3.7), reach 1.0 m, one touch per 2 s, stunned 4 s, 1.5 s grace after getting up, pay $30 per infection (max 3) + $40 if his side wins (+ $15 and their human-time pay; nothing for shooting one).
+  - Server: `zombieMove` (speed check, walls), `updateZombies` (touch: range + `M.los` with blocks + `clearLine`, refuses parcels, mouse holes, invuln, knocked, The Other Side), `zombieGets` (normal infection after: small Verity, or zombie again if also never-Verity), `zombieShield` (a riot shield breaks and knocks the zombie down), `zombieShot` (bullets via `shotHits` kind 'zombie', flame in flame.js, punches in rpg.js). No stats counted for hitting one.
+  - Snapshot: `{ s:'zombie', p, r, f, zd (down), hid (left) }`. Leaving keeps them a zombie (hidden, inert); `onPlayerRejoin` puts them back. Falsity drops a disguise of someone who turns zombie.
+  - Bots: bots can't be never-Verity, so a bot never becomes a zombie. Human bots shoot a zombie within 10 m and flee one within 4.5 m (`zombieNear`, `fleeFrom` in bots.js); his bots ignore them.
+  - Results: zombies ranked just after his rows, win with him, row "🧟 A zombie from m:ss · got N"; someone a zombie got: "🧟 Got by a zombie at m:ss".
+- **Browser:** `zombiefx.js` (new mixin): `zombieWalk` (own keys, no sprint, frozen while down), green post tint, banner ("You're a zombie: touch a human to get them"; Fun: "tagger"), events `zombie`/`zdown`/`zup`/`infected{zombie}`. `figures.js setZombie(on, friendly)`: green glowing skin, mossy clothes, glowing eyes (cellLit standard: same shader as skin, nothing new compiles), no gun, arms out, stoop and lurch, no name tag; Fun: softer green, no eye glow. Dead screen kind 'zombie' (and Fun's). Touch: stick only, no buttons. Roster 🧟; goal line shows his goal to a zombie.
+- **Tests:** `ONLY=ZB` (in-process, temp wallet; 41 checks): one starter in 7 setups, rise, walk speed, touch not through a wall, one at a time, shot down + grace, shield, leave/rejoin, Falsity, both wins with ranking and pay, a bot round. `ONLY=EV` infection checks still pass.
+- **Browser proof (isolated :3150):** human's view of a zombie (green, glowing, arms out, no gun), the zombie's own view (green tint, banner, no gun/crosshair), walking into a human got them ("Zed got Hana", she rose as a small Verity), a human bot shot the zombie (knocked-down banner). Shader program count unchanged when turning.
+- Left: the "X came up the stairs. One more of him is hunting." message that shows when a small one rises is from existing code (not zombie-specific) and reads oddly in one-floor Infection.
+
+## What changed (2026-12-09): 🍼 Baby Verity, a new type
+
+**What he is** (`engine/vtypes.js` `baby`): Hunting Season's little one as an ordinary type. $1,300, a side node off Lovity
+in the tree (`item('veritys', 'type', 'baby', ['lovity'])`; Falsity still hangs off Lovity, so nobody's way to anything
+changed; not in `OLD_PRICES`/`P15_PRICES`, so no wallet move refunds him). In `VORDER` (between Lovity and Falsity: prices
+still go up) and `BOT_TYPES`. `scale: 0.55` (= `HUNT.scale`), `speed: 1.0` (plain Verity 0.9: ×1.11; medium crawl 3.0,
+lunge 6.4, ball 5.27), `frail: 1.5` (× every hit in `hurt()`: two-thirds of the health; limbs go sooner too). Mission
+`v-baby` 🍼 Little Terror (pin 5 as him, tier 2, needs 'baby').
+
+**Size, one place:** server `sizeOf(v)` (events.js) ends with `this.vtype(v).scale || 1`, after small/giant/tiny, so the
+Event's size wins. `verSnap` sends `sz`/`ys`, and the browser follows. Things that were full-size even for Hunting
+Season/Infection and now scale with `sizeOf` (so this also fixes them): `swatAround`'s head, `inFullView`'s length, TNT and
+orbital hips-to-head, `aimPoint`, the ball's `headOf`, the lunge-land bite and `tryGrab`'s reach (× `min(1, 0.4 + 0.6 ×
+size)`: Colossus unchanged), `blockedFor`'s default radius, forms.js `bigR`, the bot's walk radius and hand reach (bots.js).
+New `VT.vRad(size)` (never under 0.3, like the ball) / server `vRad(v)` / seeker.js `myRad()`: how wide he walks; the
+seeker's head-against-the-wall check, block tearing and cameras (third-person, ball) scale too. Browser: his ball is
+scaled and sits at `BALL_R × size`; his lights (type glow, down, nuked, ball) sit at × his height; the jump scare comes
+closer; footsteps, the lunge's bellow and his spoken taunts are higher and quieter (new optional `pitch`/`gain` args on
+`thump`, `bellow`, `lunge` and `Voice.say`'s `o.pitch`, in the shared `public/games/verity/engine/audio.js`: default 1).
+Squeeze: `squeezeOf(v)` (index.js) eases the level's and floor's squeeze to `1 − (1 − sq) × size` for him only (not in
+The Glitch, whose squeeze is per piece). His own browser's rig marks are on layer 1 now (client.js `addHim`: the
+bonnet would otherwise sit round your eyes in first person; the Lord's crown too).
+
+**The Event wins** (`VT.EVENT_BODY`, `VT.plainBody`, used by server `vtype(v)`): what an Event sets of size/speed/health is
+plain Verity's instead of his. Hunting Season: all three (×0.55 by the Event, 0.9×1.15 speed, no frailty, 3 lives);
+Colossus: forced plain Verity (makeGiant, as before); Blood Moon: its health (no frailty; size and speed his); Don't Blink
+and Adrenaline: their speed (size and frailty his). Every other Event keeps him as he is (Infection's starting one can be
+him; the ones he turns are plain small Veritys as before). Not done: the Doppelgänger's copy is always plain full-size
+Verity (it always was, for every type), so with him it's easy to tell which is real.
+
+**Look** (typefx.js `LOOK.baby`, mark `baby`): powdery pale-pink skin, a frilly baby-blue bonnet tipped back with a bow at
+his cheek, a bib with a duck and a pink dummy on a ribbon, ball and glow baby blue. Fun mode: baby blue with a bow
+(fun.js). funtext WHO matches "baby verity". 🍼 added to index.html's emoji preload. Hiders' start-screen line (hud.js),
+howToPlay, the game's description and README.
+
+**Tests:** new part **BV** (`ONLY=BV URL=… STAFF_KEY=… node scripts/runfromverity-test.js`; in-process, temp wallet; BV is
+in the script's no-staff-key list): catalog/tree/shop/staff/bot lists, buying (Lovity first) and picking him, speed,
+size sent, hit shapes ×0.55, eyes, 0.3 m width and a gap only he fits, ×1.5 damage, a 2.3 m grab Verity makes and he
+can't, every Event in `EVENT_ORDER` with five bots (size/speed/frailty per the table), a 4-bot round that finishes. BV and
+S pass. Browser on an isolated port-3190 server: as a hider (bot Baby Verity: small, bonnet), playing him (staff key of the
+test server only; moved 6 m with the game's own W handler, server position matched; first-person low with nothing in
+view, third-person low behind him, his small ball). Not run: part Z (the tree over the wire), balance sims.
+
+## The Turncoat rework (2026-12-09)
+
+- **One Verity, one turncoat** always (`veritys: 1` in the catalog; nobody eaten becomes another). Health: normal single-Verity scaling.
+- Server code moved out of `server/games/runfromverity/events.js` into **`server/games/runfromverity/turncoat.js`** (TurncoatMixin); client in **`public/games/runfromverity/turncoatfx.js`** (TurncoatFxMixin). Numbers in `TURN` (`engine/events.js`), including `TURN.vote`.
+- **Keys**: tricks 1 / 2 / 3 (were U / I / O), vote Y (the old hold-Y accusation is gone). `loadKeys` only gives a new action its default key if the player hasn't put something of their own there. Touch: 🗳️ Vote (all hiders) and ✂️ / 🎯 / 🔧 (turncoat only).
+- **UI**: private role card at the start (turncoat / other hiders / Verity), ability bar + aim hint for the turncoat, a reason for every refusal (`tcDid` private confirmation), always-visible vote line for hiders.
+- **Vote**: Y calls it (30 s into the hunt, 45 s between, 2 calls each, 3+ hiders left). While `this.tv` is set, `tick()` runs only `voteTick` + `sendTick`, and `onAction` drops everything but `vote`. Timers are frozen generically: `clockMarks` records every timestamp near now in the game's state (bots too) and `clockShift` moves on the unchanged ones by the pause length. 25 s to vote, more than half of the voters on one name puts them out (no vote = skip), 4.5 s result + 2 s safe. Right: turncoat `status 'gone'`, `votedOut`, spectates, stays out on rejoin; everyone else +$10, right voters +$20. Wrong: stays in, he sees every hider 10 s.
+- Tests: `ONLY=EV3 EV3=turncoat` in `scripts/runfromverity-test.js` (old accusation checks replaced; includes leak checks on every message/state/chat and the staff panel).
+- Fixed on the way: the client line-of-sight check must pass blocks as a cell→rect `Map` (as the server's `blockRects`), not an array.
+
+---
+
+## ❄️ More Christmas music: 33 pieces (2026-12-09)
+
+- **Tunes** moved to `public/js/core/carols.js` (plain data + parsers: `NOTE`, `midi`, `freq`, `chordShape`, `chordNotes`,
+  `seq`, `bars`, `WINTER`); `music.js` imports it. Notes may use flats (Bb4); chords also `m7`, `maj7`, `dim`, `sus4`.
+  New piece fields: `voice` ('box' default, 'bell', 'warm', 'harp'; 3 oscillators a note, like the box), `times`
+  (play n times), and for the checker only `key`, `pickup`, `from` ('trad' | 'original'). 6/8 pieces are written in
+  eighths with `beats: 3` (bass on the dotted quarter) and bpm in eighths.
+- **Added (30):** traditional: Silent Night, Joy to the World, O Come All Ye Faithful, Hark! The Herald Angels Sing, The
+  First Noel, God Rest Ye Merry Gentlemen, Angels We Have Heard on High, Good King Wenceslas, What Child Is This
+  (Greensleeves), Ding Dong Merrily on High, Carol of the Bells (Shchedryk, own arrangement), O Come O Come Emmanuel,
+  O Christmas Tree, Auld Lang Syne, Brahms' Lullaby, Ode to Joy. Original (written here): Snowfall Lullaby, Sleigh Ride
+  Waltz, Frost on the Window, Fireside, Skating on the Pond, Gingerbread Gallop, Midnight Snow, Lanterns in the Square,
+  The Toy Shop Window, Starlight over the Hill, Snowman's Polka, Candle in the Window, Northern Lights, The Last Sleigh
+  Home. We Wish You a Merry Christmas now plays twice (`times: 2`: alone it was 24 s). No modern copyrighted songs.
+- **Order:** a shuffle per pass (Fisher-Yates), reshuffled each time round, never the same piece twice in a row; start
+  is random per visit. **Skip:** each piece plays into its own GainNode; `music.skip()` fades it in 80 ms, stops what it
+  had scheduled and starts the next 0.2 s later. Stopping (mute, hidden tab, volume 0) also stops the scheduled notes
+  (before, a quick restart could overlap the old piece's last 1.2 s). `music.now` / `music.onPiece(fn)` say what's
+  heard (told when it starts sounding, not when scheduled). Test hooks: `music.pieces`, `music.live` (sources sounding
+  or waiting), `music.render(name, secs)` (an OfflineAudioContext render of a piece).
+- **🎵 popover** (`shared.js musicButton`, `winter.css .music-now`): "Now playing: <name>" and a ▶▶ button (disabled
+  while nothing plays).
+- **Check:** `node scripts/carols-check.mjs` (notes, chords, lengths, 30–90 s, names, range D4–A6, ends on the home
+  chord, % of strong-beat melody notes in their chord); `--score` prints every tune as scale degrees. Deck the Halls
+  (unchanged) warns at 69%: its cadence suspensions, fine.
+- **Tested (isolated server, 3185):** a skip right after a natural seam (the outgoing piece's gain is kept as `play.prev` and stopped too), 8 skips in a row (live sources stayed 16–45), a natural seam (no spike), mute
+  (live 0, ▶▶ disabled) and unmute, the popover, offline renders of all 33 (no NaN, peaks 0.053–0.068 at the default
+  volume, every piece silent before its next starts), no console errors. Not heard by ear: melodies were written from
+  memory and checked by reading the degree printout.
+
+## ⚔️ Warzone (2026-12-09)
+
+New Event `warzone` (last in `EVENT_ORDER`; 2+, standard number of him, one floor, vault always on, no exit). Numbers in `WAR` (`engine/events.js`); server `server/games/runfromverity/warzone.js` (hooked from `events.js`/`index.js`), browser `warzonefx.js` (scoreboard in the clock block, respawn countdown card, protection pill, start card, Help text `warHelp`), CSS at the end of `style.css`, Fun-mode text `FUN_EVENTS.warzone` (Bubble Battle).
+- Each side shares 25 respawns; down = −1 and back 5 s later (hiders far from him, carbine 8+16 again; him out of a vent), 3 s protection that attacking ends. Pool empty → whoever goes down is out (`warOut` / far-off `backAt`). A side with nobody standing loses; 10 minutes → more respawns left wins, same = draw. Hiding cut to 10 s.
+- One touch from him = down (no grab/eat/brains/revive). Hider status `dead` while respawning; rejoin keeps `backAt` and the pool.
+- Dark start, 4 breakers each light their own part (`M.powered(map, ids, true)`: nearest breaker along corridors); no sabotage, no exit.
+- 10 ammo crates always out (8 carbine rounds each), 15 s refill elsewhere (quiet 'drop'); better guns 2 + hiders/2 (≤6), back 45 s after taken; nobody keeps a found gun after dying; loadout guns ignored (gun swaps refused).
+- Nuke vault: ≤3 switches, button needs ceil(active hiders/2) (1..3); blast −10 off his pool, knocks every Verity down at no extra cost, downs unprotected hiders near him (their own respawns); once a round; round continues.
+- Pay $20 + $10/takedown (≤8) + $50 win + $25 button (max $175); leaderboard downs/brains capped at 3, his mission counts at 4 (`vCapAll` in missions.js), hiders' at `payCaps`.
+- Bots: hiders restock and push toward the nearest Verity every 15 s, flee less; both sides use breakers/vault.
+- Tests: part `WZ` (in-process) in `scripts/runfromverity-test.js`; EV, EV2, EV3, BV, ZB, CO, MS (MS_LOCAL) rerun and pass. Browser-checked on an isolated 3175 server: start card, Help, scoreboard, taken-down countdown and respawn with protection, a crate taken (8/16 → 8/24) and the next one dropping elsewhere 15 s later, a found minigun, a breaker lighting its part, playing as Verity (down and back, "N standing").
+- Not checked on screen: the nuke blast and the results card (both covered in-process only); the touch/phone layout of the scoreboard.
+
+## Event fixes from a playtest (2026-12-10): Colossus, Turncoat, Shrunk holes
+- **Colossus**: health ×3 (`COLOSSUS.mul: 3`; 500×(6+2.5n)×3, so with 3 hiders 6750 → 20250). Hits that are a share of his health (sniper/RPG head `headFrac`, RPG blast, melee `MEL.frac`) now use `fracHp(v)` = maxHp/mul (server events.js), so those also need 3× as many (sniper head from behind: one-shot before → 2 now; carbine head 57 → 169 shots). Orbital (staff-only) still kills outright: left alone. Broken limbs don't slow him in this Event (`limbMul` returns 1 for the giant; client seeker.js skips `limbSpeed`); a broken limb still hangs limp, gets fed/credited (stats, pay, missions as before) and soaks ×0.15. He wins at `flatten: 0.75` (75% of the inside walls; every level can be flattened 100% because keepWalls is empty in Colossus, so 75% is of what can really be destroyed). His bot now heads for the densest standing walls (`flattenGoal`) and stomps when 3+ walls are near his feet: reaches 75% in 3–6 min on most medium maps; **mall large fell short (~71% at 7 min), and a 2-minute round can't reach it**. Test: part EV2.
+- **Turncoat, he knows**: `tcTellHim()` sends 'tcHim' only to his id at the pick (and after a wrong/right vote); `tcState` gives `tcHim` only when the viewer is him (`verityOf(viewerId)`), so rejoin works and no hider, spectator or the staff panel of a non-staff gets it. Client turncoatfx.js: a 7 s private line, a purple `🎭 Name · the turncoat` marker when he can see them (on screen + line of sight), and 🎭 on their roster row. VerityBot never reads `this.tc`: it plays as before (doesn't hunt the turncoat first or skip them).
+- **Turncoat, voted out = dead**: `voteKill(o)` (turncoat or not): status 'gone', `votedOut`, `leftAs: 'out'`; drops what they carry; rejoin keeps them out; never a Verity/zombie. Everyone sees `tcKillFx` (puffs/sparks, Fun: confetti) and "💀 Name is dead, out of the round" (Fun: "🎈 … popped out"); the victim gets the 'voted' dead card. A wrong vote still gives him 10 s of seeing everyone. Results: wrongly voted-out rows "🗳️ Voted out at m:ss (not the turncoat)", counted on his side, no team bonus; title "· N voted out wrongly". Test: part EV3 (EV3=turncoat).
+- **Shrunk holes, what was wrong**: (1) the trigger was a 0.55 m circle round one point 0.47 m out from the wall; coming in at 30–60° or a little to the side you slid past it (browser repro: 30° and 60° both missed, 45° went); (2) it needed 53° of straight and 200 ms unbroken, and any wobble reset it to 0; (3) the server refused silently (cooldown, hiding phase, distance), and refused every time during the hiding time while the prompt still showed; (4) there was no key for it. Fix: one shared catch zone `holeAt()` in engine/events.js (±0.8 m along the wall, 0.9 m out, about 75° of straight, push 120 ms that counts down on a wobble) used by the prompt, walking in, the use key and the server (+0.6 m for lag); the hole is a use target (E / your binding / ✋ on touch); holes work in the hiding time; every refusal says why. Still only ever out of that hole's own far end; Verity can't use them. Test: part EV3 (EV3=shrunk) walks into 244 holes on 12 maps (6 levels), both sides, 0–70°, 0.5 m off to the side, the server 0.2–0.4 s behind: 4164/4164 through; 486 plain walls: nothing. Browser on 3165 with 300 ms send lag: 12/12 walk-ins (0–69°, both sides) and E from 0.5 m to the side.
+
+## Staff bring people into a live round; Warzone respawns scale (2026-12-10)
+
+**Bring in as player / as Verity** (`server/games/runfromverity/bringin.js`, BringInMixin; staff actions `bringPlayer` /
+`bringVerity` in index.js meta + onStaffAction, flagged `playerMenu` and with the new param type `out`).
+- Who: anyone in the room not playing right now (`outOf`): watching (late joiner, not in `participantIds`), eaten,
+  escaped, nuked/voided, Warzone `dead` (counting down or `warOut`), `gone` (left/voted out, back in the room), zombie,
+  a small/turned Verity (`v.small || v.was`), a Verity that's `warOut`. Bots too (a HiderBot / VerityBot is made).
+- Refused with a reason: round finished; elevator ride; a Turncoat vote (`this.tv`); a normal round's nuke gone off;
+  still playing; as Verity: never-Verity people (same rule as pickVerity, so zombies are always refused as Verity),
+  Events with `veritys: 1` except Infection (Colossus, Hunting Season, The Turncoat); as player: `vs[0]` (the first
+  Verity, only reachable when `warOut`).
+- As player: `freshHider` (stats kept; brain/revives/carried things cleared via brainGone etc.; zombie/infect/vote/
+  warzone fields cleared; `arm(loadoutFor)` or roulette spin, `giveGear(gearFor)`, `startBlocks`; Warzone uses
+  `warRespawn(h, now, true)`: no pool change) at `safeSpot()` (warSpot('hider') + inside The Closing Dark). A Verity
+  body of theirs is **parked** (`parkV`: victim released, out of a parcel, undisguised, decoys/steal stopped, brains
+  dropped; `state 'gone'`, far `backAt`, `off`, `left`, `warOut`). Never spliced out of `this.vs` (v.i is everyone's
+  index). Guards on `off`: canRejoin, onPlayerRejoin, missionScan, whoWas, staffSummary.
+- As Verity: hider record → status 'verity' (`v.was`, `h.vi`; pay via hiderPay(was), one row); a parked body of theirs
+  is reused; else `makeVerity` with `typeFor(id)`; `freshVerity` (hp = maxHp, nobody else's health changes). Hiding
+  time: 'held' at a start spot; hunt: up in the vents (`'gone'`, options, `backAt` +6 s) and comeBack drops him (no
+  knockdown, no pool or life cost).
+- Money (the owner's rule stays: staff actions don't switch rewards off; only 🚫 No rewards does): a late joiner joins
+  `participantIds` (paid from then). `h.staffIn` (also set by ❤️ revive and Warzone's staff revive): his brains /
+  takedowns of them are `freeBrains` / `freeK`, not in pay, leaderboard or missions (`paidBrains`, `paidK`; tryGrab's
+  vCounts skipped). Late joiners get no missions this round (missionsInit is at the start).
+- Browser: client.js mount remounts on any role change into hider/verity (passes `brought`, `rushNow` = the old game
+  had rushed); `staffIn {n, as, at}` in their own getState → `staffInSay` once; `broughtIn` event for everyone else
+  (no turncoat info, staff never named). Staff UI: staffKit param type `out` (the staff panel's overview sends
+  `outIds` from `staffOutIds()`; the in-room drawer, without it, lists everyone and the server refuses), and the ⋯
+  menu on a player shows flagged game actions while a round runs.
+
+**Warzone respawns** = `E.warPool(n)`: max(5, round(3n/5)·5), n = hiders + Veritys as the round starts (a bot Verity
+the round adds counts). Stored `war.max`, sent in `warSnap`; HUD/Help/card use it (`warMax()`), red at the last fifth.
+Catalog/Fun text say "3 for every player, rounded to 5". Small game nuke: `took = min(left, 10)`, so 0 left; every
+one of him it knocks down is then `warOut` → the hiders win; one already down keeps his paid respawn.
+
+**Tests**: part `BI` (in-process; `BI_WIRE=1 BI_LOG=<staff log>` adds a socket check: non-staff refused, logged);
+WZ updated (pool table, two small-game nuke cases, 1v1 now 6 takedowns). BI ×3, WZ ×4, EV3 turncoat/shrunk, ZB, CO,
+EV2, BV pass. Browser (isolated :3155): Warzone 3 players → 10 on scoreboard/card/Help/chat; late joiner brought in
+as player (hider view, carbine 3/3, message, chat line); eaten player brought back as Verity (Verity view, "Verity 2
+of 2", ability bar). Not checked: touch layout after a remount, Fun-mode wording on screen, a real slow loader.
+- **Bring-in follow-up (2026-12-10)**: the vent pick does show for someone brought in as Verity during the hunt (the
+  earlier "no choices" was a check made after the drop). A person now gets 10 s up there (`ENTRY_MS`; bots 6 s,
+  `ENTRY_BOT_MS`). The bring-in line shows 9 s; the first drop after it says "↩ You're in, as one of him. They don't
+  know where you came down." (client.js 'back', `staffInBack`) instead of the usual "You're back". The result line now says
+  "(was escaped)" and "(was nuked)" instead of "(was out (escaped))". Checked by clicking in the browser: the staff panel's buttons, the
+  in-room drawer's buttons and the player ⋯ menu all work. The drawer lists everyone (no `outIds`) and the server refuses
+  anyone still playing. On mobile (375×812), after the remount there is a "Tap to begin"; then the touch buttons are
+  up for a hider and for Verity (only the menu buttons while up in the vents). A Verity a late joiner was brought in as
+  can't then be brought "in as player" (he's playing; only turned/small ones count as out).
+
+## What changed: Warzone respawns cut to 60% (2026-12-10)
+
+The owner found Warzone too long. `warPool` is now the old number (3 per player, nearest 5, at least 5) × 3/5, rounded
+up (`WAR.lives.share`): 3 → 6, 4 → 6, 5 → 9, 6 → 12, 8 → 15, 10 → 18. The nuke is still 10, so it takes the whole pool
+in games of up to 5. Parts WZ and BI pass; not looked at in the browser (only numbers and wording changed).
+
+## What changed: 🧗 Parkour practice, the core (2026-12-10)
+
+A Practice mode: an endless jumping course over the page (home hero button; RFV lobby start bar; the round toolbar while
+spectating or out of the round, which the server pushes as `pk:can`). README "🧗 Parkour practice" has the player-facing
+summary; the pieces:
+
+- `engine/parkour.js` (shared): `PK` constants (jump 7.6 m/s, g 24, walk 4.3, sprint 6.2, ground y −12), `payFor(n)`
+  = $5 × (1 + ⌊n/10⌋), `Course(seed)` (sequential, checkpoints every 64 so freed platforms regenerate identically;
+  difficulty `diff(i)` ramps from platform 6 to 186; rest platform every 25), `step()` (60 Hz fixed), `knock()`, and
+  `botFrame/botPair/botRun` (the reachability proof). Generation rules that matter: dy caps from the jump arc, gaps
+  capped by reach × difficulty, beams/bounce pads lined up, sideways movers never next to sideways movers off-line,
+  low vertical movers converted to sideways ones. Landing accepts a platform rising into you (`top0`).
+- `server/core/Parkour.js` (wired in `server/index.js` as `manager.parkour`; `RoomManager._createAccount` moves bests;
+  `Staff.js` settings case `parkour` {op get|set|open|resetBoard}). Instances: `public` + one per RFV room code, own
+  random seed, freed when empty. Inputs `pk:in {r, s, tp, f:[[mx,my,yaw,bits]…]}` replayed through `step`, a 45-frame
+  token bucket at 60/s, `tp` clamped to [now−3 s, now+0.5 s]. Pays on a landing event with index > run best and
+  ≤ best+2. Limits (null = off; `knockPay` 10) and today's counts per id (server local date). Pull: lobby countdown →
+  warning of min(3 s, time left); playing and `notNow()` (a participant not `outOf`, Warzone dead counts as in) → 3 s.
+  Idle 90 s ends a run. Second tab kicks the first. File `BULLIS_PARKOUR_FILE` (atomic writes; reset writes a backup).
+- `parkour/client.js` + `parkour.css`: the overlay (`window.bullisPractice` true while open; RFV `client.js` skips its
+  loop/keys/mouse then, `room.js` skips Enter/"/" chat focus), its own history entry (`window.bullisPopGuard`, used by
+  `app.js` popstate). Prediction + reconciliation on `pk:ack`; others interpolated 130 ms behind from `pk:tick` (10 Hz).
+  If pointer lock is refused it plays with drag-to-look (`free`). Quick jump taps are buffered 150 ms.
+  Figures: `makeHider(..., { unarmed: true })` + `punch()` (a small addition in `engine/figures.js`). Keys: new
+  `parkour` side in `keys.js` ACTIONS (its own Keys card in the pause screen; hud.js's 3 tabs don't show it).
+- Tests: `scripts/parkour-test.js` (in-process parts MT AC LM PU FA LB PL LV RC; socket part S needs URL+STAFF_KEY).
+- Not done / for later: no lag simulation in the browser (prediction never waits on the server, and corrections were 0
+  in local play); RFV's own round sound keeps playing under the overlay mid-round (its loop is paused, not its audio).
+
+## What changed: 🧗 Parkour pay starts at $1 (2026-12-13)
+
+Owner: "start at 1 per jump, and instead of going up by 5, go up by 1". `payFor(n)` is now $1 + ⌊n/10⌋ ($1 for jumps
+1–9, $2 for 10–19, $3 for 20–29…, no top), replacing the $5 figures above. The $10 knock-off reward and the staff
+limits are unchanged. Texts and `scripts/parkour-test.js` totals updated; its in-process parts all pass.
+
+## What changed: 🧗 Practice: the "out of body" camera bug, and staff flight (2026-12-13)
+
+**Out of body (fixed).** The cause: `parkour/client.js` `me()` compared players with `store.state.profile.id`, the
+browser's own id. Signed in to an account (or Google), the server runs you under the account's id
+(`RoomManager._effectiveProfile`), so your own server position came back in `pk:players`/`pk:tick` as "someone else"
+and was drawn 130 ms + lag behind you (and your own figure was never made, so third person showed only that trailing
+copy). Guests and a plain staff key kept the browser id, which is why the earlier guest tests never saw it. Now `me()`
+is pk:join's `me` (the runner's id); `pk:players`/`pk:tick`/`pk:hit` are ignored until the join answer (the server sends
+`pk:players` just before it), and `setPlayers` drops any `others` entry with your id. Also: an ack older than one
+already used is ignored (`ackSeq`; the server never sends them out of order, cheap insurance).
+
+**Staff flight.** Frames gain bit 4 (flying), bit 8 (down) and a 5th number, pitch. `engine/parkour.js` `flyStep`:
+camera-direction W/S, flat A/D, jump up / bit 8 down, 16 m/s (48 with sprint), eased 10% a frame (hover when nothing's
+held), no collisions, clamped to x ±22, y GROUND+0.5…40, z ≥ −20, `s.n` walks along z so the course (and both
+`keep()`s) follow; leaving flight caps speed to a sprint and normal physics resumes. Server: `mayFly(r)` = the socket's
+live `profile.staff`; `cleanFrame` keeps bits & 15 + pitch, and a non-staff flying frame has bits 4/8 stripped (+ one
+`pk:nofly`); `pk:fly {on}` → `{ok}` (refused for non-staff) and marks `run.flew`. `run.flew`: `landed()` emits
+`pk:pay {amt 0, cap 'flight'}` and returns before pay/best/board/daily counts; `fell()` gives no knock-off reward if
+either run flew; `punch()` skips flying targets; summary has `flew`; tick flag 8 = flying. Client: E (`fly`) and Q
+(`down`) in `keys.js` ACTIONS.parkour (shown in Keys only to staff), staff-only 🕊️ / ⤓ touch buttons, HUD line
+`.pk-fly`, staff line on the start/pause card, score card line, third-person camera doesn't pull in while flying, and
+`scenery.update(z, dt, lookBack)` puts its window behind you while flying and looking back (hysteresis on cos yaw).
+
+**Tests**: part FL (in-process) and part SI (sockets: guest, account, reconnect, second tab, staff key, staff + account:
+`me` = the server's id and never among the others; staff flight seen by a guest with flag 8; a guest's flying frames
+refused). FL, SI, LG, AC, PU, FA, LV pass. Browser (isolated :3115, 100–200 ms each way, in-order lag shim): before the
+fix, signed in, own id in `others` and drawn ~1 m behind while walking; after, first and third person with a bot
+running the course: 0 corrections, own figure exactly at the predicted position, Buddy (a node guest) still drawn.
+Staff + account: flight 280 m in 6 s and on to platform 227 and back, 0 corrections, frame JS ~2.5 ms median; flight
+off over nothing → fall → score card "Flight used"; Play again normal and paid; a second identity (127.0.0.1) sees the
+staff member hovering. Not checked: a real phone (touch buttons only by code), GPU cost of scenery rebuilds at 48 m/s
+on a slow machine, Google sign-in (same id path as accounts).
+
+## What changed: cloud-linked accounts (2026-12-14)
+
+Owner: two people run their own servers from this repo; one account must work on both, using an online database, with
+each server working from a saved copy when it can't be reached. Setup is in the README ("Cloud accounts"). With no
+`data/cloud.json` nothing behaves differently.
+
+**Files.** `server/core/CloudDb.js` (Firebase Realtime Database REST: service-account JWT with Node `crypto`, ETag
+conditional writes, config; no new packages), `server/core/CloudMerge.js` (the pure three-way merge),
+`server/core/CloudSync.js` (engine, name claims, leaderboard-reset counters, wiring), `scripts/cloud-check.js`
+(`npm run cloud:check`), `scripts/cloud-test.js` (fake database: in-process parts, then two real servers on
+3141/3142). Small hooks in Accounts, Wallet, Stats, Parkour, Auth, RoomManager, Staff, `server/index.js`, `app.js`.
+
+**Rules to keep in mind when changing things.**
+- Each synced record carries `cs` (what was last agreed with the database) beside its data, so both are written
+  together. Code that copies or rebuilds a wallet/stats/account entry must keep `cs` (a JSON copy does).
+- Only accounts in accounts.json sync. New per-account fields in wallets/stats merge as "whichever side changed it";
+  a new counter or list needs its own line in `CloudMerge.js`.
+- **A new `walletMigration` must work one entry at a time and give the same money each time it's run on the same
+  data**: cloud sync also runs it on the saved snapshot and the database copy (`CloudSync.migrate`, with `dir` and
+  `backup` null), which is what stops a refund being paid twice.
+- A sync can replace `owned`, `missions`, `attachments` etc. on an entry between ticks: fetch them from the wallet each
+  time, never keep them on a round or a hider.
+- Cloud sync is off when any `BULLIS_*_FILE` / `BULLIS_STAFF_LOG` override is set, unless `BULLIS_CLOUD_FILE` is too,
+  so new data files should be named `BULLIS_…_FILE`. `BULLIS_SECRET_FILE` and `BULLIS_STAFF_KEY_FILE` are new, for
+  tests.
+
+**Tests**: `node scripts/cloud-test.js` 68/68; `node scripts/accounts-test.js` all pass. Not tested against real
+Firebase (only the fake, built from the REST docs), nor in a browser, nor across two computers.
+
+## What changed: advent calendar (2026-12-14)
+
+- 12 doors, Dec 14-25 by the server's date (door N = Dec 13 + N), accounts only, catch-up till Dec 31, one per door per
+  account per year. Gift table: `server/core/advent-gifts.js`. Logic and sockets (`advent:get`, `advent:open`,
+  `advent`): `server/core/Advent.js`. Saved in the wallet entry: `advent[year][door]` and `skins.runfromverity[gun]`.
+- **Door 12 is reserved** for something the user has planned: put a gift in the table, or add a kind (`Advent.GIVE`,
+  `shown()`, and `peek`/`summary`/`fill` in `public/js/views/adventCalendar.js`).
+- Skins (carbine, rpg, flamer) are looks only. `engine/skins.js` paints (`applySkin`), `skinfx.js` has the effects;
+  the server says who wears one (`sk` on snapshots, `mine.sk`, shot/rocket/flame events; `runfromverity/skins.js`).
+  Turned on and off with the gunsmith action `skin`. The frost flame is colour only: it is not the ★ blue heat upgrade,
+  and with both on the flame stays blue with a white core.
+- UI: `public/js/core/advent.js` (button, badge, once-a-day auto-open), `public/js/views/adventCalendar.js`,
+  `adventScene.js` (3D preview), `public/css/advent.css`.
+- Cloud sync: `CloudMerge.wallet` calls `Advent.mergeAdvent` (doors are a union; a door claimed on both servers while
+  apart counts once, the later claim's money or upgrade taken back; skins union, latest choice wins).
+- Door upgrades are picked from what the account has really bought (not the staff's "owns all"); season-only and
+  staff-only nodes are never given.
+- Test: `node scripts/advent-test.js`. `BULLIS_ADVENT_DATE=YYYY-MM-DD` sets the date on test servers only.

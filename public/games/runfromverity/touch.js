@@ -22,7 +22,7 @@ export const TOUCH_ICONS = {
   hider: {
     forward: 'the stick', back: 'the stick', left: 'the stick', right: 'the stick', run: '🏃', aim: '🎯', crouch: '🧎', crouchHold: '🧎',
     use: '✋', reload: '🔄', melee: '👊', laser: '🔴', flash: '🔦', block: '📦', drink: '🥛', tnt: '🧨', drop: '📤', grab: '🤲',
-    toss: '🤾', ping: '📍', getup: '✋', gear: '⭐', nvg: '⭐', list: '📋',
+    toss: '🤾', ping: '📍', getup: '✋', gear: '⭐', nvg: '⭐', list: '📋', vote: '🗳️', tcCut: '✂️', tcMark: '🎯', tcJam: '🔧',
   },
   verity: {
     forward: 'the stick', back: 'the stick', left: 'the stick', right: 'the stick', lunge: '💨', sabotage: '💥', flicker: '💡',
@@ -160,13 +160,13 @@ export const TouchMixin = {
       this.hiderMouse(0, down); // (the trigger: held for an automatic, the minigun spins up, the flamethrower sprays; carrying something, it's thrown; placing a block, it goes down)
     }, () => hider() || (him() && this.v && this.v.st !== 'gone'), { icon: () => (this.role === 'verity' ? (this.v && this.v.st === 'box' ? '💥' : '✋') : mash() ? '💫' : this.placing ? '✅' : this.mine && this.mine.obj ? '🤾' : this.myGun().icon || '🔫') });
     mk('aim', '🎯', 'arc', tap(() => { if (this.placing) this.placing = false; else this.ads = !this.ads; }), () => hider() && !me().obj && this.myGun().sight !== 'none' && !this.placing);
-    mk('use', '✋', 'arc', key('hider', 'use'), () => hider() && !this.taskOpen && !this.hackOpen && (Boolean(this.target) || busy() || mash() || Boolean(this.liftPrompt && this.liftPrompt())));
+    mk('use', '✋', 'arc', key('hider', 'use'), () => hider() && !this.taskOpen && !this.hackOpen && (Boolean(this.target) || busy() || mash() || Boolean(this.liftPrompt && this.liftPrompt()) || Boolean(this.cash && this.cashTarget()))); // (Cashout: cashoutfx.js)
     mk('reload', '🔄', 'arc', key('hider', 'reload'), () => hider() && !me().obj && (me().reserve ?? 0) > 0 && (me().ammo ?? 0) < (this.myGun().mag || 1));
     mk('block', '📦', 'arc', key('hider', 'block'), () => hider() && !me().obj && ((me().blocks ?? 0) > 0 || this.placing || this.eventId === 'cardboard'));
     mk('gear', '⭐', 'arc', key('hider', 'gear'), () => { const G = this.myGear(); return hider() && G.id !== 'none' && G.id !== 'excess' && G.id !== 'silencer' && G.id !== 'barricade'; }, { icon: () => this.gearDef().icon });
     mk('grab', '🤲', 'arc', key('hider', 'grab'), () => hider() && Boolean(me().obj || this.objTarget));
     mk('tnt', '🧨', 'arc', key('hider', 'tnt'), () => hider() && (me().tnt || 0) > 0 && !me().obj);
-    mk('drop', '📤', 'arc', key('hider', 'drop'), () => hider() && Boolean(me().part));
+    mk('drop', '📤', 'arc', key('hider', 'drop'), () => hider() && Boolean(me().part || (this.cash && this.cash.carrier === this.ctx.me))); // (Cashout's cash box too)
     mk('melee', '👊', 'arc', key('hider', 'melee'), () => hider() && this.himNear(3.5));
     mk('flash', '🔦', 'arc', key('hider', 'flash'), () => hider());
     mk('drink', '🥛', 'arc', key('hider', 'drink'), () => hider() && (me().water ?? 0) > 0);
@@ -184,6 +184,13 @@ export const TouchMixin = {
     mk('ping', '📍', 'more', key('hider', 'ping'), () => hider());
     mk('taunt', '😈', 'more', key('verity', 'taunt'), () => him());
     mk('camera', '🎥', 'more', key('verity', 'camera'), () => him());
+    mk('mirror', '🪞', 'arc', key('verity', 'mirror'), () => him() && Boolean(this.mirrorPrompt())); // (The Other Side: his mirror key, at a mirror; the hiders' is ✋)
+    // (The Turncoat: calling a vote, every hider; the turncoat's three tricks, theirs only, labelled: turncoatfx.js)
+    mk('vote', '🗳️', 'left', key('hider', 'vote'), () => hider() && this.eventId === 'turncoat' && !(this.tvInfo && this.tvInfo.over), { label: 'Call a vote' }).append(this.h('span.rv-tbtn-l', 'Vote'));
+    for (const [act, what, label] of [['tcCut', 'cut', 'Cut'], ['tcMark', 'mark', 'Mark'], ['tcJam', 'jam', 'Jam']]) {
+      const b = mk(act, TOUCH_ICONS.hider[act], 'arc', key('hider', act), () => hider() && this.tcIsMe() && !this.tcMe.caught, { label });
+      b.classList.add('rv-tbtn-tc'); b.dataset.what = what; b.append(this.h('span.rv-tbtn-l', label));
+    }
     this.wrap.append(ui);
     T.ui = ui;
     this.bindTouchView();
@@ -214,7 +221,7 @@ export const TouchMixin = {
     const mine = (e) => {
       const t = e.target;
       if (t === this.canvas) return true;
-      return !(t && t.closest && t.closest('button, input, select, textarea, a, label, .rv-slot, .rv-task, .rv-overlay, .rv-chat, .rv-list, .rv-gone-opt, .rv-tree, .rv-hack'));
+      return !(t && t.closest && t.closest('button, input, select, textarea, a, label, .rv-slot, .rv-task, .rv-overlay, .rv-chat, .rv-list, .rv-gone-opt, .rv-tree, .rv-hack, .rv-vote, .rv-tccard'));
     };
     wrap.addEventListener('pointerdown', (e) => {
       if (!this.touch && !(e.pointerType === 'mouse' && this.touchPlaying && !this.locked)) return;
@@ -225,7 +232,7 @@ export const TouchMixin = {
       const x = e.clientX - r.left; const y = e.clientY - r.top;
       const lefty = Boolean(this.prefs.lefty);
       const stickSide = lefty ? x > r.width * 0.6 : x < r.width * 0.4;
-      const canMove = this.role === 'hider' ? this.status === 'alive' : this.role === 'verity';
+      const canMove = this.role === 'hider' ? this.status === 'alive' || this.status === 'zombie' : this.role === 'verity'; // (zombie: Infection's: zombiefx.js)
       if (e.pointerType !== 'mouse' && canMove && stickSide && y > r.height * 0.3 && !T.stick) {
         T.stick = { id: e.pointerId, x, y };
         T.stickEl.style.left = `${x}px`; T.stickEl.style.top = `${y}px`;
@@ -268,7 +275,7 @@ export const TouchMixin = {
       if (L && e.pointerId === L.id) {
         T.look = null;
         // a tap on the view (not a drag): watching someone, it switches who
-        if (e.type === 'pointerup' && L.moved < 12 && performance.now() - L.at < 350 && this.role !== 'verity' && this.status !== 'alive' && !this.dying) this.spec++;
+        if (e.type === 'pointerup' && L.moved < 12 && performance.now() - L.at < 350 && this.role !== 'verity' && this.status !== 'alive' && this.status !== 'zombie' && !this.dying) this.spec++;
       }
     };
     wrap.addEventListener('pointerup', end);
@@ -283,7 +290,7 @@ export const TouchMixin = {
   updateTouch() {
     const T = this.tState;
     if (!T) return;
-    const live = this.touch && this.touchLive() && !this.dying;
+    const live = this.touch && this.touchLive() && !this.dying && !this.voteOn; // (voteOn: The Turncoat's vote, its own buttons: turncoatfx.js)
     T.ui.style.display = live ? '' : 'none';
     this.wrap.classList.toggle('tplay', Boolean(this.touch && (this.touchPlaying || this.locked) && this.built));
     document.documentElement.classList.toggle('rv-lock', Boolean(this.touch && this.touchPlaying && !this.destroyed));
@@ -299,13 +306,13 @@ export const TouchMixin = {
     // his ability slots (the HUD's own) sit in the rings too: the ones that matter on this floor
     if (this.role === 'verity') {
       for (const [k, slot] of this.slots) {
-        const off = (k === 'sabotage' && !(this.map && this.map.breakers.length)) || (k === 'special' && slot.style.display === 'none');
+        const off = (k === 'sabotage' && ((!(this.map && this.map.breakers.length) && this.eventId !== 'cashout') || this.eventId === 'warzone')) || (k === 'special' && slot.style.display === 'none');
         slot.classList.toggle('t-off', off);
         sig += off ? '0' : '1';
       }
     }
     T.chatBtn.classList.toggle('lit', Boolean(this.chatUnread));
-    const walk = this.role === 'hider' ? this.status === 'alive' : this.role === 'verity' && !this.inVent();
+    const walk = this.role === 'hider' ? this.status === 'alive' || this.status === 'zombie' : this.role === 'verity' && !this.inVent(); // (a zombie walks: just the stick, no buttons)
     if (T.stickEl.style.display !== (walk ? '' : 'none')) T.stickEl.style.display = walk ? '' : 'none'; // (nothing to walk: up in the vents, or out of the round)
     if (sig !== this.touchSig) { this.touchSig = sig; this.touchLayout(); }
   },

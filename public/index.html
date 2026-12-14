@@ -32,13 +32,16 @@
       l.href = 'https://fonts.googleapis.com/css2?family=Noto+Color+Emoji&display=swap';
       // the ones painted onto the games' 3D textures and maps (drawn once, so they need the font there first)
       l.onload = function () {
-        try { document.fonts.load('32px "Noto Color Emoji"', '⌨⏳☢♥⚙⚡⛶✋✓✖✨❗➤🌀🍩🎡🎧🎭🎯🏃🏋👁👋👑👯👻💗💡💥💨💵📦📫🔋🔌🔦🔧🔫🔲🕹🖐🗺😈😱🚪🛑🛗🛞🛰🟡🟩🥛🧠🧨🧵🪂🫣🫥💣🧬📏✊🤫🔴🤠💠🪖🧯🔭🟢🔉🎒⏩🔇🧱💻📡🥽🌟🩹💉🛡📢🫧🔒'); } catch (e) { /* (older browsers: they load as they're used) */ }
+        try { document.fonts.load('32px "Noto Color Emoji"', '⌨⏳☢♥⚙⚡⛶✋✓✖✨❗➤🌀🍩🎡🎧🎭🎯🏃🏋👁👋👑👯👻💗💡💥💨💵📦📫🔋🔌🔦🔧🔫🔲🕹🖐🗺😈😱🚪🛑🛗🛞🛰🟡🟩🥛🧠🧨🧵🪂🫣🫥💣🧬📏✊🤫🔴🤠💠🪖🧯🔭🟢🔉🎒⏩🔇🧱💻📡🥽🌟🩹💉🛡📢🫧🔒🍼⚔⬇'); } catch (e) { /* (older browsers: they load as they're used) */ }
       };
       document.head.appendChild(l);
     })();
   </script>
   <link rel="stylesheet" href="/css/main.css" />
   <link rel="stylesheet" href="/css/staff.css" />
+  <!-- (the winter season's look: only under html.season-winter, a staff switch: js/core/season.js) -->
+  <link rel="stylesheet" href="/css/winter.css" />
+  <link rel="stylesheet" href="/css/advent.css" />
 </head>
 <body>
   <div class="bg-decor" aria-hidden="true"></div>

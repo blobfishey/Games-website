@@ -27,6 +27,8 @@ import { effectsOf, gunWith } from './engine/tree.js';
 import * as AT from './engine/attachments.js';
 import { buildGun, disposeGun } from './engine/figures.js';
 import { setPart, disposeObj } from './engine/attachmodels.js';
+import { SKINS, applySkin } from './engine/skins.js';
+import { stripeTexture } from './skinfx.js';
 import { loadKeys, keysLabel } from './keys.js';
 import { traits } from './armory.js';
 
@@ -174,7 +176,7 @@ class Gunsmith {
     this.keys = loadKeys().other;
     this.build();
     this.renderPanel();
-    this.offWallet = store.on('wallet', () => { this.syncSaved(); this.renderPanel(); this.renderTop(); });
+    this.offWallet = store.on('wallet', () => { this.syncSaved(); this.renderPanel(); this.renderTop(); if (this.ready && this.gunObj && Boolean(this.gunObj.skin) !== this.skinOn(this.gun)) this.placeGun(false); }); // (or a holiday skin put on or off)
     this.start().catch((err) => { console.error(err); this.fail('The 3D view couldn\'t start on this computer.'); });
   }
 
@@ -266,6 +268,11 @@ class Gunsmith {
     kids.push(h('div.rv-gs-gunname', h('span.rv-gs-gunicon', G0.icon), h('div', h('b', G0.name), h('span', `${t[1]} · ${t[2]} · ${t[3]}`))));
     if (!this.ownsGun(gun)) kids.push(h('p.rv-gs-locked', `🔒 The ${G0.name} isn't yours yet: unlock it in Upgrade Development. You can still try parts on here.`));
     if (!slots.length) kids.push(h('p.rv-gs-locked', 'Nothing fits this one: not available on this gun.'));
+    const skin = w.skins && w.skins[GID] && w.skins[GID][gun];
+    if (skin && SKINS[gun]) { // (a holiday skin you have for it: engine/skins.js; put on or taken off here, or in the advent calendar)
+      kids.push(h('div.rv-gs-skin', h('span.rv-gs-skin-n', h('b', `${SKINS[gun].icon} ${SKINS[gun].name} skin`), h('small', skin.on ? (this.ownsGun(gun) ? 'On: it covers the finish. Looks only.' : 'On: it shows in rounds once the gun is yours.') : 'Off.')),
+        h('button.btn.btn-sm', { disabled: this.busy, onclick: () => this.setSkin(!skin.on) }, skin.on ? 'Take it off' : 'Put it on')));
+    }
     // the slots (every slot, so a gun without one says so)
     kids.push(h('div.rv-gs-slots', ...AT.SLOTS.map((sl) => {
       const has = slots.includes(sl);
@@ -292,6 +299,23 @@ class Gunsmith {
     const top = this.panel.scrollTop;
     this.panel.replaceChildren(...kids);
     this.panel.scrollTop = top;
+  }
+
+  /** Is this gun's holiday skin on? (Yours or not yet: it's shown here either way.) */
+  skinOn(id) {
+    const s = this.wallet().skins;
+    return Boolean(s && s[GID] && s[GID][id] && s[GID][id].on);
+  }
+
+  async setSkin(on) {
+    if (this.busy) return;
+    this.busy = true; this.renderPanel();
+    try {
+      const r = await net.request('wallet:gunsmith', { gameId: GID, action: 'skin', gun: this.gun, part: on ? 'on' : 'off' });
+      if (!r.ok) { this.say(r.error || "Couldn't do that.", 'error'); return; }
+      if (r.wallet) store.set({ wallet: r.wallet });
+      this.clack(0.9);
+    } finally { this.busy = false; this.renderPanel(); }
   }
 
   /** One part in the chosen slot: its name, what it costs or that it's yours, what it does, and its button. */
@@ -386,6 +410,7 @@ class Gunsmith {
     kit[sl] = p;
     if (this.ready && this.gunObj) {
       const res = setPart(this.gunObj, sl, p, { keep: true, alwaysMap: true });
+      if (this.gunObj.skin) applySkin(this.gunObj); // (the new part wears the holiday skin too)
       this.slide(sl, res);
       if (sl === 'finish') this.clack(0.6);
       this.afterParts();
@@ -724,7 +749,7 @@ class Gunsmith {
   placeGun(swap) {
     const T = this.T;
     if (this.gunObj) { this.scene.remove(this.gunObj.group); disposeGun(this.gunObj); this.gunObj = null; }
-    const gun = buildGun(T, null, this.gun, { kit: this.kit(), alwaysMap: true });
+    const gun = buildGun(T, null, this.gun, { kit: this.kit(), alwaysMap: true, skin: this.skinOn(this.gun) });
     gun.group.rotation.y = PI / 2; // (the muzzle toward the target on the far wall)
     gun.group.traverse((o) => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
     // its bore at the stand's height, centred along the bench whatever its length; the stand's posts under it
@@ -753,7 +778,7 @@ class Gunsmith {
     this.rack = [];
     const ids = AT.GUN_ORDER.filter((id) => id !== this.gun && GUNS[id] && !GUNS[id].staffOnly).slice(0, 8);
     ids.forEach((id, i) => {
-      const g = buildGun(T, null, id, { kit: this.kit(id), lo: true });
+      const g = buildGun(T, null, id, { kit: this.kit(id), lo: true, skin: this.skinOn(id) });
       // (standing in the rack, muzzle up, its right side to the room)
       g.group.quaternion.setFromRotationMatrix(new T.Matrix4().makeBasis(new T.Vector3(-1, 0, 0), new T.Vector3(0, 0, -1), new T.Vector3(0, -1, 0)));
       g.group.position.set(R.x, R.y, R.z0 + i * R.dz);
@@ -935,6 +960,17 @@ class Gunsmith {
     this.dustU.uBeamColor.value.setRGB(col[0] * 0.25, col[1] * 0.25, col[2] * 0.25);
     this.beam.position.copy(from); this.beam.quaternion.setFromUnitVectors(this.UP || (this.UP = new T.Vector3(0, 1, 0)), dir); this.beam.scale.set(1, t, 1);
     this.dot.position.copy(to); this.dot.scale.setScalar(G.beam === 'faint' ? 0.025 : 0.05);
+    // (the Candy Cane skin's laser: stripes winding along it, the dot turning red and green: skinfx.js)
+    const candy = g.skin === 'candy' && G.beam !== 'faint';
+    if (candy && !this.stripes) { this.stripes = stripeTexture(T); (this.disposables ||= []).push(this.stripes); }
+    const map = candy ? this.stripes : null;
+    if (this.beamM.map !== map) { this.beamM.map = map; this.beamM.needsUpdate = true; }
+    if (candy) {
+      this.stripes.repeat.set(1, t / 0.5); this.stripes.offset.y = -(this.time * 1.4) % 1;
+      const green = Math.floor(this.time * 1.5) % 2;
+      this.beamM.color.setRGB(2.8, 2.8, 2.8); this.glowM.color.setRGB(...(green ? [0.1, 1.2, 0.2] : [1.4, 0.1, 0.08]));
+      this.dotM.color.setRGB(...(green ? [0.5, 5, 0.7] : [6.4, 0.5, 0.3]));
+    }
     this.dotLight.position.copy(to).x += 0.08; this.dotLight.color.setRGB(col[0] / 4, col[1] / 4, col[2] / 4); this.dotLight.intensity = 0.25 * k;
     this.dustU.uA.value.copy(from); this.dustU.uB.value.copy(to);
     const lt = g.lightTip.getWorldPosition(this.tmpL || (this.tmpL = new T.Vector3()));

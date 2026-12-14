@@ -32,8 +32,11 @@ const scrypt = (pw, salt, opts = SCRYPT) => new Promise((resolve, reject) => {
  * out every browser that had it.
  */
 class Accounts {
-  constructor(auth) {
+  /** file: the accounts file (default BULLIS_ACCOUNTS_FILE, else data/accounts.json). linked: core/CloudSync.js. */
+  constructor(auth, file = null) {
     this.auth = auth;
+    this.file = file || FILE;
+    this.linked = false;
     this.data = { accounts: {} };
     this.fails = new Map(); // 'n:<name>' / 'ip:<addr>' -> [times]
     this.creates = new Map(); // addr -> [times]
@@ -44,23 +47,23 @@ class Accounts {
 
   load() {
     try {
-      if (fs.existsSync(FILE)) {
-        this.data = JSON.parse(fs.readFileSync(FILE, 'utf8'));
+      if (fs.existsSync(this.file)) {
+        this.data = JSON.parse(fs.readFileSync(this.file, 'utf8'));
         this.data.accounts = this.data.accounts || {};
       }
     } catch (err) {
       console.warn('Could not read the accounts file:', err.message);
       // never write over a file we couldn't read
-      this._readOnly = fs.existsSync(FILE);
+      this._readOnly = fs.existsSync(this.file);
     }
   }
 
   save() {
     if (this._readOnly) { console.warn('  ⚠️  Not saving accounts: the file was unreadable at startup.'); return; }
-    fs.mkdirSync(path.dirname(FILE), { recursive: true });
-    const tmp = `${FILE}.tmp`;
+    fs.mkdirSync(path.dirname(this.file), { recursive: true });
+    const tmp = `${this.file}.tmp`;
     fs.writeFileSync(tmp, JSON.stringify(this.data, null, 2), { mode: 0o600 });
-    fs.renameSync(tmp, FILE);
+    fs.renameSync(tmp, this.file);
   }
 
   // ---------------------------------------------------------------- lookups
@@ -166,10 +169,16 @@ class Accounts {
   async signIn(name, password, ip) {
     const wait = this.lockedFor(name, ip);
     if (wait) return { ok: false, error: `Too many wrong tries. Try again in ${wait} minute${wait === 1 ? '' : 's'}.`, locked: true };
-    const a = this.byName(cleanText(name, 40));
+    let a = this.byName(cleanText(name, 40));
     this._fail(name, ip); // (counted before the hash, so parallel tries can't slip past the limit)
-    const ok = typeof password === 'string' && password.length <= PW_MAX
-      && await this.matches(password, a ? a.pw : this._dummy).catch(() => false);
+    const fits = typeof password === 'string' && password.length <= PW_MAX;
+    let ok = fits && await this.matches(password, a ? a.pw : this._dummy).catch(() => false);
+    // (renamed because two servers had the same name: the old one with their password still finds them)
+    if (!ok && fits && this.linked) {
+      for (const other of Object.values(this.data.accounts).filter((x) => x.renamedFrom === keyOf(cleanText(name, 40)))) {
+        if (await this.matches(password, other.pw).catch(() => false)) { a = other; ok = true; break; }
+      }
+    }
     if (!ok || !a) return { ok: false, error: 'Wrong username or password.' };
     this._unfail(name, ip);
     a.last = Date.now();
@@ -191,6 +200,7 @@ class Accounts {
     if (!a) throw new Error('No such account.');
     a.pw = await this.hash(this.checkPassword(password));
     a.pv = (a.pv || 1) + 1;
+    if (this.linked) a.pwAt = Date.now();
     this.clearFails(a.username);
     this.save();
     return a;
@@ -204,6 +214,7 @@ class Accounts {
     if (this.taken(name, id)) throw new Error(`The username "${name}" is taken.`);
     if (!a.ownName) a.ownName = a.username;
     a.username = name; a.key = keyOf(name);
+    if (this.linked) { a.nameAt = Date.now(); delete a.renamedFrom; }
     if (keyOf(a.ownName) === a.key) delete a.ownName;
     this.save();
     return a;
@@ -215,6 +226,7 @@ class Accounts {
     if (!a || !a.ownName) return null;
     if (this.taken(a.ownName, id)) throw new Error(`Their old username "${a.ownName}" belongs to someone else now.`);
     a.username = a.ownName; a.key = keyOf(a.ownName);
+    if (this.linked) { a.nameAt = Date.now(); delete a.renamedFrom; }
     delete a.ownName;
     this.save();
     return a.username;
@@ -239,6 +251,8 @@ class Accounts {
     return a && (a.pv || 1) === s.pv ? a : null;
   }
 }
+
+Accounts.keyOf = keyOf;
 
 /** The address someone connects from (the real one through the internet link, which proxies from this machine). */
 Accounts.ipOf = (socket) => {

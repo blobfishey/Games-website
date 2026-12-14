@@ -249,16 +249,16 @@ const MissionsMixin = {
       if (h) {
         const ctx = { level: this.levelId, event: this.eventId, floor: this.floorId, gun: h.gun, gear: h.gear };
         for (const k of this.hKeys) {
-          const cur = k === 'rode' ? h.rode || 0 : h.stats[k] || 0;
+          const cur = k === 'rode' ? h.rode || 0 : Math.min(h.stats[k] || 0, (this.payCaps && this.payCaps[k]) ?? Infinity); // (unlimited ammo: hits count only so far: ./events.js payCaps)
           const was = t.last[k] || 0;
           if (cur > was) { t.last[k] = cur; this.missionCount(t, k, cur - was, ctx, now); }
         }
       }
-      const v = this.vs.find((o) => o.id === t.id);
+      const v = this.vs.find((o) => o.id === t.id && !o.off); // (off: a body staff took them out of: ./bringin.js)
       if (v) {
         const ctx = { level: this.levelId, event: this.eventId, floor: this.floorId, type: v.type, was: Boolean(v.was) };
         for (const k of this.vKeys) {
-          const cur = k === 'brains' ? v.brains : (v.ms && v.ms[k]) || 0;
+          const cur = Math.min(k === 'brains' ? this.paidBrains(v) : (v.ms && v.ms[k]) || 0, this.vCapAll ?? Infinity); // (Warzone: his counts stop early: everyone keeps coming back)
           const was = t.last[`v.${k}`] || 0;
           if (cur > was) { t.last[`v.${k}`] = cur; if (!v.bot) this.missionCount(t, k, cur - was, ctx, now); } // (a bot driving him for them: not theirs)
         }

@@ -265,6 +265,8 @@ function buildSewer(map, X) {
   const straight = [];
   eachCell(map, (c, r, i) => { const b = sw.chan[i]; if ((b === 5 || b === 10) && map.zone[i] === 0 && !sw.bridge[i]) straight.push([c, r, i, b === 5 ? [1, 3] : [0, 2]]); });
   const far = (list, c, r, d) => list.every((o) => Math.abs(o.c - c) + Math.abs(o.r - r) >= d);
+  // (The Glitch: no ladder up to daylight on a side that's another piece's wall, its shaft of light would show through)
+  const shut = (c, r, d) => !M.inside(map, c + DIRS[d][0], r + DIRS[d][1]) && !M.outsideOk(map, d);
   const pickWall = (c, r, sides) => { const w = sides.filter((d) => wallAt(map, c, r, d) && edgeKind(map, c, r, d) === M.KIND.wall); return w.length ? w[Math.floor(rnd() * w.length)] : -1; };
   for (const [c, r, i, sides] of straight.map((x) => ({ x, s: rnd() })).sort((a, b) => a.s - b.s).map((a) => a.x)) {
     if (taken.has(i)) continue;
@@ -272,7 +274,7 @@ function buildSewer(map, X) {
     if (!want) break;
     const side = pickWall(c, r, sides);
     if (side < 0) continue;
-    if (want === 'vent' && far(sw.vents, c, r, 4)) { sw.vents.push({ c, r, side, k: sw.vents.length }); taken.add(i); } else if (want === 'grate' && far(sw.grates, c, r, 6)) { sw.grates.push({ c, r, side }); taken.add(i); } else if (want === 'inlet') { sw.outfalls.push({ c, r, side, big: false }); taken.add(i); }
+    if (want === 'vent' && far(sw.vents, c, r, 4)) { sw.vents.push({ c, r, side, k: sw.vents.length }); taken.add(i); } else if (want === 'grate' && far(sw.grates, c, r, 6) && !shut(c, r, side)) { sw.grates.push({ c, r, side }); taken.add(i); } else if (want === 'inlet') { sw.outfalls.push({ c, r, side, big: false }); taken.add(i); }
   }
   for (const v of sw.vents) { const [dx, dz] = DIRS[v.side]; v.x = (v.c + 0.5) * C + dx * (C / 2 - HW); v.z = (v.r + 0.5) * C + dz * (C / 2 - HW); v.nx = -dx; v.nz = -dz; v.every = VENT.every[0] + hash2(v.c, v.r, map.seed % 9973 + 7) * (VENT.every[1] - VENT.every[0]); v.off = hash2(v.r, v.c, map.seed % 9973 + 8) * v.every; }
   sewerLight(map, X);
@@ -485,6 +487,12 @@ export default {
     breakerOk(map, c, r) {
       const sw = map.sw; if (!sw) return true;
       return !sw.vents.some((o) => o.c === c && o.r === r) && !sw.grates.some((o) => o.c === c && o.r === r) && !sw.outfalls.some((o) => o.c === c && o.r === r);
+    },
+    // (The Glitch: no doorway knocked through a wall with a vent, a ladder or a pipe pouring in on it)
+    seamOk(map, c, r, d) {
+      const sw = map.sw; if (!sw) return true;
+      const on = (o) => o.c === c && o.r === r && o.side === d;
+      return !sw.vents.some(on) && !sw.grates.some(on) && !sw.outfalls.some(on);
     },
     // (the elevator and the vault: in a dry alcove at the end of a tunnel)
     liftOk: (map, c, r) => !map.sw || map.sw.dry.some(([a, b]) => a === c && b === r),

@@ -51,9 +51,10 @@ export async function renameAccount(id, name) {
 }
 
 let metaPromise = null;
+let metaNow = null; // (what it resolved to: for the menus, which can't wait)
 /** Staff-only game metadata (cached). */
 export function staffMeta() {
-  if (!metaPromise) metaPromise = staff.bootstrap().then((r) => (r.ok ? r : (metaPromise = null)));
+  if (!metaPromise) metaPromise = staff.bootstrap().then((r) => (r.ok ? (metaNow = r) : (metaPromise = null)));
   return metaPromise;
 }
 
@@ -222,6 +223,9 @@ export function playerMenu(anchor, player, room = null) {
     );
     if (!player.isBot) items.push({ label: '👑 Make host', onClick: () => staff.player(id, 'makeHost') });
   }
+  // (a game's actions on one person mid-round, flagged playerMenu: Run from Verity's 'bring in')
+  const gm = room && room.status === 'playing' && metaNow && metaNow.games.find((g) => g.id === room.gameId);
+  if (gm) for (const a of gm.staffActions.filter((x) => x.playerMenu)) items.push({ label: `${a.icon} ${a.label.replace(/…$/, '')}`, onClick: () => staff.game(room.code, a.id, { playerId: id }) });
   if (!player.isBot) {
     items.push(
       { label: '🙃 Flip their screen', onClick: () => fx('flip') },
@@ -385,6 +389,10 @@ export function gameActions(room, gameMeta) {
       if (p.type === 'player' || p.type === 'spectator') {
         const pool = p.type === 'player' ? participants : spectators;
         return { key: p.key, label: p.label, type: 'select', options: pool.map((x) => ({ value: x.id, label: `${x.avatar} ${x.name}` })), _empty: !pool.length };
+      }
+      if (p.type === 'out') { // (anyone in the room who isn't playing right now: the game says who (the staff panel's overview); without that list, everyone, and the game says no)
+        const pool = Array.isArray(room.outIds) ? room.players.filter((x) => room.outIds.includes(x.id)) : room.players;
+        return { key: p.key, label: p.label, type: 'select', options: pool.map((x) => ({ value: x.id, label: `${x.avatar} ${x.name}${x.isBot ? ' (bot)' : ''}${(room.participantIds || []).includes(x.id) ? '' : ' (watching)'}` })), _empty: !pool.length };
       }
       if (p.type === 'players') return { key: p.key, label: `${p.label} (click in order; none: back to the setting)`, type: 'multi', options: people.map((x) => ({ value: x.id, label: `${x.avatar} ${x.name}` })), _empty: !people.length };
       if (p.type === 'select') return { key: p.key, label: p.label, type: 'select', options: p.options, default: p.default };

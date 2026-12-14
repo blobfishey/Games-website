@@ -5,6 +5,8 @@ const Commands = require('./Commands');
 const Accounts = require('./Accounts');
 const Power = require('./Power');
 const Helping = require('./Helping');
+const { Lag } = require('./Lag');
+const Season = require('./Season');
 const { randomId, randomCode, cleanText, clamp, AVATARS, COLORS, pick } = require('./utils');
 
 const LOBBY_CHANNEL = 'lobby';
@@ -32,6 +34,9 @@ class RoomManager {
     this.rooms = new Map();
     this._listTimer = null;
     this.helping = new Helping(this); // (helper computers: fast ones draw slow ones' 3D view and stream it)
+    this.lag = new Lag(this); // (high ping: diagnostics, and fewer snapshots for a connection that can't keep up)
+    this.season = new Season(); // (the site's season: winter's look, music, snow, presents and hat; a staff switch: core/Season.js)
+    this.season.onChange((info) => io.emit('season', info));
     io.on('connection', (socket) => this._onConnection(socket));
   }
 
@@ -247,6 +252,7 @@ class RoomManager {
       network: this.publicNetwork(),
       auth: this.auth.publicConfig(),
       commands: Commands.catalog(this.registry),
+      season: this.season.info(),
     });
     this.roomListChanged();
 
@@ -257,9 +263,14 @@ class RoomManager {
       ack(cb, { ok: true, token, user: this.auth.publicUser(user) });
     };
     // (account: the account session, kept apart from Google/staff key so a staffer can be signed in to both)
-    socket.on('auth:resume', ({ token, account } = {}, cb) => {
+    socket.on('auth:resume', async ({ token, account } = {}, cb) => {
       const user = token ? this.auth.resume(token) : null;
       socket.data.auth = user && user.kind !== 'account' ? user : null;
+      // (cloud-linked: what the other server did to it first, e.g. a new password)
+      if (this.cloud && account && this.accounts) {
+        const t = this.auth.resume(account);
+        if (t && t.kind === 'account' && this.accounts.get(t.aid)) await this.cloud.pull(t.aid);
+      }
       const acct = account && this.accounts ? this.accounts.resume(account) : null;
       socket.data.account = acct ? { id: acct.id, pv: acct.pv || 1 } : null;
       ack(cb, {
@@ -296,8 +307,15 @@ class RoomManager {
     socket.on('account:signin', async ({ username, password } = {}, cb) => {
       if (!this.accounts) return ack(cb, { ok: false, error: 'Accounts are off on this server.' });
       if (!socket.data.baseProfile) return ack(cb, { ok: false, error: 'Say hello first.' });
+      // (cloud-linked: fetch it first, so an account made on the other server works here. Not while they're locked out,
+      // and never more than a moment: the saved copy does otherwise)
+      const reached = !this.cloud || this.accounts.lockedFor(String(username || ''), Accounts.ipOf(socket))
+        || await this.cloud.pullName(cleanText(String(username || ''), 40));
       const res = await this.accounts.signIn(String(username || ''), password, Accounts.ipOf(socket));
-      if (!res.ok) return ack(cb, { ok: false, error: res.error, locked: Boolean(res.locked) });
+      if (!res.ok) {
+        const away = !reached && !res.locked && !this.accounts.byName(String(username || ''));
+        return ack(cb, { ok: false, error: away ? 'Can\'t reach the shared accounts right now, and this computer doesn\'t have that one yet. Try again in a minute.' : res.error, locked: Boolean(res.locked) });
+      }
       const a = res.account;
       socket.data.account = { id: a.id, pv: a.pv || 1 };
       console.log(`  🔑 ${a.username} signed in`);
@@ -347,6 +365,7 @@ class RoomManager {
       if (room && socket.data.profile) room.setPower(socket.data.profile.id, power, socket.id);
       this.helping.powerChanged(socket);
     });
+    this.lag.wire(socket); // (lag:slow, lag:ease, lag:ping, lag:report: core/Lag.js)
     this.helping.wire(socket); // (help:set, help:join, help:signal, help:report, help:computers…: core/Helping.js)
 
     // the ping shown in the top bar
@@ -391,6 +410,17 @@ class RoomManager {
       const res = room.join(socket.data.profile, socket, { force });
       if (res.ok) socket.data.roomCode = room.code;
       ack(cb, { ...res, code: room.code });
+    });
+
+    // the home page's "Rejoin your game": is that room still there for them, and is their place in its round?
+    socket.on('room:canRejoin', ({ code } = {}, cb) => {
+      if (!requireProfile(cb)) return;
+      const room = this.getRoom(code);
+      if (!room) return ack(cb, { ok: false });
+      const id = socket.data.profile.id;
+      const playing = room.status === 'playing';
+      const round = Boolean(playing && room.game && room.game.canRejoin && room.game.canRejoin(id));
+      ack(cb, { ok: Boolean(room.getPlayer(id)) || round || !room.locked, code: room.code, name: room.name, playing, round });
     });
 
     // (held by Absolute: leaving its room does nothing; the browser goes straight back)
@@ -448,10 +478,17 @@ class RoomManager {
     const user = socket.data.auth;
     const google = user && user.kind === 'google' && was.id === this.auth.playerIdFor(user);
     const id = google ? was.id : `u_${randomId(12)}`;
+    // (cloud-linked: the username is claimed in the database, so no two servers give it out; if it can't be reached,
+    // that's settled at the next sync)
+    if (this.cloud) {
+      if (google) { await this.cloud.pull(id); if (A.get(id)) throw new Error(`You already have an account: ${A.get(id).username}.`); }
+      if (await this.cloud.claimName(name, id) === 'taken') throw new Error(was.named ? `Your name "${name}" is already someone's username: ask a staff member.` : 'That username is taken.');
+    }
     const a = await A.create({ id, username: name, password, google: google ? user.sub : null });
     if (id !== was.id) {
       if (this.wallet) this.wallet.moveTo(was.id, id);
       if (this.stats) this.stats.moveTo(was.id, id);
+      if (this.parkour) this.parkour.moveTo(was.id, id);
       this.moderation.moveMute(was.id, id);
     }
     // (the staff name is the username now; the name they had before it is what staff's "restore" gives back)
@@ -462,6 +499,8 @@ class RoomManager {
       this.wallet.saveNow();
     }
     if (this.stats) this.stats.rename(id, name);
+    // (cloud-linked: up straight away, so they can sign in on the other server at once)
+    if (this.cloud) await this.cloud.pull(id);
     socket.data.account = { id, pv: a.pv };
     console.log(`  🔑 account made: ${name}`);
     return { ok: true, token: A.issue(a), account: { name } };

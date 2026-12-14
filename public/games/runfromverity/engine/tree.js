@@ -215,7 +215,7 @@ export const NODES = [
   up('guns', 'minigun-tungsten', ['minigun-spin2', 'minigun-frame'], '★ Minigun: tungsten rounds', '🎖️', 9000, 'Every round hits 10% harder.', 'gun.minigun.dmg', 0.1, true),
   item('guns', 'gun', 'flamer', ['minigun']),
   link('flamer', ['flamer']),
-  up('guns', 'flamer-tank', ['flamer'], 'Flamethrower: bigger tank', '🛢️', 1400, 'A fatter tank: two and a half more seconds of fire before you swap it.', 'gun.flamer.mag', 25),
+  up('guns', 'flamer-tank', ['flamer'], 'Flamethrower: bigger tank', '🛢️', 1400, 'A fatter tank: nearly two more seconds of fire before you swap it.', 'gun.flamer.mag', 19),
   up('guns', 'flamer-swap', ['flamer-tank'], 'Flamethrower: quick-release tank', '⚡', 1200, 'Clips that let go at a pull: the tank swaps 15% faster.', 'gun.flamer.reloadMs', -0.15),
   up('guns', 'flamer-reach', ['flamer'], 'Flamethrower: longer reach', '📏', 1800, 'A higher-pressure pump: the stream reaches 10% further.', 'gun.flamer.reach', 0.1),
   up('guns', 'flamer-hot', ['flamer-reach'], 'Flamethrower: hotter flame', '🌡️', 2500, 'A richer mix: the fire burns 10% hotter (and so does he, after).', 'gun.flamer.dmg', 0.1),
@@ -233,6 +233,7 @@ export const NODES = [
   item('veritys', 'type', 'lovity', ['verity']),
   up('veritys', 'lovity-hearts', ['lovity'], 'Lovity: more hearts', '💗', 1100, 'Two more in every hundred bullets that would hit her turn into hearts instead.', 'type.lovity.dodge', 0.02),
   up('veritys', 'lovity-hearts2', ['lovity-hearts'], 'Lovity: more hearts II', '💖', 1800, 'Another two in every hundred.', 'type.lovity.dodge', 0.02),
+  item('veritys', 'type', 'baby', ['lovity']), // (a side step off Lovity: Falsity still comes after Lovity, so nobody's way to him changed)
   item('veritys', 'type', 'falsity', ['lovity']),
   up('veritys', 'falsity-long', ['falsity'], 'Falsity: longer disguise', '🎭', 1600, 'He keeps their face 10% longer.', 'type.falsity.disguiseMs', 0.1),
   up('veritys', 'falsity-long2', ['falsity-long'], 'Falsity: longer disguise II', '🎭', 2400, 'Another 10% longer.', 'type.falsity.disguiseMs', 0.1),
@@ -331,6 +332,27 @@ for (const n of NODES) {
 }
 
 export const NODE = Object.fromEntries(NODES.map((n) => [n.id, n]));
+
+/**
+ * The season's branch (server/core/Season.js; a staff switch): drawn, sold and worn only while its season is on. Kept
+ * out of NODES on purpose, so nothing that counts or walks the tree (the lobby's "x of y", the wallet moves, missions,
+ * part Z) changes, on or off. What's bought stays bought when the season ends, and comes back with it.
+ */
+export const HAT = 'xmas-hat';
+export const NO_HAT = 'nohat';
+export const SEASON_BRANCHES = {
+  winter: { id: 'winter', name: 'Winter', icon: '❄️', color: '#ff4d5e', glow: '#ffd0d5', season: 'winter' },
+};
+export const SEASON_NODES = [
+  { id: 'winter', branch: 'winter', season: 'winter', parents: ['core'], name: 'Winter', icon: '❄️', price: 0, desc: 'Only while it\'s winter on the site: things for the season. Whatever you get here stays yours, and comes back next winter.' },
+  { id: HAT, branch: 'winter', season: 'winter', parents: ['winter'], name: 'Christmas hat', icon: '🎅', price: 750, item: { kind: 'hat', id: HAT },
+    desc: 'A red Christmas hat with a white bobble, on your figure for everyone to see (in the elevator too, and on Falsity when he copies you). Looks only: it doesn\'t change how you\'re hit, and you can\'t see it yourself. Wear it or take it off here.' },
+];
+export const SEASON_NODE = Object.fromEntries(SEASON_NODES.map((n) => [n.id, n]));
+/** Every node to draw while this season's on (null: just the tree). */
+export const nodesFor = (season) => (season ? NODES.concat(SEASON_NODES.filter((n) => n.season === season)) : NODES);
+/** A node of the tree, or of a season's branch. */
+export const anyNode = (id) => NODE[id] || SEASON_NODE[id] || null;
 /**
  * The part nodes the tree used to have (sights, magazines, lasers), as they were: moved to the Gunsmith on 2026-11-30
  * (engine/attachments.js MOVED; the wallet move version 5 turns what anyone bought into Gunsmith parts). Kept so the
@@ -379,7 +401,7 @@ export const P15_PRICES = {
 };
 
 /** Free for everyone (the middle, the branches, the carbine, plain Verity). */
-export const isFree = (id) => Boolean(NODE[id]) && NODE[id].price === 0;
+export const isFree = (id) => Boolean(anyNode(id)) && anyNode(id).price === 0; // (a season's branch too)
 /** How far out a node is (the middle 0, the branches 1). */
 export const depthOf = (id) => { let d = 0; for (let n = NODE[id]; n && n.parents.length; n = NODE[n.parents[0]]) d++; return d; };
 
@@ -404,7 +426,7 @@ export function descendants(id) {
 /** Can this node be bought next with what you own (ids, or a Set)? (Not whether you can afford it.) */
 export function canBuy(id, owned) {
   const has = owned instanceof Set ? owned : new Set(owned);
-  const n = NODE[id];
+  const n = anyNode(id);
   return Boolean(n) && !has.has(id) && !isFree(id) && n.price != null && n.parents.every((p) => has.has(p) || isFree(p));
 }
 
@@ -485,6 +507,10 @@ export function shopItems() {
   }));
   // (going without an ability: free, never drawn in the tree)
   out.push({ id: 'none', name: GEAR.none.name, icon: GEAR.none.icon, price: 0, staffOnly: false, slot: 'ability', requires: [] });
+  // (the season's: bought and worn only while it's on: core/Wallet.js checks `season`. The hat's own slot; no hat: free)
+  const hat = SEASON_NODE[HAT];
+  out.push({ id: HAT, name: hat.name, icon: hat.icon, price: hat.price, staffOnly: false, slot: 'hat', season: 'winter', cosmetic: true, requires: [] });
+  out.push({ id: NO_HAT, name: 'No hat', icon: '🙅', price: 0, staffOnly: false, slot: 'hat', season: 'winter', cosmetic: true, requires: [] });
   return out;
 }
 

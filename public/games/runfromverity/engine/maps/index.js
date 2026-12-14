@@ -18,8 +18,9 @@ import poolrooms from './poolrooms.js';
 import mall from './mall.js';
 import subway from './subway.js';
 import warehouse from './warehouse.js';
+import glitch from './glitch.js'; // (The Glitch Event's map: pieces of all the others)
 
-export const MAPS = { level0, level1, level2, level3, level5, military, containment, poolrooms, mall, subway, warehouse };
+export const MAPS = { level0, level1, level2, level3, level5, military, containment, poolrooms, mall, subway, warehouse, glitch };
 
 /** A map by its id (null if there's no such map). */
 export const mapOf = (id) => (id && Object.prototype.hasOwnProperty.call(MAPS, id) ? MAPS[id] : null);

@@ -75,14 +75,39 @@ class Room {
   // ----------------------------------------------------------- messaging
 
   broadcast(event, data) {
+    if (event === 'game:event' && this._paced(data)) return;
     // (helper computers' hidden frames get the round and the room too: core/Helping.js)
     if (this.mirrors && this.mirrors.size && (event === 'game:event' || event === 'room:state')) this.io.to(this.channel).to(`${this.channel}:draw`).emit(event, data);
     else this.io.to(this.channel).emit(event, data);
   }
 
+  /** The sockets in this room whose connection is being paced (core/Lag.js), or null (nearly always). */
+  _lagging() {
+    const lag = this.manager.lag;
+    if (!lag || !lag.sockets.size) return null;
+    const out = [...lag.sockets].filter((s) => s.data.roomCode === this.code);
+    return out.length ? out : null;
+  }
+
+  /** A round's event with someone paced here: everyone else exactly as ever; theirs held and merged while they're behind. */
+  _paced(data) {
+    const slow = this._lagging();
+    const game = slow && this.game && this.game.constructor;
+    if (!game || !game.mergeTick || (data.type !== 'tick' && data.type !== 'hit')) return false; // (anything else: the ordinary way, to them too)
+    const channels = this.mirrors && this.mirrors.size ? this.io.to(this.channel).to(`${this.channel}:draw`) : this.io.to(this.channel);
+    channels.except(slow.map((s) => s.id)).emit('game:event', data);
+    slow.forEach((s) => this.manager.lag.round(s, data, game));
+    return true;
+  }
+
   sendTo(playerId, event, data) {
     const p = this.getPlayer(playerId);
-    if (p && p.socketId && p.connected) this.io.to(p.socketId).emit(event, data);
+    const slow = p && event.startsWith('game:') && this._lagging();
+    const sock = slow && slow.find((s) => s.id === p.socketId);
+    const paced = sock && event === 'game:event' && this.game && this.game.constructor.mergeTick;
+    if (sock && event === 'game:state') this.manager.lag.flush(sock); // (a whole new state: nothing older after it)
+    if (paced) this.manager.lag.round(sock, data, this.game.constructor);
+    else if (p && p.socketId && p.connected) this.io.to(p.socketId).emit(event, data);
     // (a helper computer drawing this player's view gets what they get of the round: core/Helping.js)
     if (this.mirrors && event.startsWith('game:')) { const m = this.manager.helping && this.manager.helping.mirrorsOf(this, playerId); if (m) this.io.to(m).emit(event, data); }
   }
@@ -175,7 +200,9 @@ class Room {
     // Absolute (staff): everyone is let in, full or locked, and the cap grows to fit
     const absolute = Boolean(this.manager.absolute && this.manager.absolute.code === this.code);
     if (absolute) force = true;
-    if (!force && this.locked) return { ok: false, error: 'This room is locked 🔒' };
+    // (left the round in progress, and the game can give them their place again: a locked room lets them back too)
+    const back = Boolean(this.game && this.status === 'playing' && this.game.canRejoin && this.game.canRejoin(profile.id));
+    if (!force && !back && this.locked) return { ok: false, error: 'This room is locked 🔒' };
     if (!force && this.players.length >= this.maxPlayers) return { ok: false, error: 'This room is full.' };
 
     const player = {
@@ -204,10 +231,11 @@ class Room {
     const dropIn = Boolean(this.game && this.meta.joinInProgress);
     if (dropIn && !this.game.participantIds.includes(player.id)) this.game.participantIds.push(player.id);
     this.systemMessage(
-      `${player.avatar} ${player.name} joined${this.status === 'playing' && !dropIn ? ' (spectating until the next round)' : ''}.`,
+      back ? `${player.avatar} ${player.name} rejoined the round.` : `${player.avatar} ${player.name} joined${this.status === 'playing' && !dropIn ? ' (spectating until the next round)' : ''}.`,
       'join',
     );
-    if (this.game) this.game.onPlayerJoin(player);
+    if (back) this.game.onPlayerRejoin(player);
+    else if (this.game) this.game.onPlayerJoin(player);
     this._sendFullSync(player.id);
     this.pushState();
     return { ok: true };
@@ -272,6 +300,7 @@ class Room {
       }
     }
     if (this.manager.helping) this.manager.helping.playerGone(this, p.id, true);
+    if (this.game && this.game.noRejoin && reason !== 'left' && reason !== 'timed out') this.game.noRejoin(p.id); // (removed: no way back into this round)
     if (this.game) this.game.onPlayerLeave(p);
     this.systemMessage(`${p.avatar} ${p.name} ${reason}.`, 'leave');
     // the staff member holding everyone here left (the room, or the site once their reconnect grace ran out)

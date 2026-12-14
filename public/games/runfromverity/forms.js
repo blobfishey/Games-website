@@ -60,7 +60,9 @@ export const FormFxMixin = {
     b.root.visible = true;
     const down = sv.st === 'down';
     const rolling = R.speed > 0.9 && !down && sv.st !== 'shift';
-    if (rolling) S.roll += (R.speed * dt) / BALL_R;
+    const bk = sv.sz || (H.m && H.m.root.scale.x) || 1; // (a small one of him: a small ball (his hit shape's the same size: engine/guns.js bodyParts))
+    if (b.root.scale.x !== bk) b.root.scale.setScalar(bk);
+    if (rolling) S.roll += (R.speed * dt) / (BALL_R * bk);
     else { const up = Math.round(S.roll / TAU) * TAU; S.roll += (up - S.roll) * Math.min(1, dt * 5); }
     // who he's looking at: you (or the nearest of them), or where you're aiming if you're him
     let tgt = null; let near = 99;
@@ -83,7 +85,7 @@ export const FormFxMixin = {
     }
     S.yaw = lerpAngle(S.yaw, yaw, Math.min(1, dt * (rolling ? 10 : 6)));
     S.pitch += (pitch - S.pitch) * Math.min(1, dt * 6);
-    b.place(R.x, BALL_R, R.z, S.yaw, down ? 0 : S.pitch);
+    b.place(R.x, BALL_R * bk, R.z, S.yaw, down ? 0 : S.pitch);
     // his face: the smile far off, the gritted grin close up (and changing, or hurt)
     const F = b.face;
     const changing = Boolean(show && (show.turning || show.flicker));
@@ -107,7 +109,7 @@ export const FormFxMixin = {
     }
     // a little of his colour on the carpet round him (his type's: typefx.js)
     if (!down && !sv.rage) {
-      H.light.position.set(R.x, 0.55, R.z);
+      H.light.position.set(R.x, 0.55 * bk, R.z);
       H.light.color.set(this.ballGlow(H));
       H.light.intensity = 0.35;
     }

@@ -28,8 +28,8 @@ const lerpAngle = (a, b, t) => { let d = ((b - a + Math.PI) % (Math.PI * 2)) - M
 /** Each type's friendly colour (his own colour, soft and bright), and its belly's. */
 const FUN_SKIN = {
   verity: [0xffd23f, 0xfff0b0], lovity: [0xff9fcf, 0xffe0ef], falsity: [0x86b6ff, 0xdcebff],
-  cruelty: [0xff5468, 0xffd0d8], obesity: [0xb57650, 0xff9ccf], lord: [0xc29cff, 0xf0e4ff],
-}; // (Cruelty strawberry red; Obesity a chocolate doughnut with pink icing)
+  cruelty: [0xff5468, 0xffd0d8], obesity: [0xb57650, 0xff9ccf], lord: [0xc29cff, 0xf0e4ff], baby: [0xa8dcff, 0xeef8ff],
+}; // (Cruelty strawberry red; Obesity a chocolate doughnut with pink icing; Baby Verity baby blue)
 const FUN_THICK = 2.4; // × his arms and legs (chunky, not gaunt)
 const FUN_NECK = 2.2; // × his neck
 const FUN_PAL = [[1, 1, 1]]; // (every lamp the same warm white)
@@ -246,7 +246,7 @@ export const FunMixin = {
       F.head.add(g);
       return g;
     };
-    const out = { lovity: [bow(0xff5fa2)], falsity: [bow(0x3f86ff)], cruelty: [] };
+    const out = { lovity: [bow(0xff5fa2)], falsity: [bow(0x3f86ff)], cruelty: [], baby: [bow(0x9fd2ff)] }; // (Baby Verity: a baby-blue bow)
     if (m.marks && m.marks.hearts && m.marks.hearts[0]) {
       const geo = m.marks.hearts[0].geometry; const mat = m.marks.hearts[0].material;
       for (const [x, y, z, s, ry] of [[0, 1.25, 0.43, 0.26, 0], [0.3, 0.95, 0.3, 0.2, 0.9], [-0.3, 0.95, 0.3, 0.2, -0.9]]) {

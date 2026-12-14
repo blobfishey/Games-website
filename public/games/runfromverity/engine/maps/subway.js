@@ -48,7 +48,7 @@ const ALONG = (s) => (s % 2 === 0 ? 1 : 2);
 function buildStation(map, X) {
   const n = map.cols; const N = n * n; const { rnd, ri, ns } = X;
   const at = (c, r) => r * n + c;
-  const s = Math.floor(rnd() * 4);
+  const s = M.outsideSide(map, Math.floor(rnd() * 4)); // (a Glitch piece: the tunnel's on the whole map's outside)
   const K = { plat: 1, maint: 2, pass: 3, room: 4, old: 5, track: 6 };
   const sb = { K, s, kind: new Int8Array(N), roomAt: new Int16Array(N).fill(-1), segs: [], box: null, hall: null, stairs: [] };
   define(map, 'sb', sb);

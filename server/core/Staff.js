@@ -2,6 +2,7 @@
 
 const crypto = require('crypto');
 const { cleanText, clamp, applySettingsSchema, AVATARS } = require('./utils');
+const Season = require('./Season');
 
 const FX_TYPES = new Set([
   'confetti', 'boom', 'shake', 'flip', 'spin', 'rainbow', 'invert', 'drunk', 'tiny', 'comic',
@@ -46,6 +47,7 @@ class Staff {
       gameIcon: r.meta.icon,
       summary: r.game ? safe(() => r.game.staffSummary(), []) : safe(() => { const G = this.registry.get(r.gameId); return G && typeof G.lobbySummary === 'function' ? G.lobbySummary(r) : []; }, []),
       tampered: Boolean(r.game && r.game.tampered), // (staff's 🚫 No rewards: staff only, never in the players' snapshot)
+      outIds: r.game && typeof r.game.staffOutIds === 'function' ? safe(() => r.game.staffOutIds(), null) : null, // (who isn't playing right now, for a game action's 'out' list: runfromverity/bringin.js)
       chat: r.chat.slice(-12).map((m) => ({ name: m.name, text: m.text, system: m.system, ts: m.ts })),
       players: r.players.map((p) => ({
         id: p.id, name: p.name, avatar: p.avatar, color: p.color, isBot: p.isBot, connected: p.connected,
@@ -333,14 +335,25 @@ class Staff {
     }
   }
 
-  /** An account's username changed (staff): leaderboards, every browser it's open in, and their room. */
-  accountRenamed(id, name) {
+  /** An account's username changed (staff, or cloud sync): leaderboards, every browser it's open in, and their room. */
+  accountRenamed(id, name, reason = null) {
     if (this.stats) this.stats.rename(id, name);
     if (this.manager.wallet) { const e = this.manager.wallet.entry(id); if (e) { e.name = name; this.manager.wallet.save(); } }
     for (const s of this.manager.socketsFor(id)) this.manager.refreshProfile(s);
     const room = this.findPlayerRoom(id);
     if (room) { room.pushState(); if (room.game) room.game.sync(); }
-    this.emitToPlayer(id, 'account:renamed', { name });
+    this.emitToPlayer(id, 'account:renamed', reason ? { name, reason } : { name });
+  }
+
+  /** Every browser signed in to this account with an old password is signed out (a reset here, or from cloud sync). */
+  signOutAccount(id, reason) {
+    const a = this.manager.accounts.get(id);
+    for (const s of this.io.sockets.sockets.values()) {
+      if (!s.data.account || s.data.account.id !== id || (a && s.data.account.pv === a.pv)) continue;
+      s.data.account = null;
+      s.emit('account:signedOut', { reason });
+      this.manager.refreshProfile(s);
+    }
   }
 
   /**
@@ -359,20 +372,18 @@ class Staff {
         const password = typed || Array.from({ length: 10 }, () => 'abcdefghjkmnpqrstuvwxyz23456789'[crypto.randomInt(31)]).join('');
         await A.setPassword(a.id, password);
         // (every browser that had the old one is signed out; Google sign-ins to it carry on)
-        for (const s of this.io.sockets.sockets.values()) {
-          if (!s.data.account || s.data.account.id !== a.id) continue;
-          s.data.account = null;
-          s.emit('account:signedOut', { reason: 'A staff member reset your password. Sign in with the new one.' });
-          this.manager.refreshProfile(s);
-        }
+        this.signOutAccount(a.id, 'A staff member reset your password. Sign in with the new one.');
+        if (this.manager.cloud) await this.manager.cloud.pull(a.id); // (cloud-linked: to the other server at once)
         return { log: `Reset the password of ${a.username}`, message: `New password set for ${a.username}.`, password: typed ? null : password };
       }
       case 'rename': {
         const was = a.username;
         const room = this.findPlayerRoom(a.id);
+        await this.checkCloudName(a.id, params.name);
         A.rename(a.id, params.name);
         if (room) room.forceRename(a.id, a.username);
         this.accountRenamed(a.id, a.username);
+        if (this.manager.cloud) await this.manager.cloud.pull(a.id);
         return { log: `Renamed ${was} → ${a.username} (username)`, message: `${was} is now ${a.username}.` };
       }
       default:
@@ -433,9 +444,20 @@ class Staff {
     return { log: `${room.meta.name} ${actionId} in ${room.code}${res.message ? ` — ${res.message}` : ''}`, message: res.message };
   }
 
+  /** Cloud-linked: a new username has to be free on the other server too (if it can be asked). */
+  async checkCloudName(id, raw) {
+    const cloud = this.manager.cloud;
+    if (!cloud) return;
+    const name = this.manager.accounts.cleanName(raw);
+    if (await cloud.claimName(name, id) === 'taken') throw new Error(`The username "${name}" is taken.`);
+  }
+
   async gameCommand(socket, gameId, cmd, params) {
     const G = this.registry.get(gameId);
     if (!G || typeof G.onStaffCommand !== 'function') throw new Error('This game has no staff tools.');
+    // (cloud-linked: change what's in the account now, not an older copy of it)
+    const pid = params && params.playerId;
+    if (this.manager.cloud && this.manager.accounts && this.manager.accounts.get(pid)) await this.manager.cloud.pull(pid);
     // (the game's tools can reach the money, the rooms and who's online)
     return G.onStaffCommand(cmd, params || {}, { wallet: this.manager.wallet, manager: this.manager, staff: this.staffName(socket) });
   }
@@ -488,6 +510,23 @@ class Staff {
         if (params.on) this.tunnel.start(); else this.tunnel.stop();
         return { log: `Internet link ${params.on ? 'on' : 'off'}`, tunnel: this.tunnel.info() };
       }
+      case 'season': {
+        // the site's season (winter: the look, the music, snow, presents and the hat): on for everyone at once; a round
+        // already going keeps what it started with (core/Season.js)
+        const S = this.manager.season;
+        const id = params.on ? (Season.SEASONS[params.id] ? params.id : Season.DEFAULT) : null;
+        const was = S.active();
+        S.set(id, this.staffName(socket));
+        const name = (x) => (x ? `${Season.SEASONS[x].icon} ${Season.SEASONS[x].name}` : 'off');
+        return { log: was === S.active() ? null : `Season: ${name(was)} → ${name(S.active())}`, season: S.info() };
+      }
+      case 'parkour': {
+        // 🧗 parkour practice: its limits (all off to start), open or closed, reset its leaderboard (core/Parkour.js)
+        const P = this.manager.parkour;
+        if (!P) throw new Error('Parkour practice isn\'t running on this server.');
+        const out = P.staff(params.op || 'get', params);
+        return { log: out.log, parkour: out.info };
+      }
       case 'tunnelStatus':
         return { log: null, tunnel: this.tunnel ? this.tunnel.info() : null };
       case 'reloadConfig':
@@ -539,16 +578,19 @@ class Staff {
           email: socket.data.auth.email || null,
         },
         incognito: this.manager.incognito.has(socket.data.playerId),
+        season: this.manager.season.info(),
         autopilot: this.manager.autopilot.get(socket.data.playerId) || null,
       };
     });
     handle('staff:overview', () => this.overview());
+    handle('staff:lagReports', () => ({ reports: this.manager.lag.list() }));
     handle('staff:room', ({ code, action, params }) => {
       const msg = this.roomAction(socket, code, action, params);
       log(msg);
       return { message: msg };
     });
-    handle('staff:player', ({ playerId, action, params }) => {
+    handle('staff:player', async ({ playerId, action, params }) => {
+      if (action === 'rename' && this.manager.accounts && this.manager.accounts.get(playerId)) await this.checkCloudName(playerId, params && params.name);
       const msg = this.playerAction(socket, playerId, action, params);
       log(msg);
       return { message: msg };

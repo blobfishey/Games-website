@@ -8,6 +8,7 @@ import { gunOf, pelletDirs, MELEE } from './engine/guns.js';
 import { gunWith } from './engine/tree.js';
 import { PARTS, carrySpeed, theName } from './engine/parts.js';
 import { GEAR } from './engine/gear.js';
+import { SHRUNK, CASHOUT, mirrorNear, holeAt } from './engine/events.js';
 
 const SPEED = { walk: 1.75, run: 3.7, crouch: 0.95 };
 const BATTERY_DRAIN = 1 / 240;
@@ -65,7 +66,7 @@ export const HiderMixin = {
       case 'drink': this.ctx.send('drink', {}); break;
       case 'ping': this.ping(); break;
       case 'tnt': this.throwTnt(); break;
-      case 'drop': if (this.mine && this.mine.part) this.ctx.send('drop', {}); break; // (floor 2: the part you're carrying)
+      case 'drop': if ((this.mine && this.mine.part) || (this.cash && this.cash.carrier === this.ctx.me)) this.ctx.send('drop', {}); break; // (floor 2: the part you're carrying; Cashout's cash box)
       case 'grab': this.objGrabKey(); break; // (an object: pick it up, or put it down where the ghost is: objectsfx.js)
       case 'toss': this.objToss(); break;
       case 'crouch': this.crouchToggle = !this.crouchToggle; break;
@@ -74,6 +75,8 @@ export const HiderMixin = {
       case 'gear': this.gearKey(true); break; // (your ability: gearfx.js)
       case 'nvg': this.toggleNv(); break; // (night vision, if that's your ability)
       case 'melee': this.melee(); break; // (a punch, or a shoulder)
+      case 'vote': this.voteKey(); break; // (The Turncoat: call a vote: turncoatfx.js)
+      case 'tcCut': case 'tcMark': case 'tcJam': this.tcKey(act); break; // (The Turncoat's tricks: turncoatfx.js)
       default:
     }
   },
@@ -171,7 +174,7 @@ export const HiderMixin = {
     const g = this.myGun();
     if (this.mine && this.mine.gun && this.mine.gun !== this.gunId) this.onMyGun(this.mine.gun);
     // the parts on it (the Gunsmith: engine/attachments.js), changed while you hide at the start
-    if (this.gunView && this.gunView.kitFor !== g && this.gunView.id === g.id) { this.gunView.kitFor = g; this.gunView.setGun(g.id, g.kit); }
+    if (this.gunView && (this.gunView.kitFor !== g || this.gunView.skinsFor !== (this.mine && this.mine.sk)) && this.gunView.id === g.id) { this.gunView.kitFor = g; this.gunView.skinsFor = this.mine && this.mine.sk; this.gunView.setGun(g.id, g.kit); } // (or a holiday skin put on or off)
     if (g.beam === 'none' && this.laserOn) this.laserOn = false; // (no laser on it)
     // the sights come up (not while running, reloading or panicking; never on the minigun)
     const canAds = alive && this.ads && g.sight !== 'none' && !p.running && !(this.reloadUntil > now) && !(this.terrorUntil > now) && !this.placing;
@@ -187,14 +190,15 @@ export const HiderMixin = {
       if (g.mode === 'orbital') this.gunView.motion.charge(clamp(1 - (((this.mine && this.mine.uplink) || 0) - now) / g.fireMs, 0, 1));
       this.gunView.update(dt);
     }
-    if (!alive) { p.moving = false; p.running = false; this.placing = false; this.trigger = false; this.releaseBreaker(); return; }
+    if (this.status === 'zombie' && !this.dying) { this.releaseBreaker(); this.zombieWalk(dt, now); return; } // (Infection: a zombie walks on: zombiefx.js)
+    if (!alive) { p.moving = false; p.running = false; this.placing = false; this.trigger = false; this.releaseBreaker(); this.holeNear = null; this.crawl = null; return; }
     const act = this.active;
     const held = (id) => this.held('hider', id);
     let fwd = act ? (held('forward') ? 1 : 0) - (held('back') ? 1 : 0) : 0;
     let str = act ? (held('right') ? 1 : 0) - (held('left') ? 1 : 0) : 0;
     if (act && this.touch) { fwd += this.touchMove[1]; str += this.touchMove[0]; }
     if (this.holding || this.reviving || this.taskOpen || this.arming || this.opening || this.prying || this.fitting || this.ride || this.inParcel() || this.hackOpen) { fwd = 0; str = 0; } // (the elevator going up: you wait; in his parcel, or at the laptop: you stay put)
-    if (now < (this.dazedUntil || 0)) { fwd = 0; str = 0; this.trigger = false; } // (knocked silly by a blast)
+    if (now < (this.dazedUntil || 0) || this.crawl) { fwd = 0; str = 0; this.trigger = false; } // (knocked silly by a blast; Shrunk: crawling through a mouse hole)
     const len = Math.hypot(fwd, str);
     const shift = held('run') || (this.touch && (this.touchRun || this.touchPush)); // (by touch: 🏃, or the stick pushed past its ring: touch.js)
     if (shift && this.crouchToggle && fwd > 0) this.crouchToggle = false; // running stands you up
@@ -213,7 +217,7 @@ export const HiderMixin = {
     if (p.stamina < 0.02) this.winded = 2.2;
     this.winded = Math.max(0, (this.winded || 0) - dt);
     let speed = p.crouch ? SPEED.crouch : p.running ? SPEED.run * (this.eventId === 'adrenaline' ? 1.22 : 1) * (stim === 'rush' ? this.gearDef().speed : 1) : SPEED.walk; // (your ability's numbers, upgrades on: gearfx.js)
-    speed *= (1 - this.adsT * 0.45) * g.speed * (this.spinT > 0.05 ? 0.6 : 1) * carrySpeed(this.mine && this.mine.part) * this.objCarryMul() * (shield ? this.gearDef().speed : 1) * (stim === 'crash' ? this.gearDef().slow : 1) * (M.wading(this.map, p.pos[0], p.pos[2]) ? M.WADE.speed : 1); // (floor 2: one of the elevator's parts is heavy; wading a channel: Pipe Dreams)
+    speed *= (1 - this.adsT * 0.45) * g.speed * (this.spinT > 0.05 ? 0.6 : 1) * carrySpeed(this.mine && this.mine.part) * (this.cash && this.cash.carrier === this.ctx.me ? CASHOUT.slow : 1) * this.objCarryMul() * (shield ? this.gearDef().speed : 1) * (stim === 'crash' ? this.gearDef().slow : 1) * (M.wading(this.map, p.pos[0], p.pos[2]) ? M.WADE.speed : 1); // (floor 2: one of the elevator's parts is heavy; wading a channel: Pipe Dreams)
     const sy = Math.sin(p.yaw); const cy = Math.cos(p.yaw);
     let wx = -sy * fwd + cy * str; let wz = -cy * fwd - sy * str;
     if (len > 0) { const m = Math.min(1, len) / len; wx *= m * speed; wz *= m * speed; }
@@ -221,7 +225,8 @@ export const HiderMixin = {
     p.vel[0] += (wx - p.vel[0]) * a;
     p.vel[1] += (wz - p.vel[1]) * a;
     const before = [p.pos[0], p.pos[2]];
-    const flying = this.knockedPos(now); // (swatted: flying back where the server says)
+    if (this.holes && this.eventId === 'shrunk') this.holePush(wx, wz, dt, now); // (Shrunk: walking into a mouse hole)
+    const flying = this.knockedPos(now) || this.crawlPos(now); // (swatted: flying back where the server says; Shrunk: through a mouse hole)
     if (flying) p.vel = [0, 0];
     const [nx, nz] = flying || M.slide(this.map, p.pos[0], p.pos[2], p.vel[0] * dt, p.vel[1] * dt, M.HIDER_R, this.extraRects());
     p.pos[0] = nx; p.pos[2] = nz;
@@ -304,9 +309,75 @@ export const HiderMixin = {
       | (this.adsT > 0.5 ? 32 : 0) | (this.reloadUntil > now ? 64 : 0) | (this.placing ? 128 : 0);
   },
 
+  /**
+   * The Other Side: the mirror your use key takes you through, as a target ({ kind: 'mirror', m, left: s till it will
+   * again, 0: now }), or null. The same rule as the server's (events.js useMirror; engine/events.js mirrorNear).
+   */
+  mirrorHere() {
+    if (this.eventId !== 'otherside' || !this.mirrorSpots || this.status !== 'alive' || this.inParcel() || this.ctx.serverNow() < (this.dazedUntil || 0)) return null;
+    const m = mirrorNear(this.mirrorSpots, this.p.pos[0], this.p.pos[2]);
+    return m ? { kind: 'mirror', m, left: Math.max(0, Math.ceil(((this.mirrorAt || 0) - this.ctx.serverNow()) / 1000)) } : null;
+  },
+
+  /** What the prompt says at a mirror (Fun mode: the gloomy side). */
+  mirrorText(t, key) {
+    if (t.left) return `🪞 The mirror will take you again in ${t.left} s`;
+    return `${key}: 🪞 Step through the mirror (${this.mySide ? 'back to your own side' : this.fun ? 'to the gloomy side' : 'to the rotted side'})`;
+  },
+
+  /**
+   * Shrunk: the mouse hole you're at (this.holeNear, for the prompt: anywhere in its catch zone, engine/events.js
+   * holeAt, the same rule as the server's), and walking into it: SHRUNK.hole.push ms of moving into the wall there
+   * (anything within about 75° of straight at it, so coming at it at an angle or sliding along the wall still takes
+   * you; a wobble counts it down, not back to nothing) and you're through. Your use key there does it at once (interact).
+   */
+  holePush(wx, wz, dt, now) {
+    const S = SHRUNK.hole;
+    const z = this.crawl ? null : this.holeZone();
+    this.holeNear = z ? z.o : null;
+    const sp = Math.hypot(wx, wz);
+    const into = Boolean(z) && sp > 0.05 && (wx * z.n[0] + wz * z.n[1]) / sp > S.cos;
+    this.pushT = into ? (this.pushT || 0) + dt * 1000 : Math.max(0, (this.pushT || 0) - dt * 2000);
+    if (into && this.pushT >= S.push) this.holeGo(z.o, now);
+  },
+
+  /** Shrunk: the hole whose catch zone you're in (holeAt), or null. */
+  holeZone() {
+    if (!this.holes || this.eventId !== 'shrunk' || this.status !== 'alive') return null;
+    return holeAt(this.holes, this.p.pos[0], this.p.pos[2], 0, (o) => M.wallAt(this.map, o.c, o.r, o.d)); // (its wall's come down: no hole)
+  },
+
+  /** Shrunk: through this hole (walked into, or the use key). The server decides (events.js holeCrawl) and says why not. */
+  holeGo(o, now = this.ctx.serverNow()) {
+    if (now < (this.holeSentAt || 0) || now < (this.crawlAgain || 0) || this.crawl) return;
+    this.holeSentAt = now + 400;
+    this.ctx.send('hole', { i: o.i });
+  },
+
+  /** Shrunk: where you are while you crawl through a mouse hole (null when you're not): the server's tp puts you out. */
+  crawlPos(now) {
+    const C = this.crawl;
+    if (!C) return null;
+    const u = clamp((now - C.at) / Math.max(1, C.until - C.at), 0, 1);
+    if ((u >= 1 && this.tpSeq !== C.s) || now > C.until + 3000) { this.crawl = null; return null; } // (out: the tp's come)
+    return [C.from[0] + (C.to[0] - C.from[0]) * u, C.from[1] + (C.to[1] - C.from[1]) * u];
+  },
+
+  /** Shrunk: what the prompt says at a mouse hole. */
+  holePrompt() {
+    if (this.crawl) return '🐭 Crawling through the wall…';
+    if (!this.holeNear) return '';
+    const left = Math.ceil(((this.crawlAgain || 0) - this.ctx.serverNow()) / 1000);
+    if (left > 0) return `🐭 Catching your breath: the holes take you through again in ${left} s`;
+    return `${this.keyHint('hider', 'use')}: 🐭 Crawl through the mouse hole (or just walk into it) · ${this.keyHint('hider', 'crouch')} here: hide in it`;
+  },
+
+  /** Shrunk: how big the hiders are (1: as ever). */
+  tinyK() { return this.eventId === 'shrunk' ? SHRUNK.scale : 1; },
+
   hiderCamera(dt) {
     const p = this.p;
-    const target = this.inParcel() ? 0.42 : p.crouch ? M.CROUCH_EYE : M.EYE; // (in his parcel: looking out of its hand hole)
+    const target = (this.inParcel() ? 0.42 : p.crouch ? M.CROUCH_EYE : M.EYE) * this.tinyK(); // (in his parcel: looking out of its hand hole. Shrunk: tiny)
     p.eye += (target - p.eye) * Math.min(1, dt * 8);
     // your head as you walk, like anyone's: down as each foot lands, up again mid-stride, over a little toward
     // the foot you're on (so side to side, a step each way), with a slight roll and a nod at each footfall.
@@ -398,9 +469,9 @@ export const HiderMixin = {
     const n = g.pellets || 1;
     const dirs = n > 1 ? pelletDirs(dir, n, aiming ? g.spread[2] : g.spread[0]) : [dir];
     this.bloom = Math.min(g.bloom[2], this.bloom + (aiming ? g.bloom[1] : g.bloom[0]));
-    this.ctx.send('shoot', n > 1 ? { d: dir, ds: dirs } : { d: dir });
+    this.ctx.send('shoot', n > 1 ? { d: dir, ds: dirs } : { d: dir }); this.warAttacked(); // (Warzone: that ends your protection: warzonefx.js)
     // what you see right away (the server decides what it hit)
-    const eye = [this.p.pos[0], this.p.pos[1] + (this.p.crouch ? M.CROUCH_EYE : M.EYE) - 0.06, this.p.pos[2]];
+    const eye = [this.p.pos[0], this.p.pos[1] + ((this.p.crouch ? M.CROUCH_EYE : M.EYE) - 0.06) * this.tinyK(), this.p.pos[2]];
     const from = this.gunView ? this.worldOf(this.gunView.rifle.muzzle) : eye;
     for (const pd of g.mode === 'rpg' ? [] : dirs) { // (a rocket: the server says where it flies: tntfx.js onRocket)
       const thru = []; // (where it went through him on its way: an arm, a leg, his body)
@@ -409,6 +480,7 @@ export const HiderMixin = {
       this.addTracer(from, end, true, g.id);
       for (const tt of thru) this.addSparks(eye.map((c, i) => c + pd[i] * tt), 5, this.sparkMat);
       this.addImpact(end, pd);
+      if (this.gunView && this.gunView.rifle.skin === 'candy') this.festiveSparkle(end, pd); // (the Candy Cane carbine: skinfx.js)
     }
     this.muzzleFlash(from, true, g.id, g.flash || 1);
     if (this.myGear().id === 'silencer' || (g.id !== 'pistol' && g.kit && /^supp/.test(g.kit.muzzle))) this.audio.silencedShot(null, 0, g.id); else this.audio.gunshot(null, 0, g.id); // (a silencer, or a suppressor on it: a cough, not a bang)
@@ -434,7 +506,7 @@ export const HiderMixin = {
     if (now - this.meleeAt < MELEE.cd) return;
     this.meleeAt = now;
     this.ads = false;
-    this.ctx.send('melee', { yaw: this.viewYaw });
+    this.ctx.send('melee', { yaw: this.viewYaw }); this.warAttacked();
     this.shake = Math.max(this.shake, 0.12);
   },
 
@@ -444,11 +516,11 @@ export const HiderMixin = {
     const ready = (this.mine && this.mine.uplink) || 0;
     if (now < ready) return; // (a moment between clicks: no recharge to speak of)
     const dir = this.aimDir(0);
-    this.ctx.send('shoot', { d: dir });
+    this.ctx.send('shoot', { d: dir }); this.warAttacked();
     this.shotAt = now;
     if (this.mine) this.mine.uplink = now + g.fireMs; // (the server says for sure in a moment)
     // the designator: a cyan line to the spot
-    const eye = [this.p.pos[0], this.p.pos[1] + (this.p.crouch ? M.CROUCH_EYE : M.EYE) - 0.06, this.p.pos[2]];
+    const eye = [this.p.pos[0], this.p.pos[1] + ((this.p.crouch ? M.CROUCH_EYE : M.EYE) - 0.06) * this.tinyK(), this.p.pos[2]];
     const from = this.gunView ? this.worldOf(this.gunView.rifle.muzzle) : eye;
     const t = this.localHit(eye, dir, 90);
     this.addTracer(from, eye.map((c, i) => c + dir[i] * t), true, 'orbital');
@@ -510,7 +582,7 @@ export const HiderMixin = {
     if (!((this.mine && this.mine.tnt) > 0)) return;
     if (now < (this.dazedUntil || 0) || now - (this.tntAt || 0) < 700 || this.shieldOn() || this.inParcel() || this.hackOpen) return;
     this.tntAt = now;
-    this.ctx.send('throw', { d: lookDir(this.viewYaw, this.viewPitch) });
+    this.ctx.send('throw', { d: lookDir(this.viewYaw, this.viewPitch) }); this.warAttacked();
   },
 
   toggleLaser() {
@@ -576,6 +648,12 @@ export const HiderMixin = {
       const P = this.parcelFx.live.get(t.id);
       if (!P || Math.hypot(P.x - this.p.pos[0], P.z - this.p.pos[2]) > ((this.state.rules && this.state.rules.open) || 2.8) - 0.25) t = null;
     }
+    // (The Other Side: a mirror in reach comes before anything lying about; only a breaker, a body and the like beat it)
+    const mir = this.mirrorHere();
+    if (mir && (!t || ['item', 'parcel', 'block'].includes(t.kind))) t = mir;
+    // (Shrunk: a mouse hole you're at comes before anything lying about: your use key takes you through)
+    const hz = this.eventId === 'shrunk' && !this.crawl && !this.inParcel() ? this.holeZone() : null;
+    if (hz && (!t || ['item', 'parcel', 'block'].includes(t.kind))) t = { kind: 'hole', o: hz.o };
     this.target = t;
     let text = '';
     if (t) {
@@ -586,7 +664,7 @@ export const HiderMixin = {
       } else if (t.kind === 'item' && t.item === 'part') {
         const it = this.items.get(t.id); const mine = this.mine && this.mine.part;
         text = !it || !PARTS[it.part] ? '' : mine ? `You're carrying ${theName(mine)} already (${this.keyHint('hider', 'drop')}: put it down)` : `${key}: Pick up ${PARTS[it.part].icon} ${theName(it.part)} (the elevator needs it)`;
-      } else if (t.kind === 'item') text = { ammo: `${key}: Take the ammo`, water: `${key}: Take the almond water`, battery: `${key}: Take the battery`, blocks: `${key}: Take the boxes (+2 blocks)`, tnt: `${key}: Take the TNT` }[t.item] || '';
+      } else if (t.kind === 'item') text = { ammo: `${key}: Take the ammo`, water: `${key}: Take the almond water`, battery: `${key}: Take the battery`, blocks: `${key}: Take the boxes (+2 blocks)`, tnt: `${key}: Take the TNT`, present: `${key}: 🎁 Open the present (+$${(this.items.get(t.id) || {}).amount || 0})` }[t.item] || '';
       else if (t.kind === 'liftDoors') text = this.liftJammed ? (this.inCarNow(0) ? `Hold ${key}: 🛗 Pry the doors open` : '') : '';
       else if (t.kind === 'liftPanel') {
         const left = this.partsLeft(); const mine = this.mine && this.mine.part;
@@ -596,6 +674,8 @@ export const HiderMixin = {
         text = this.liftJammed ? '🛗 Pry the doors open first' : !this.exitOpen ? `🛗 It won't go yet: ${left.length} part${left.length === 1 ? '' : 's'} still needed` : this.liftCalled ? '🛗 Pressed: it goes as soon as everyone still alive is in' : `${key}: 🛗 Press the button (up to floor 3)`;
       }
       else if (t.kind === 'body') text = `Hold ${key}: Bring ${this.nameOf(t.id)} back`;
+      else if (t.kind === 'mirror') text = this.mirrorText(t, key);
+      else if (t.kind === 'hole') text = this.holePrompt();
       else if (t.kind === 'breaker') {
         const st = this.breakerState[t.id] || {};
         const job = this.state && this.state.breakerMode === 'task';
@@ -613,8 +693,11 @@ export const HiderMixin = {
       } else if (t.kind === 'block') text = t.by === this.ctx.me ? `${key}: Pick your boxes back up` : `${key}: Pick up the boxes${this.nameOf(t.by) ? ` (${this.nameOf(t.by)}'s)` : ''}`; // (anyone's)
       else if (t.kind === 'parcel') text = `${key}: Open the parcel${this.myGear().id === 'parcels' ? ` · ${this.keyHint('hider', 'gear')}: 📫 Climb in` : ''}`;
     }
+    const cashT = this.cash ? this.cashPrompt() : ''; // (Cashout: the vault, the cash box, the cashout come first: cashoutfx.js)
+    if (cashT) text = cashT;
     const objText = this.objPrompt(Boolean(text)); // (an object: what V does with it: objectsfx.js)
-    if (objText && (!text || (this.mine && this.mine.obj))) text = objText;
+    if (objText && t && t.kind === 'mirror' && this.mine && this.mine.obj) text = `${text} · ${objText}`; // (carrying something: the mirror still takes you)
+    else if (objText && (!text || (this.mine && this.mine.obj))) text = objText;
     if (this.placing) text = this.placeOk ? (this.touchHints() ? 'Tap ✅: Put the block here · 📦 again: cancel' : `Click: Put the block here · ${this.keyHint('hider', 'block')} / ${this.keyHint('hider', 'aim')}: cancel`) : (this.placeWhy || "Can't put it there");
     if (this.holding) {
       const st = this.breakerState[this.holding] || {};
@@ -631,6 +714,7 @@ export const HiderMixin = {
     if (this.inParcel()) text = `📫 In his parcel: he can't see you · ${this.keyHint('hider', 'gear')}: climb out`;
     if (this.gearHold) text = '💻 Opening the laptop…';
     if (!text) text = this.liftPrompt(); // (in the elevator: who it's waiting for)
+    if (!text && this.holes) text = this.holePrompt(); // (Shrunk: at a mouse hole)
     // swatted: mash to get up (the ring fills as you get closer to standing)
     const G = this.getUp; const tNow = this.ctx.serverNow();
     const mash = Boolean(G && tNow < (this.dazedUntil || 0));
@@ -652,7 +736,10 @@ export const HiderMixin = {
 
   interact() {
     const t = this.target;
+    if (this.cash && this.cashUse()) return; // (Cashout: cashoutfx.js)
     if (!t) return;
+    if (t.kind === 'mirror') { if (!t.left) this.ctx.send('mirror', {}); return; } // (The Other Side: through it: mirrorHere)
+    if (t.kind === 'hole') { const left = Math.ceil(((this.crawlAgain || 0) - this.ctx.serverNow()) / 1000); if (left > 0) this.message(`🐭 Catching your breath: ${left} s`, 1200); else this.holeGo(t.o); return; } // (Shrunk: through it at once)
     if (t.kind === 'item') this.ctx.send('pickup', { id: t.id });
     else if (t.kind === 'breaker') {
       const st = this.breakerState[t.id] || {};

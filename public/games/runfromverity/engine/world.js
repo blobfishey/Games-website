@@ -243,9 +243,10 @@ const tintOf = (map, tints, x, z) => {
 /**
  * The four sides of a wall box, cut at cell lines (each piece takes its own cell's tint), with rising damp.
  * tex: { metres (across), vMetres (up) }. opts: { plain, tints, roll (start each stretch somewhere different in the
- * pattern), board: skirting height (0: none) }.
+ * pattern), board: skirting height (0: none), keep(x, z): only the faces that look out onto there (the Glitch: each
+ * piece papers its own side of a wall: glitchworld.js) }.
  */
-function wallFaces(q, base, map, rc, y0, y1, tex, opts = {}) {
+export function wallFaces(q, base, map, rc, y0, y1, tex, opts = {}) {
   const [x0, z0, x1, z1] = rc;
   const metres = tex.metres || 2; const vMetres = tex.vMetres || metres;
   const tints = opts.tints || M.TINTS;
@@ -266,6 +267,7 @@ function wallFaces(q, base, map, rc, y0, y1, tex, opts = {}) {
     for (let k = 0; k < cuts.length - 1; k++) {
       const a = cuts[k]; const b = cuts[k + 1]; const mid = (a + b) / 2;
       const px = f.axis === 0 ? mid : fixed; const pz = f.axis === 0 ? fixed : mid;
+      if (opts.keep && !opts.keep(px + f.n[0] * 0.3, pz + f.n[2] * 0.3)) continue;
       const { t, damp } = opts.plain ? { t: [1, 1, 1], damp: 0 } : tintOf(map, tints, px + f.n[0] * 0.3, pz + f.n[2] * 0.3);
       const at = (s, y) => (f.axis === 0 ? [s, y, fixed] : [fixed, y, s]);
       // each stretch of wall starts the pattern somewhere different (by whole repeats of it, so stripes, blocks and
@@ -297,7 +299,7 @@ function wallFaces(q, base, map, rc, y0, y1, tex, opts = {}) {
  * A floor or ceiling over the level, one vertex per grid corner (colours from the cells around it). include(i):
  * only those cells (a floor in two materials: the hotel's carpet, and the ballroom's marble).
  */
-function gridPlane(T, map, y, up, metres, shadeOf, include = null) {
+export function gridPlane(T, map, y, up, metres, shadeOf, include = null) {
   const { cols, rows } = map;
   const pos = []; const nor = []; const uv = []; const col = []; const idx = [];
   for (let r = 0; r <= rows; r++) {
@@ -757,11 +759,11 @@ export function makeExit(T, lib, U, map) {
  * Crumbling). Only plain walls (and, on Level 0, the pillars, papered like the walls): racks and pillars that are
  * something else are the props' (props.js).
  */
-function wallGeometry(T, lib, map, theme) {
+export function wallGeometry(T, lib, map, theme, keep = null) {
   const wp = lib.get('wall');
   const q = new Quads(); const base = new Quads();
   const outer = new Set(map.outer);
-  const opts = { tints: theme.tints, roll: theme.roll ?? 0.5, board: theme.baseboard ? theme.baseboard.h : 0 };
+  const opts = { tints: theme.tints, roll: theme.roll ?? 0.5, board: theme.baseboard ? theme.baseboard.h : 0, keep };
   for (const rc of map.rects) {
     if (outer.has(rc)) continue;
     const what = rc[4] || 0;
@@ -773,9 +775,12 @@ function wallGeometry(T, lib, map, theme) {
 
 /** Walls have come down (M.breakWalls already ran): new wall meshes and props, and the light carries through the gaps. */
 export function rebuildWalls(T, lib, level, map) {
-  const g = wallGeometry(T, lib, map, level.theme);
-  level.walls.geometry.dispose(); level.walls.geometry = g.walls;
-  level.boards.geometry.dispose(); level.boards.geometry = g.boards;
+  if (level.pieces) level.pieces.rebuild(); // (the Glitch: every piece's own walls: glitchworld.js)
+  else {
+    const g = wallGeometry(T, lib, map, level.theme);
+    level.walls.geometry.dispose(); level.walls.geometry = g.walls;
+    level.boards.geometry.dispose(); level.boards.geometry = g.boards;
+  }
   if (level.props) level.props.rebuild();
   if (level.cables) level.cables.walls(map); // (the plates where a cable went through a wall that's come down)
   level.field.reopen();
@@ -788,7 +793,7 @@ export function rebuildWalls(T, lib, level, map) {
  * way the corridor runs), 'cage' (bulkhead lamps), 'tube' (bare tubes; some hang loose), 'dome' (frosted bowls),
  * 'highbay' (the warehouse's: a reflector on a chain, a lamp every other cell each way: map.lampGrid).
  */
-function makeFixtures(T, lib, U, map, theme) {
+export function makeFixtures(T, lib, U, map, theme) {
   const n = map.cols * map.rows;
   const group = new T.Group();
   const m4 = new T.Matrix4(); const q = new T.Quaternion(); const p = new T.Vector3(); const sc = new T.Vector3(1, 1, 1);

@@ -32,7 +32,8 @@ export const LevelFxMixin = {
     // the map's own special effects (maps/<id>.js fx: engine/mapfx.js), in a group of the level's (so they go with it)
     this.mapFxDispose();
     const def = mapOf(this.floorLevel || this.levelId);
-    if (def && def.fx && this.level) {
+    if (this.level && this.level.pieces) this.glitchMapFx(); // (the Glitch: every piece's own: glitchfx.js)
+    else if (def && def.fx && this.level) {
       const root = new T.Group();
       this.level.root.add(root);
       L.mapFxRoot = root; // (its group: a test can hide it to see what the effects cost)
@@ -50,7 +51,7 @@ export const LevelFxMixin = {
   floorAt(x, z) {
     const step = this.theme ? this.theme.step : 'carpet';
     const map = this.map;
-    if ((this.floorLevel || this.levelId) === 'level5' && map) {
+    if ((this.hereLevel || this.floorLevel || this.levelId) === 'level5' && map) {
       const c = M.cellOf(x); const r = M.cellOf(z);
       if (M.inside(map, c, r) && map.zone[r * map.cols + c] === 2) return 'stone';
     }
@@ -80,10 +81,12 @@ export const LevelFxMixin = {
   mapFxDispose() {
     const L = this.lfx;
     if (L && L.mapFx) { try { if (L.mapFx.dispose) L.mapFx.dispose(); } catch { /* (gone anyway) */ } L.mapFx = null; }
+    if (L && L.pieceFx) { for (const e of L.pieceFx) { try { if (e.fx.dispose) e.fx.dispose(); } catch { /* (gone anyway) */ } } L.pieceFx = null; }
   },
 
   updateLevelFx(dt) {
     if (this.lfx.mapFx && this.lfx.mapFx.update) this.lfx.mapFx.update(dt, this.ctx.serverNow());
+    if (this.lfx.pieceFx) this.updatePieceFx(dt); // (the Glitch: glitchfx.js)
     const props = this.level && this.level.props;
     if (!props || !this.lfx.dropMat) return;
     const L = this.lfx; const A = this.audio; const t = this.time; const now = this.ctx.serverNow();
@@ -217,7 +220,7 @@ export const LevelFxMixin = {
     if (stage !== a.stage) {
       const prev = a.stage; a.stage = stage;
       if (prev === undefined || !this.audio) return;
-      const pos = [a.pivot.position.x, 1.2, a.pivot.position.z];
+      const pos = [a.pivot.position.x + (a.ox || 0), 1.2, a.pivot.position.z + (a.oz || 0)]; // (ox, oz: a Glitch piece's)
       const d = this.camDist(pos);
       if (d > 26) return;
       if (stage === 1) this.audio.creak(pos, this.muffle(pos), 1.3);
@@ -235,7 +238,7 @@ export const LevelFxMixin = {
     const pos = [cam.x + Math.cos(a) * dist, 2.2, cam.z + Math.sin(a) * dist];
     const muffle = Math.max(0.35, this.muffle(pos));
     const roll = Math.random();
-    switch (this.floorLevel || this.levelId) {
+    switch (this.hereLevel || this.floorLevel || this.levelId) { // (hereLevel: the Glitch's piece you're in: glitchfx.js)
       case 'warehouse':
         // (the roof's own ticks and groans are the audio's: here, a pallet shifting on a rack, something rolling)
         if (roll < 0.45) A.creak(pos, muffle, 0.8 + Math.random()); else if (roll < 0.75) A.clang(pos, Math.max(0.5, muffle)); else A.drip(pos, muffle);

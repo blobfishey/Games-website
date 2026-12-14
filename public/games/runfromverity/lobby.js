@@ -14,6 +14,7 @@ import { registerRoomText } from './funtext.js';
 import { MISSION, TIERS, progressText, rewardOf, dayOf, SWAP } from './engine/missions.js';
 import { sound } from '/js/core/sound.js';
 import { confetti } from '/js/core/ui.js';
+import { adventButton } from '/js/core/advent.js'; // (🎄 the advent calendar, while it's on)
 
 // 🎯 a mission finished: a rising chime and coins (the site's sound kit: the lobby has no game audio)
 sound.define('rvMission', (tone) => {
@@ -129,7 +130,7 @@ export default {
     // 🎯 your three missions (missionsCard, above), under the tree and what you bring
     const missions = missionsCard({ net, store, ui, gameId: GID });
     const offMissions = store.on('wallet', missions.render);
-    root.append(tree, using, missions.el);
+    root.append(tree, using, adventButton({ small: true }), missions.el);
     return { el: root, update: () => { counted(); }, destroy: () => { offCount(); offMissions(); closeTree(); closeGunsmith(); } };
   },
 };

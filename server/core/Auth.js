@@ -7,8 +7,9 @@ const { OAuth2Client } = require('google-auth-library');
 
 const DATA_DIR = path.join(__dirname, '..', '..', 'data');
 const CONFIG_FILE = path.join(DATA_DIR, 'config.json');
-const SECRET_FILE = path.join(DATA_DIR, 'secret.key');
-const STAFF_KEY_FILE = path.join(DATA_DIR, 'staff-key.txt');
+// (BULLIS_SECRET_FILE / BULLIS_STAFF_KEY_FILE: tests keep out of the real ones)
+const SECRET_FILE = process.env.BULLIS_SECRET_FILE || path.join(DATA_DIR, 'secret.key');
+const STAFF_KEY_FILE = process.env.BULLIS_STAFF_KEY_FILE || path.join(DATA_DIR, 'staff-key.txt');
 const STAFF_HASH_FILE = path.join(DATA_DIR, 'staff-key.hash');
 const SESSION_DAYS = 30;
 

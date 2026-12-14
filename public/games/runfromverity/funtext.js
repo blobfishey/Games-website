@@ -106,6 +106,12 @@ export const FUN_LEVELS = {
     announce: '📦 The toy warehouse. The elevator stopped here.',
     loading: ['Stacking the pallets…', 'Wrapping the presents…', 'Bolting the racks…', 'Switching on the lights…'],
   },
+  glitch: {
+    lore: 'Something went wobbly. The Lobby runs straight into the sewers, the sewers into the Poolrooms, the Poolrooms into a shopping mall, like a patchwork quilt. The seams sparkle every colour, and here and there the air has a twinkly tear in it.',
+    loreHim: 'Level after level, all sewn together like a quilt. It doesn\'t matter: you can still find them.',
+    announce: '👾 The Glitch. Levels sewn together, like a patchwork quilt.',
+    loading: ['Sewing the levels together…', 'Making the seams sparkle…', 'Opening the rifts…', 'Switching on the lights…'],
+  },
 };
 
 /** The Events, as Fun mode tells them (only what changes). */
@@ -140,6 +146,76 @@ export const FUN_EVENTS = {
     text: 'His ghosts don\'t fade tonight. A new one floats in every 30 seconds (up to five) and wanders until someone shoots it, giggling at whoever it finds and showing them to him.',
     him: 'Your ghosts don\'t fade: a new one floats out every 30 seconds and plays on its own.',
   },
+  doubletrouble: {
+    text: 'One of you is on his team tonight: another player was picked to be him too, so there\'s one more of him than usual. They share their tricks and each tags on their own. But nobody runs out: unlimited ammo for everyone (you still have to reload). Get out, or last till the end.',
+    him: 'There\'s one more of you than usual: another player was picked to play with you. Your tricks are shared. They have unlimited ammo tonight, so don\'t stand in the open.',
+    goal: { hider: '👥 One more of him · ∞ ammo · get out or last till the end', him: '👥 Play together · they have ∞ ammo' },
+  },
+  glitch: {
+    text: 'The Backrooms have gone wobbly! Pieces of two to four levels (different ones every round) are stitched together into one patchwork map: the yellow of Level 0 might run straight into the sewers, then the Poolrooms, then the mall. Each piece keeps its own rules. The seams sparkle, and the rifts (twinkly tears in the air) pop you out somewhere else. The breakers are spread across the pieces.',
+    him: 'Several levels sewn into one. Each piece has its own rules (you squeeze through tight ones). The rifts pop you out somewhere else too.',
+    goal: { hider: '👾 Levels sewn together · rifts pop you elsewhere', him: '👾 Levels sewn together · rifts pop you elsewhere' },
+  },
+  infection: {
+    name: 'Tag Team', icon: '🎈',
+    text: 'Nobody is out tonight. Whoever he tags gets back up a few seconds later as a little Verity and joins his team: smaller, weaker, slower to tag, and with none of his tricks. Shoot a little one while it has someone and they\'re free. Some get up as friendly green taggers instead: a tagger only has to touch you to tag you, but one hit bonks it down for a few seconds. You win if anyone is still on your team when time runs out, or anyone gets out.',
+    him: 'Everyone you tag gets up as a little Verity on your team (weaker, slower to tag, no tricks), or as a green tagger who tags with a touch. Tag every one of them before time runs out.',
+    goal: { hider: '🎈 Stay on your team: last or get out', him: '🎈 Tag every one of them' },
+  },
+  dontblink: {
+    name: 'Statues', icon: '🗽',
+    text: 'He plays Statues tonight: he can only move while nobody is looking at him. Unseen, he\'s super fast and super quiet. Looked at, he freezes like a statue and shots just bounce off. But everyone has to blink every so often (you\'re warned first), and staring makes your eyes tired sooner. Take turns watching!',
+    him: 'You\'re playing Statues: you can only move while none of them is looking at you, and then you\'re super fast and quiet. While they look, you\'re frozen. They have to blink: that\'s your moment.',
+    goal: { hider: '🗽 Keep eyes on him · take turns blinking · get out or last', him: '🗽 Move only when nobody\'s looking' },
+  },
+  colossus: {
+    name: 'Giant Bounce Castle', icon: '🏰',
+    text: 'There\'s only one of him tonight, and he\'s ENORMOUS: nearly three times his size, ducking under the ceiling, and floppy arms and legs don\'t slow him down one bit. He bounces straight through walls and stomps the floor to wobble you over. There\'s no way out: tire him out before he squashes three-quarters of the level flat! Unlimited ammo, presents crashing in, and the back of his head counts double.',
+    him: 'You\'re a giant tonight: walls go bouncy-flat as you walk, and your tag with nobody in reach is a big stomp that wobbles them over. Squash 75% of the walls, or last till the clock runs out. Floppy arms and legs don\'t slow you down. The back of your head is your ticklish spot.',
+    goal: { hider: '🏰 Tire the giant out before the level\'s squashed', him: '🏰 Squash the level · don\'t get tired out' },
+  },
+  hunting: {
+    name: 'Catch the Bunny', icon: '🐰',
+    text: 'Turned upside down: tonight you chase him! He\'s small, quick and quiet, he has three lives and all his tricks, and he can still tag you. A beeper shows roughly where he is every 15 seconds. Catch all three of his lives before the clock runs out. Your ammo runs out as usual, but crates of it drop in every 30 seconds (everyone hears where).',
+    him: 'Tonight they chase you! You\'re small, quick and quiet, with three lives and all your tricks. A beeper shows them roughly where you are every 15 seconds. Last till the clock runs out.',
+    goal: { hider: '🐰 Catch him: all three lives · 🪂 ammo drops', him: '🐰 Last till the clock runs out' },
+  },
+  closing: {
+    name: 'Bedtime', icon: '🌙',
+    text: 'It\'s bedtime for the level: the lights go out from the edges in, in stages, closing in on the exit. First a warning, then that whole ring is tucked in, and anyone still out there after a few seconds is tucked in too (out for the round). Breakers move inward with it. At the end there\'s just a little room round the exit. It nudges him in too.',
+    him: 'The level\'s going to bed from the edges in, closing on the exit, and it nudges you in with them. Anyone it tucks in counts for you.',
+    goal: { hider: '🌙 Stay inside the line · get out or last', him: '🌙 Bedtime brings them to you' },
+  },
+  turncoat: {
+    name: 'Secret Sidekick', icon: '🎭',
+    text: 'Just one of him, and one of you is secretly on his team tonight. They look like everyone else, but they can quietly switch a breaker off (it goes off a few seconds later, so nobody sees who), point one of you out to him, or gum up a friend\'s bubble blaster for a moment. Think you know who? Press your vote key: the game pauses while everyone picks a name or skips. If more than half of you pick the same one, they\'re popped out of the game, sidekick or not. Pick wrong and he gets a peek at all of you for a few seconds too. He knows who his sidekick is.',
+    him: 'One of them is secretly on your team tonight, and you\'re told who (they\'re marked for you when you can see them). Breakers will switch off, blasters will gum up, and now and then one of them will be pointed out to you. They can pause the game to vote; whoever they pick is popped out, and if they pick wrong, you get a peek at all of them.',
+    goal: { hider: '🎭 One of you is his sidekick · call a vote to find them · get out or last', him: '🎭 One of them is your secret sidekick' },
+  },
+  otherside: {
+    name: 'Through the Looking Glass', icon: '🪞',
+    text: 'There are two of this level tonight: the one you know, and a gloomy copy lying right on top of it. Walk up to one of the mirrors standing around and press your use key to cross to the other side. He can only tag you on the side he\'s on, and your bubbles go straight through him from the other one. He starts on the gloomy side, but he uses the mirrors too. Some breakers are only on one side.',
+    him: 'There are two of this level: theirs, and the gloomy copy you start in. You can only tag them on the side you\'re on. Walk up to a mirror and press your mirror key to cross.',
+    goal: { hider: '🪞 Two sides: mirrors cross over · he only tags you on his side', him: '🪞 Two sides: cross the mirrors to find them' },
+  },
+  shrunk: {
+    name: 'Honey, I Shrunk the Team', icon: '🐭',
+    text: 'You\'re a few inches tall tonight, and the level\'s a giant playground. He can hardly see you, but he hears you squeak, and one tag and you\'re out. The little arches at the foot of the walls are mouse holes, right through: walk into one (or press your use key at it) and you pop out the other side, where he can\'t follow. Crouch in one and he can\'t reach you, for a few seconds at a time. Each breaker is a giant lever: it takes two of you to pull. Your bubbles barely tickle him, but hit the same leg four times quickly and he trips over.',
+    him: 'They\'re tiny tonight: hard to spot, but you hear them squeak, and one tag gets them. They scurry through mouse holes you can\'t follow them through, and duck into them where you can\'t reach (not for long), and their levers take two of them. Four bubbles on the same leg and you trip over.',
+    goal: { hider: '🐭 You\'re tiny: pull the levers in pairs · get out or last', him: '🐭 They\'re tiny: one tag gets them' },
+  },
+  cashout: {
+    name: 'Treasure Run', icon: '🎁',
+    text: 'There\'s a treasure safe somewhere in the level: press your use key on it and its dial starts turning (25 seconds, tick, tick). Then it pops open in a shower of confetti, and the treasure box inside is yours to carry (everyone can see who has it, and it slows you down). Take it to the cashout, the tall prize machine far across the level, and it counts the prizes for 60 seconds. When it\'s done, your team wins! If he gets to the machine while it\'s counting and holds on for 4 seconds, he swipes the prize and wins: bubble him off it. No exit tonight, and if time runs out first, he wins.',
+    him: 'They\'re after a treasure safe. When it pops open, one of them carries the treasure box to the prize machine, which takes 60 seconds to count it. Tag whoever\'s carrying it (it drops where they are), or get to the machine while it\'s counting and hold your smash key there for 4 seconds to swipe the prize. Bubbles knock you off it. If the clock runs out first, you win.',
+    goal: { hider: '🎁 Open the safe · carry the treasure to the machine · hold it 60 s', him: '🎁 Stop them · swipe the prize at the machine' },
+  },
+  warzone: {
+    name: 'Bubble Battle', icon: '🫧',
+    text: 'Team against team. Your team shares a pile of turns, and so does his (the more players, the more: 6 with three of you): whenever anyone\'s tagged (one of you, or one of him), they\'re back 5 seconds later somewhere away from the other team, with 3 seconds of safety (popping bubbles ends it), and their team has one turn fewer. Tonight one tag from him and you\'re out for a moment. Once a team has no turns left, nobody on it comes back: tag whoever\'s left and you win. You start with a bubble blaster; better ones lie around the level, and there are always about ten bubble crates somewhere (take one and another floats down somewhere else 15 seconds later). It starts dark: each light switch you turn on lights up its part of the level, and he can\'t turn them off. Find the party vault\'s switches, hold its door open and hold its button with your team: the confetti takes 10 turns off his team. There\'s no exit. After 10 minutes, the team with more turns left wins.',
+    him: 'Team against team. Your team shares a pile of turns, and so do they (the more players, the more). Tag one of them and they\'re out for a moment (their team has one turn fewer); when they tire you out you\'re back out of a vent 5 seconds later (yours has one fewer). Once a team has no turns left, nobody on it comes back: tag whoever\'s left and you win. Guard the party vault: if they set it off, your team loses 10 turns. After 10 minutes, the team with more turns left wins.',
+    goal: { hider: '🫧 Tag his team · 📦 crates · 💡 lights · 🎉 −10', him: '🫧 Tag their team' },
+  },
 };
 
 /** An Event as Fun mode shows it (the catalog's, with Fun mode's words on top). */
@@ -166,7 +242,7 @@ const forms = (map) => (m) => keepCase(m, map[m.toLowerCase()] ?? m);
 const putTense = (m, v, next) => (v === 'Put' ? 'tire' : v.toLowerCase() === 'puts' ? 'tires' : v.toLowerCase() === 'putting' ? 'tiring'
   : next === '!' || next === '.' || next == null || m === m.toUpperCase() ? 'tired' : 'tire');
 const them = { your: 'you', their: 'them', his: 'him', her: 'her', my: 'me', our: 'us' };
-const WHO = '(him|her|them|you|me|us|(?:lord )?verity|lovity|falsity|cruelty|obesity)(?: \\d)?'; // (him, or which of him: "Lovity 2")
+const WHO = '(him|her|them|you|me|us|(?:lord |baby )?verity|lovity|falsity|cruelty|obesity)(?: \\d)?'; // (him, or which of him: "Lovity 2")
 
 // (in order: whole sentences and phrases first, single words last; every rule leaves nothing a later one would turn
 // back, so running it twice changes nothing)
@@ -188,6 +264,10 @@ const RULES = [
   [/\bcaught in the blast\b/gi, (m) => keepCase(m, 'caught in the confetti')],
   [/\bjump ?scares?\b/gi, (m) => keepCase(m, /s$/i.test(m) ? 'surprises' : 'surprise')],
   [/\bBlood Moon\b/g, 'Rainbow Moon'],
+  [/\b(?:they're|you're) dead(?: all the same)?, out of the round\b/gi, (m) => keepCase(m, `${/^you/i.test(m) ? 'you\'re' : 'they\'re'} popped out of the round`)], // (The Turncoat: voted out)
+  [/\bdead, out of the round\b/gi, 'popped out of the round'],
+  [/\bVOTED OUT\b/g, 'POPPED OUT'],
+  [/\bturncoat(s?)\b/gi, (m, p) => keepCase(m, `sidekick${p}`)], // (The Turncoat: Secret Sidekick)
   [/\bTerror Hotel\b/g, 'Party Hotel'],
   [/\bstarving\b/gi, (m) => keepCase(m, 'full of cake')],
   // eating brains → tagging

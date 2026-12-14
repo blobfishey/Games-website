@@ -31,8 +31,8 @@ const ROOMY = ['control', 'workshop', 'office', 'switch']; // (where the hiders 
 
 // ------------------------------------------------------------------ the plan
 /** The station's outside strips: the turbine hall along side tS (tD deep), the yard's walkway along side yS. */
-function strips(n, rnd) {
-  const tS = Math.floor(rnd() * 4); const yS = (tS + (rnd() < 0.5 ? 1 : 3)) % 4;
+function strips(n, rnd, map) {
+  const tS = M.outsideSide(map, Math.floor(rnd() * 4)); const y0 = (tS + (rnd() < 0.5 ? 1 : 3)) % 4; const yS = M.outsideOk(map, y0) ? y0 : (y0 + 2) % 4; // (a Glitch piece: both on the whole map's outside)
   return { tS, yS, tD: n <= 14 ? 2 : 3 };
 }
 
@@ -41,7 +41,7 @@ function strips(n, rnd) {
  */
 function buildStation(map, X) {
   const n = map.cols; const { rnd, ri } = X;
-  const st = strips(n, rnd); const { tS, yS, tD } = st;
+  const st = strips(n, rnd, map); const { tS, yS, tD } = st;
   const es = { ...st, kind: new Int8Array(n * n), roomAt: new Int16Array(n * n).fill(-1), tunnel: new Uint8Array(n * n), turbines: [], bays: [], rail: [], fence: [] };
   Object.defineProperty(map, 'es', { value: es, writable: true, configurable: true, enumerable: true });
   const K = { corr: 1, room: 2, hall: 3, yard: 4 }; es.K = K;

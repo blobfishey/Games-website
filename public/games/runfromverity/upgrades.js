@@ -18,7 +18,7 @@
 import { h, toast } from '/js/core/ui.js';
 import { touchNow } from './touchtext.js';
 import { net, store } from '/js/core/net.js';
-import { NODES, NODE, BRANCHES, GID, canBuy, effectsOf, nodeLines, statText, isFree, ancestors, offGunOf } from './engine/tree.js';
+import { NODES, BRANCHES, GID, canBuy, effectsOf, nodeLines, statText, isFree, ancestors, offGunOf, nodesFor, anyNode, SEASON_BRANCHES, HAT, NO_HAT } from './engine/tree.js';
 import { GUNS, gunBlocked } from './engine/guns.js';
 import { VTYPES, DEFAULT_TYPE } from './engine/vtypes.js';
 import { GEAR, DEFAULT_GEAR } from './engine/gear.js';
@@ -51,12 +51,15 @@ const hash = (s) => { let x = 2166136261; for (let i = 0; i < s.length; i++) x =
 const hexRgb = (hex) => { const n = parseInt(hex.slice(1), 16); return [(n >> 16) & 255, (n >> 8) & 255, n & 255]; };
 const rgba = (hex, a) => { const [r, g, b] = hexRgb(hex); return `rgba(${r},${g},${b},${a})`; };
 const kindOf = (n) => (n.id === 'core' ? 'core' : n.parents[0] === 'core' ? 'hub' : n.item ? 'item' : n.link ? 'link' : n.rare ? 'rare' : 'up');
+const BR = { ...BRANCHES, ...SEASON_BRANCHES }; // (a season's branch too: winter's, while it's on)
+const seasonId = () => (store.state.season && store.state.season.id) || null; // (the site's, live: js/core/season.js)
 const money = (n) => `$${Number(n || 0).toLocaleString()}`;
 // what you bring: each kind of item, its slot in the wallet, what you have with nothing picked, and its words
 const SLOTS = {
   gun: { key: GID, def: 'carbine', icon: '🔫', use: 'Use this', on: '✓ In your hands', next: 'Bring it next round', toast: (n) => `${n.icon} You'll bring the ${n.name}.` },
   gear: { key: `${GID}:ability`, def: DEFAULT_GEAR, icon: '⭐', use: 'Bring this', on: '✓ You bring this', next: 'Bring it next round', toast: (n) => `${n.icon} You'll bring ${n.name}.` },
   type: { key: `${GID}:verity`, def: DEFAULT_TYPE, icon: '🫥', use: 'Be this one', on: '✓ You\'re him', next: 'Be this one next round', toast: (n) => `${n.icon} When you're Verity, you'll be ${n.name}.` },
+  hat: { key: `${GID}:hat`, def: NO_HAT, icon: '🎅', use: 'Wear it', on: '✓ You\'re wearing it', next: 'Wear it', toast: (n) => `${n.icon} You're wearing the ${n.name}.` }, // (winter's: looks only)
 };
 
 /** A soft round glow in a colour, drawn once. */
@@ -103,6 +106,7 @@ class TreeScreen {
     this.fit(true);
     if (opts.focus) this.focus(opts.focus, true);
     this.offWallet = store.on('wallet', () => { this.layoutIfStaffChanged(); this.renderCard(); this.renderTop(); });
+    this.offSeason = store.on('season', () => { this.layoutIfStaffChanged(); if (this.sel && !this.byId.has(this.sel)) this.sel = null; this.renderCard(); }); // (winter on or off: its branch comes and goes)
     this.frame = this.frame.bind(this);
     this.raf = requestAnimationFrame(this.frame);
     // (on devices that use Google's emojis, draw the icons again once the font's in)
@@ -117,7 +121,7 @@ class TreeScreen {
   owns(id) { const w = this.wallet(); return Boolean(w.staff) || isFree(id) || this.ownedList().includes(id); }
   /** 'own' | 'buy' (can be bought next) | 'locked'. */
   stateOf(id) {
-    if (NODE[id] && NODE[id].link) return this.owns(NODE[id].parents[0]) ? 'own' : 'locked'; // (the Gunsmith's links: lit once the gun's yours)
+    if (anyNode(id) && anyNode(id).link) return this.owns(anyNode(id).parents[0]) ? 'own' : 'locked'; // (the Gunsmith's links: lit once the gun's yours)
     if (this.owns(id)) return 'own';
     const w = this.wallet();
     return canBuy(id, new Set([...this.ownedList(), ...(w.staff ? NODES.map((n) => n.id) : [])])) ? 'buy' : 'locked';
@@ -126,25 +130,26 @@ class TreeScreen {
   /** What you're using of a kind ('gun' | 'gear' | 'type'): this round's (from the start screen), or what you've picked. */
   using(kind) {
     const r = this.opts.round; const S = SLOTS[kind];
+    if (kind === 'hat') return (this.wallet().equip || {})[S.key] === HAT ? HAT : NO_HAT;
     const now = r && r.current && r.current(kind);
     if (now) return now;
     const id = (this.wallet().equip || {})[S.key];
     if (kind === 'gun' && id && gunBlocked(this.wallet(), id)) return S.def; // (one that's off right now: the carbine)
     return id && (kind === 'gun' ? GUNS[id] : kind === 'type' ? VTYPES[id] : GEAR[id]) ? id : S.def;
   }
-  inUse(id) { const n = NODE[id]; return Boolean(n && n.item) && this.using(n.item.kind) === id; }
+  inUse(id) { const n = anyNode(id); return Boolean(n && n.item) && this.using(n.item.kind) === id; }
   /** Pick it (one you own): in a round, the round's way (it hands it over while you can still swap); otherwise the wallet. */
   async use(kind, id) {
     if (this.busy) return;
     this.busy = true; this.renderCard();
     try {
       const r = this.opts.round;
-      if (r && r.pick) await r.pick(kind, id);
+      if (r && r.pick && kind !== 'hat') await r.pick(kind, id); // (a hat: the wallet's, straight away, in a round too: season.js)
       else {
         const res = await net.request('wallet:equip', { gameId: GID, item: id });
         if (!res.ok) { this.say(res.error || "Couldn't pick that.", 'error'); return; }
         if (res.wallet) store.set({ wallet: res.wallet });
-        this.say(id === DEFAULT_GEAR ? 'No ability next round.' : SLOTS[kind].toast(NODE[id] || GEAR[id]), 'success');
+        this.say(id === DEFAULT_GEAR ? 'No ability next round.' : id === NO_HAT ? 'Hat off.' : SLOTS[kind].toast(anyNode(id) || GEAR[id]), 'success');
       }
     } finally { this.busy = false; this.renderCard(); this.renderTop(); }
   }
@@ -168,6 +173,7 @@ class TreeScreen {
     this.hint = h('div.rv-tree-hint', touchNow() ? 'Drag to move · pinch to zoom · tap a node to buy it or use it' : 'Drag to move · zoom out to see it all · click a node to buy it or use it'); // (a touch screen: touchtext.js)
     this.legend = h('div.rv-tree-legend',
       ...Object.values(BRANCHES).map((b) => h('span', { style: { '--c': b.color } }, h('i'), `${b.icon} ${b.name}`)),
+      ...Object.values(SEASON_BRANCHES).map((b) => h('span', { style: { '--c': b.color }, 'data-season': b.season, hidden: seasonId() !== b.season }, h('i'), `${b.icon} ${b.name}`)),
       h('span.own', h('i'), 'Yours'), h('span.buy', h('i'), 'Next'), h('span.lock', h('i'), 'Locked'));
     root.append(this.canvas, this.topEl, this.noteEl, this.cardEl, this.tools, this.legend, this.hint);
     this.root = root;
@@ -207,7 +213,7 @@ class TreeScreen {
       h('div.rv-tree-title', h('b', 'UPGRADE DEVELOPMENT'), h('span', `Run from Verity · ${own} of ${all} unlocked`)),
       h('div.rv-tree-using', h('span.rv-tree-using-k', 'You bring'),
         ...['gun', 'gear', 'type'].map((kind) => {
-          const id = this.using(kind); const n = NODE[id];
+          const id = this.using(kind); const n = anyNode(id);
           const label = id === DEFAULT_GEAR ? `${SLOTS.gear.icon} No ability` : n ? `${n.icon} ${n.name}` : id;
           return h('button.rv-tree-chip', { title: kind === 'type' ? 'Which Verity you are when you play him: click to see it' : `Your ${kind === 'gun' ? 'gun' : 'ability'}: click to see it`, onclick: () => this.focus(n ? id : 'abilities') }, label);
         })),
@@ -222,25 +228,25 @@ class TreeScreen {
     const prices = w.notes && w.notes[`${GID}:prices`];
     if (prices) {
       // (prompt 16: every price ten times what it was; what was bought at the old tree prices paid back and taken off them)
-      const took = (prices.took || []).filter((id) => NODE[id]);
+      const took = (prices.took || []).filter((id) => anyNode(id));
       this.noteEl.classList.remove('hidden');
       this.noteEl.replaceChildren(
         h('b', '🧬 New prices'),
         h('p', 'Every price in Upgrade Development is ten times what it was: it was meant to start at $250, not $25, and there are lots more upgrades now.',
           prices.back ? ` So everything you bought here at the old prices has been taken back and paid back in full: ${money(prices.back)}.` : ' So what you got here at the old prices has been taken back.',
-          took.length ? ` (${took.map((id) => `${NODE[id].icon} ${NODE[id].name}`).join(', ')}.)` : '',
+          took.length ? ` (${took.map((id) => `${anyNode(id).icon} ${anyNode(id).name}`).join(', ')}.)` : '',
           prices.known ? ' Everything you had before the tree is still yours.' : ''),
         h('button.btn.btn-sm.btn-go', { onclick: async () => { this.noteEl.classList.add('hidden'); await net.request('wallet:seen', { key: `${GID}:prices` }); } }, 'Got it'));
       return;
     }
     const note = w.notes && w.notes[`${GID}:tree`];
     if (!note) { this.noteEl.classList.add('hidden'); return; }
-    const got = (note.given || []).filter((id) => NODE[id]);
+    const got = (note.given || []).filter((id) => anyNode(id));
     this.noteEl.classList.remove('hidden');
     this.noteEl.replaceChildren(
       h('b', '🧬 Welcome to Upgrade Development'),
       h('p', 'Everything you had is still yours, and it\'s all on the tree now.',
-        got.length ? ` So is what leads to it: ${got.map((id) => `${NODE[id].icon} ${NODE[id].name}`).join(', ')}, free.` : '',
+        got.length ? ` So is what leads to it: ${got.map((id) => `${anyNode(id).icon} ${anyNode(id).name}`).join(', ')}, free.` : '',
         note.back ? ` You got ${money(note.back)} back for what you had at the old prices.` : ''),
       h('button.btn.btn-sm.btn-go', { onclick: async () => { this.noteEl.classList.add('hidden'); await net.request('wallet:seen', { key: `${GID}:tree` }); } }, 'Got it'));
   }
@@ -251,8 +257,10 @@ class TreeScreen {
    * in proportion to how many tips are under it (so the busy branches get room), a little jitter so it looks grown.
    */
   layout() {
-    const vis = NODES.filter((n) => this.visible(n));
+    this.seasonView = seasonId();
+    const vis = nodesFor(this.seasonView).filter((n) => this.visible(n));
     this.staffView = Boolean(this.wallet().staff);
+    if (this.legend) for (const el of this.legend.querySelectorAll('[data-season]')) el.hidden = el.dataset.season !== this.seasonView;
     const kids = new Map(vis.map((n) => [n.id, []]));
     for (const n of vis) if (n.parents.length && kids.has(n.parents[0])) kids.get(n.parents[0]).push(n.id);
     const tips = new Map();
@@ -275,12 +283,12 @@ class TreeScreen {
     for (const c of hubs) {
       const w = (TAU * tips.get(c)) / all;
       place(c, t + 0.05, t + w - 0.05, 1);
-      this.sectors.push({ a0: t + 0.02, a1: t + w - 0.02, color: BRANCHES[c].color });
+      this.sectors.push({ a0: t + 0.02, a1: t + w - 0.02, color: BR[c].color });
       t += w;
     }
     this.nodes = vis.map((n) => {
       const p = pos.get(n.id); const kind = kindOf(n);
-      const b = BRANCHES[n.branch] || { color: '#f2e2b0', glow: '#fff4cf' };
+      const b = BR[n.branch] || { color: '#f2e2b0', glow: '#fff4cf' };
       return { n, id: n.id, kind, x: p.x, y: p.y, a: p.a, r: p.r, d: p.d, size: SIZE[kind], color: b.color, glowC: b.glow, sx: 0, sy: 0, ss: 1, j: hash(n.id) };
     });
     this.byId = new Map(this.nodes.map((o) => [o.id, o]));
@@ -290,12 +298,12 @@ class TreeScreen {
   }
 
   layoutIfStaffChanged() {
-    if (Boolean(this.wallet().staff) !== this.staffView || this.nodes.some((o) => !this.visible(o.n)) || NODES.some((n) => this.visible(n) && !this.byId.has(n.id))) { this.layout(); this.sprites(); }
+    if (Boolean(this.wallet().staff) !== this.staffView || seasonId() !== this.seasonView || this.nodes.some((o) => !this.visible(o.n)) || NODES.some((n) => this.visible(n) && !this.byId.has(n.id))) { this.layout(); this.sprites(); }
   }
 
   sprites() {
     this.glows = {}; this.icons = new Map();
-    for (const b of Object.values(BRANCHES)) { this.glows[b.color] = glowSprite(b.color); this.glows[b.glow] = glowSprite(b.glow, 64); }
+    for (const b of Object.values(BR)) { this.glows[b.color] = glowSprite(b.color); this.glows[b.glow] = glowSprite(b.glow, 64); }
     this.glows['#f2e2b0'] = glowSprite('#f2e2b0'); this.glows['#fff4cf'] = glowSprite('#fff4cf', 64);
     this.glows.white = glowSprite('#ffffff', 64);
     for (const o of this.nodes) this.icons.set(o.id, { on: iconSprite(o.n.icon, false), off: iconSprite(o.n.icon, true) });
@@ -442,13 +450,13 @@ class TreeScreen {
   // ------------------------------------------------------------ the card
   renderCard() {
     const id = this.sel || this.hover;
-    const n = id && NODE[id];
+    const n = id && anyNode(id);
     const o = id && this.byId.get(id);
     if (!n || !o) { this.cardEl.classList.add('hidden'); return; }
     const st = this.stateOf(id);
     const w = this.wallet();
-    const b = BRANCHES[n.branch];
-    const kind = n.item ? { gun: 'Gun', type: 'Verity type', gear: 'Ability' }[n.item.kind] : kindOf(n) === 'hub' || id === 'core' ? 'Branch' : n.rare ? '★ Rare upgrade' : 'Upgrade';
+    const b = BR[n.branch];
+    const kind = n.item ? { gun: 'Gun', type: 'Verity type', gear: 'Ability', hat: 'Cosmetic' }[n.item.kind] : kindOf(n) === 'hub' || id === 'core' ? 'Branch' : n.rare ? '★ Rare upgrade' : 'Upgrade';
     const kids = [
       h('div.rv-tree-kicker', b ? `${b.icon} ${b.name} · ${kind}` : 'The middle'),
       h('div.rv-tree-name', h('span.rv-tree-icon', st === 'locked' ? '🔒' : n.icon), h('b', n.name)),
@@ -463,7 +471,7 @@ class TreeScreen {
       kids.push(h('p.rv-tree-desc', n.desc), h('div.rv-tree-act', h('button.btn.btn-go', { onclick: () => openGunsmith({ gun: n.link.gun }) }, '🔧 Open the Gunsmith')));
     } else if (st === 'locked') {
       // (locked: its name, and nothing else; which one opens it is on the tree, joined by a line)
-      const need = n.parents.filter((p) => !this.owns(p)).map((p) => NODE[p].name);
+      const need = n.parents.filter((p) => !this.owns(p)).map((p) => anyNode(p).name);
       kids.push(h('p.rv-tree-locked', `Locked. Unlock ${need.join(' and ')} first.`));
     } else {
       kids.push(h('p.rv-tree-desc', n.desc));
@@ -480,8 +488,9 @@ class TreeScreen {
           on ? h('span.rv-tree-have.using', later ? '✓ Next round' : S.on)
             : h('button.btn.btn-go.rv-tree-use', { disabled: this.busy, onclick: () => this.use(n.item.kind, id) }, later ? S.next : S.use),
           on && n.item.kind === 'gear' && h('button.btn.btn-sm', { disabled: this.busy, onclick: () => this.use('gear', DEFAULT_GEAR) }, 'Go without'),
+          on && n.item.kind === 'hat' && h('button.btn.btn-sm', { disabled: this.busy, onclick: () => this.use('hat', NO_HAT) }, 'Take it off'),
           n.item.kind === 'gun' && GUNS[id].mode !== 'orbital' && h('button.btn.btn-sm.rv-tree-gs', { title: 'Its parts: optics, lasers, magazines, muzzles, grips, stocks, finishes', onclick: () => openGunsmith({ gun: id }) }, '🔧 Gunsmith'),
-          h('span.rv-tree-sub', later ? (n.item.kind === 'type' ? 'You can only change while you count: this is for next round.' : 'You can only swap while you hide at the start: this is for next round.')
+          h('span.rv-tree-sub', n.item.kind === 'hat' ? 'Looks only: everyone sees it on you.' : later ? (n.item.kind === 'type' ? 'You can only change while you count: this is for next round.' : 'You can only swap while you hide at the start: this is for next round.')
             : isFree(id) ? 'Everyone has this.' : w.staff && !this.ownedList().includes(id) ? 'Yours (staff).' : 'Unlocked: yours to keep.')));
       } else if (st === 'own') {
         kids.push(h('div.rv-tree-act', h('span.rv-tree-have', isFree(id) ? '✓ Everyone has this' : w.staff && !this.ownedList().includes(id) ? '✓ Yours (staff)' : '✓ Unlocked')));
@@ -490,7 +499,7 @@ class TreeScreen {
         kids.push(h('div.rv-tree-act',
           h(`button.btn.rv-tree-buy${short ? '' : '.btn-go'}`, { disabled: Boolean(short) || this.busy, onclick: () => this.buy(id) }, short ? `${money(n.price)} · ${money(short)} more` : `Buy · ${money(n.price)}`),
           n.item && n.item.kind === 'gun' && h('button.btn.btn-sm.rv-tree-gs', { title: 'Look at it up close, and try parts on', onclick: () => openGunsmith({ gun: id }) }, '🔧 Look in the Gunsmith'),
-          h('span.rv-tree-sub', n.item ? 'Yours to keep; then use it from here.' : 'Always on once it\'s yours (from your next round).')));
+          h('span.rv-tree-sub', n.item && n.item.kind === 'hat' ? 'Yours to keep, even when winter ends; wear it from here.' : n.item ? 'Yours to keep; then use it from here.' : 'Always on once it\'s yours (from your next round).')));
       }
     }
     if (this.sel) kids.unshift(h('button.rv-tree-x', { title: 'Close', 'aria-label': 'Close this card', onclick: () => this.select(null) }, '×'));
@@ -505,6 +514,7 @@ class TreeScreen {
   itemLines(n) {
     if (!n.item) return [];
     if (n.item.kind === 'gun') { const t = traits(GUNS[n.id]); return [t[0], `${t[1]} · ${t[2]} · ${t[3]}`]; }
+    if (n.item.kind === 'hat') return ['🎨 Cosmetic: it changes nothing in the game.'];
     const src = n.item.kind === 'type' ? VTYPES[n.id] : GEAR[n.id];
     return [src.perk, n.item.kind === 'gear' && src.cost && `⚖️ ${src.cost}`].filter(Boolean);
   }
@@ -518,7 +528,7 @@ class TreeScreen {
       const r = await net.request('wallet:buy', { gameId: GID, item: id });
       if (!r.ok) { this.say(r.error || "Couldn't buy that.", 'error'); return; }
       if (r.wallet) store.set({ wallet: r.wallet });
-      const n = NODE[id];
+      const n = anyNode(id);
       this.say(`${n.icon} ${n.name} unlocked!`, 'success');
       this.burst(id);
     } finally {
@@ -861,6 +871,7 @@ class TreeScreen {
     window.removeEventListener('keydown', this.onKey, true);
     window.removeEventListener('keyup', this.onKey, true);
     if (this.offWallet) this.offWallet();
+    if (this.offSeason) this.offSeason();
     this.root.remove();
     if (current === this) current = null;
     if (this.opts.onClose) this.opts.onClose();

@@ -45,7 +45,7 @@ const RpgMixin = {
     const far = M.raycast3(this.map, eye, dir, 90, this.blockRects);
     const r = { id: `r${++this.seq}`, by: h.id, p: eye.slice(), dir, t: 0, far, at: now };
     this.rockets.set(r.id, r);
-    this.emit('rocket', { id: r.id, by: h.id, from: eye.map(round2), dir: dir.map((x) => Math.round(x * 1000) / 1000), speed: R.speed, far: round2(far) });
+    this.emit('rocket', { id: r.id, by: h.id, from: eye.map(round2), dir: dir.map((x) => Math.round(x * 1000) / 1000), speed: R.speed, far: round2(far), ...(this.skinned(h, 'rpg') ? { sk: 1 } : {}) });
     // the kick: back along the way you fired (flat), along the walls and objects, like a swat (but no stun)
     const fl = Math.hypot(dir[0], dir[2]) || 1;
     const [x, z] = M.slide(this.map, h.p[0], h.p[2], (-dir[0] / fl) * R.push, (-dir[2] / fl) * R.push, M.HIDER_R, this.hiderSolid(h.p[0], h.p[2], R.push + 1));
@@ -103,7 +103,7 @@ const RpgMixin = {
       const mine = direct && direct.vi === v.i;
       if (mine && direct.part === 'head') {
         // right in the face: headFrac of his health (80%; the Lord: half of it doesn't count, as ever)
-        const hp = Math.round(this.maxHp * (G.GUNS.rpg.headFrac || 1));
+        const hp = Math.round(this.fracHp(v) * (G.GUNS.rpg.headFrac || 1)); // (fracHp: Colossus, the health before ×3: ./events.js)
         head = true; total += Math.min(hp, v.hp);
         this.hurt(v, by, now, { head: hp, body: 0, limbs: [0, 0, 0, 0], hp }, 'rpg');
         continue;
@@ -118,7 +118,7 @@ const RpgMixin = {
         if (k === 'limb' && d < R.radius) limbs[li] = Math.max(limbs[li], R.limb * (1 - d / R.radius) * k0);
       }
       if (close >= R.radius || !sees(v.x, v.z, close)) continue;
-      const hp = this.maxHp * R.hp * Math.pow(1 - close / R.radius, 0.7) * k0;
+      const hp = this.fracHp(v) * R.hp * Math.pow(1 - close / R.radius, 0.7) * k0;
       total += Math.round(Math.min(hp, v.hp));
       this.hurt(v, by, now, { head: 0, body: hp, limbs, hp }, 'rpg');
     }
@@ -173,10 +173,21 @@ const RpgMixin = {
         best = { v, d };
       }
     }
+    // (Infection: a zombie right in front of you, with none of him nearer: the punch knocks it down: ./events.js)
+    if (this.eventId === 'infection') {
+      for (const z of this.hiders.values()) {
+        if (z.status !== 'zombie' || z.left) continue;
+        const dx = z.p[0] - h.p[0]; const dz = z.p[2] - h.p[2]; const l = Math.hypot(dx, dz);
+        const d = Math.max(0, l - this.M.HIDER_R);
+        if (d > MEL.reach || (best && d >= best.d) || (l > 0.35 && Math.acos(clamp((dx * f[0] + dz * f[2]) / l, -1, 1)) > MEL.arc)) continue;
+        best = { z, d };
+      }
+      if (best && best.z) { this.zombieShot(best.z.id, h, now); best = null; }
+    }
     this.endInvis(h, 'shot');
     const v = best && best.v;
     if (v) {
-      const amt = this.maxHp * MEL.frac;
+      const amt = this.fracHp(v) * MEL.frac;
       this.hurt(v, h.id, now, { head: 0, body: amt, limbs: [0, 0, 0, 0], hp: amt }, 'melee');
       // shoved back a step (and it stops a lunge)
       v.flinchUntil = Math.max(v.flinchUntil || 0, now + MEL.flinch);

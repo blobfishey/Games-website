@@ -10,6 +10,7 @@ import { HP, WOUND, GUNS, gunOf, LIMB, WEAK, weak, shotsToDown, fireToDown, gunB
 import { VTYPES, typeOf } from './engine/vtypes.js';
 import { NOT_BALL, FROM_BOX } from './forms.js';
 import { LEVELS } from './engine/levels.js';
+import { EVENTS } from './engine/events.js';
 import { store } from '/js/core/net.js';
 import { ACTIONS, bindKey, defaultKeys, keysLabel, saveKeys } from './keys.js';
 import { openGunsmith } from './gunsmith.js';
@@ -114,6 +115,7 @@ export const HudMixin = {
       slot.addEventListener('pointerdown', (e) => {
         e.preventDefault(); e.stopPropagation();
         if (this.role !== 'verity') return;
+        if (a.k === 'sabotage' && this.eventId === 'cashout') { const S = this.stealPress(null) || this.stealHold; if (S) { const up = () => { S.down = false; window.removeEventListener('pointerup', up); window.removeEventListener('pointercancel', up); }; window.addEventListener('pointerup', up); window.addEventListener('pointercancel', up); } return; } // (Cashout: held, it steals: cashoutfx.js)
         if (!this.needsHold(a.k)) { this.useAbility(a.k); return; }
         // (back to his true form: held, like the key: seeker.js updateBackHold)
         const B = this.backHold = { act: a.k, code: null, down: true, t: 0 };
@@ -235,6 +237,7 @@ export const HudMixin = {
         h('div.rv-event-kicker', "This round's Event"),
         h('div.rv-event-name', `${ev.icon} ${ev.name}`),
         h('p', role === 'verity' ? ev.him : ev.text)));
+      if (this.eventId === 'warzone') S.round.push(this.warHelp(role)); // (the whole of the rules, with the numbers: warzonefx.js)
     }
     S.round.push(h('p.rv-lore', lore), goal && h('div.rv-goal', goal));
     const card = (
@@ -242,6 +245,7 @@ export const HudMixin = {
         many && h('div', `🫥 There's more than one of him this round (two once enough of you are playing). They hunt together: smashing a breaker, the blackout and the parcels are theirs to share, and the nuke has a warhead for each.`),
         types.has('lovity') && h('div', `${VTYPES.lovity.icon} Lovity: about a third of the bullets that would hit her just don't (they turn into little hearts). Keep shooting.`),
         types.has('falsity') && h('div', `${VTYPES.falsity.icon} Falsity can look like one of you for 15 s, name and all. If a friend's acting strange (or is somewhere they can't be), shoot them: it doesn't hurt a real friend, it's the end of his disguise, and it hurts him a quarter more than usual (wherever it lands).`),
+        types.has('baby') && h('div', `${VTYPES.baby.icon} Baby Verity is about half his size and quicker than him: low down and hard to hit. But he's fragile: every hit on him counts half again as much. Aim low.`),
         types.has('cruelty') && h('div', `${VTYPES.cruelty.icon} Cruelty is a little slower than him, but more frightening, and pins and eats in three-quarters of the time: shoot him off a friend fast.`),
         types.has('obesity') && h('div', `${VTYPES.obesity.icon} Obesity is slow, but he jumps: when he lands, every wall within 10 m of him comes down and he lands on anyone within 5 m of him: they're dead (and he swallows you in a moment). When you hear him heave himself up, get away from him.`),
         types.has('lord') && h('div', `${VTYPES.lord.icon} Lord Verity walks straight through the walls (they come down), and half of every hit doesn't count. He can call 25 copies of himself: they're harmless, and a bullet pops one.`)));
@@ -522,6 +526,9 @@ export const HudMixin = {
       ? h('div.rv-dead-card.out', h('div.rv-dead-title', 'YOU GOT OUT'), h('div.rv-dead-sub', `The light at the end was real. Watch the others (${this.tapWord()} to switch).`))
       : kind === 'nuked' ? h('div.rv-dead-card.nuked', h('div.rv-dead-title', '☢️ CAUGHT IN THE BLAST'), h('div.rv-dead-sub', 'You were too close to him when it landed. But he\'s gone for good.'))
       : kind === 'crushed' ? h('div.rv-dead-card', h('div.rv-dead-title', '🍩 HE LANDED ON YOU'), h('div.rv-dead-sub', `Obesity jumped, and you were too close. Your brain's in him now: put him down and it falls out, and if someone carries it back to your body, you're back in. Watch the others (${this.tapWord()} to switch).`))
+      : kind === 'zombie' ? h('div.rv-dead-card', h('div.rv-dead-title', '🧟 A ZOMBIE GOT YOU'), h('div.rv-dead-sub', 'It touched you, and that\'s all it takes. In a moment you get up on his side.')) // (Infection: zombiefx.js)
+      : kind === 'voted' || kind === 'votedTc' ? h('div.rv-dead-card', h('div.rv-dead-title', '🗳️ VOTED OUT'), h('div.rv-dead-sub', `They voted you out${kind === 'votedTc' ? ', and you were the turncoat' : ', but you weren\'t the turncoat'}. You're dead, out of the round. Watch the others (${this.tapWord()} to switch).`)) // (The Turncoat: turncoatfx.js)
+      : kind === 'void' ? h('div.rv-dead-card', h('div.rv-dead-title', '🕳️ THE DARK TOOK YOU'), h('div.rv-dead-sub', `You were still outside the line when it closed. You count for him now. Watch the others (${this.tapWord()} to switch).`))
       : kind === 'vnuked' ? h('div.rv-dead-card.nuked', h('div.rv-dead-title', '☢️ NUKED'), h('div.rv-dead-sub', 'They found every switch, opened the vault and pressed the button. You\'re gone for good.'))
       : h('div.rv-dead-card', h('div.rv-dead-title', 'VERITY ATE YOUR BRAIN'), h('div.rv-dead-sub', this.map && this.map.exit && this.map.exit.lift
         ? `You're his now. Put him down and it falls out of him: if someone carries it back to your body, you're back in. But if the elevator leaves without you, you're one of him on the floors above.${this.mine && this.mine.part ? ' (What you were carrying is on the floor where you fell.)' : ''}`
@@ -537,7 +544,10 @@ export const HudMixin = {
     const lift = this.map && this.map.exit && this.map.exit.lift;
     const back = 'Tire him out and it falls out of him: if someone carries it back to you, you\'re back in.';
     const [title, sub] = kind === 'nuked' ? ['🎉 CAUGHT IN THE CONFETTI', 'You were right next to him when the party popper went off. Confetti everywhere, and he\'s off to bed for good!']
+      : kind === 'voted' || kind === 'votedTc' ? ['🎈 POPPED OUT!', `They voted you out${kind === 'votedTc' ? ', and you were the turncoat' : ', but you weren\'t the turncoat'}. You're popped out of the round. Watch the others (${this.tapWord()} to switch).`]
+      : kind === 'void' ? ['🌙 TUCKED IN BY THE DARK', `You were still outside the line when it closed, so you're out for the round. Watch the others (${this.tapWord()} to switch).`]
       : kind === 'vnuked' ? ['🎉 POPPED!', 'They found every switch, opened the party vault and pressed the button together. Confetti everywhere! You\'re out for the round.']
+        : kind === 'zombie' ? ['🧟 A TAGGER GOT YOU!', 'They tagged you! In a moment you\'re up again, on the taggers\' team.']
         : kind === 'crushed' ? ['🍩 SQUISHED IN A HUG', `Obesity bounced, and you were right there. What a hug! He's got your star now. ${back} Watch the others (${this.tapWord()} to switch).`]
           : ['🤗 VERITY CAUGHT YOU!', `Tagged! He's got your star now. ${back} ${lift ? 'But if the elevator leaves without you, you join his team on the floors above.' : `Watch the others (${this.tapWord()} to switch).`}${this.mine && this.mine.part ? ' (What you were carrying is on the floor where you were.)' : ''}`];
     this.el.dead.replaceChildren(h('div.rv-dead-card.fun', h('div.rv-dead-title', title), h('div.rv-dead-sub', sub)));
@@ -625,18 +635,22 @@ export const HudMixin = {
     const hiding = !riding && s.phase === 'hide' && now < s.huntAt;
     this.setText(el.top.querySelector('.rv-floor'), s.plan && s.plan.length > 1 ? `🛗 ${floorLabel(s.floorId, s.plan).toUpperCase()}` : '');
     this.setText(el.top.querySelector('.rv-phase'), riding ? 'GOING UP' : hiding ? (role === 'verity' ? 'THEY\'RE HIDING' : 'HIDE') : this.final ? 'THE LAST MINUTE' : role === 'verity' ? 'HUNT' : 'SURVIVE');
-    this.setText(el.top.querySelector('.rv-time'), riding ? mmss(this.ride.until - now) : hiding ? mmss(s.huntAt - now) : mmss(s.endsAt - now));
+    this.setText(el.top.querySelector('.rv-time'), riding ? mmss(this.ride.until - now) : hiding ? mmss(s.huntAt - now) : mmss(s.endsAt - (this.clockStop || now))); // (clockStop: The Turncoat's vote, the clock held: turncoatfx.js)
     el.top.classList.toggle('final', Boolean(this.final));
     const obj = this.objective(s);
-    this.setText(el.top.querySelector('.rv-obj'), role === 'verity' ? `${obj} · 🧠 ${this.brains || 0} · ${this.aliveCount()} hiding` : this.vs.length > 1 ? `${obj} · 🫥 ${this.vs.length} of him` : obj);
+    this.setText(el.top.querySelector('.rv-obj'), role === 'verity' ? (this.eventId === 'warzone' ? `${obj} · ${this.aliveCount()} standing` : `${obj} · 🧠 ${this.brains || 0} · ${this.aliveCount()} hiding`) : this.vs.length > 1 ? `${obj} · 🫥 ${this.vs.length} of him` : obj);
     el.top.querySelector('.rv-obj').classList.toggle('open', this.exitOpen || Boolean(this.map && this.map.vault && this.map.vault.open));
     el.top.querySelector('.rv-obj').classList.toggle('parts', s.floorId === 'parts' && !this.exitOpen && !this.liftJammed);
     // the round's Event, under the clock
     const ev = this.eventInfo();
     const evEl = el.top.querySelector('.rv-event');
-    if (evEl.dataset.ev !== (this.eventId || '')) {
-      evEl.dataset.ev = this.eventId || '';
-      evEl.textContent = ev ? `${ev.icon} ${ev.name.toUpperCase()}` : '';
+    // (the big Events: the goal too, for your side; Infection: how many are still themselves)
+    const goal = ev && ev.goal ? (role === 'verity' || this.status === 'zombie' ? ev.goal.him : ev.goal.hider).replace(/^\S+\s/, '') : '';
+    const left = this.eventId === 'infection' ? ` · ${this.aliveCount()} still themselves` : this.goalExtra(); // (the batch-2 Events' own: eventfx.js)
+    const evKey = `${this.eventId || ''}|${goal}|${left}`;
+    if (evEl.dataset.ev !== evKey) {
+      evEl.dataset.ev = evKey;
+      evEl.textContent = ev ? `${ev.icon} ${ev.name.toUpperCase()}${goal ? ` · ${goal}` : ''}${left}` : '';
       evEl.style.setProperty('--ev', ev ? ev.color : 'transparent');
     }
     // his health (hiders see it while they're shooting him: the one they shot last, or the nearest), and which of him
@@ -675,12 +689,12 @@ export const HudMixin = {
         this.setText(node, left > 0 ? `${node.dataset.n} ${left}` : node.dataset.n);
       });
       const back = Math.max(0, Math.ceil(((V.back || 0) - now) / 1000));
-      const st = V.st === 'down' ? `DOWN · BACK IN ${back}` : V.st === 'gone' ? `GONE · BACK IN ${back}` : V.dis && role === 'verity' ? `DISGUISED · ${Math.max(0, Math.ceil(((V.disUntil || 0) - now) / 1000))} s` : V.rage ? 'ENRAGED' : V.st === 'grab' || V.st === 'eat' ? 'FEEDING' : V.st === 'jump' ? 'JUMPING' : '';
+      const st = V.st === 'gone' && back > 1e5 ? 'OUT · NO RESPAWNS LEFT' : V.st === 'down' ? `DOWN · BACK IN ${back}` : V.st === 'gone' ? `GONE · BACK IN ${back}` : V.dis && role === 'verity' ? `DISGUISED · ${Math.max(0, Math.ceil(((V.disUntil || 0) - now) / 1000))} s` : V.rage ? 'ENRAGED' : V.st === 'grab' || V.st === 'eat' ? 'FEEDING' : V.st === 'jump' ? 'JUMPING' : '';
       this.setText(el.boss.querySelector('.rv-boss-state'), st);
       el.boss.classList.toggle('down', Boolean(gone));
     }
     // him, gone: up in the vents, watching through a grate; which of three he drops out of (ventfx.js)
-    const away = role === 'verity' && V && V.st === 'gone';
+    const away = role === 'verity' && V && V.st === 'gone' && !((V.back || 0) - now > 1e8); // (Warzone: out for good: nothing to pick: warzonefx.js says so)
     el.gone.classList.toggle('on', Boolean(away));
     if (away) {
       this.setText(el.gone.querySelector('.rv-gone-n'), String(Math.max(0, Math.ceil(((V.back || 0) - now) / 1000))));
@@ -717,7 +731,7 @@ export const HudMixin = {
       this.drawMap(this.mapCtx, 360, false);
       if (this.bigMap) this.drawMap(this.bigCtx, 900, true);
       // what he can do with his parcels (and looking out of one)
-      const pr = (this.backHold ? (this.backHold.act === 'form' ? 'Growing back…' : 'Dropping the disguise…') : '') || (this.ventMouseOff && !this.locked ? '🖱️ Click to hunt' : '') || this.formPrompt() || this.sabotagePrompt(); // (dropped out of a vent with the mouse still free: ventfx.js)
+      const pr = (this.backHold ? (this.backHold.act === 'form' ? 'Growing back…' : 'Dropping the disguise…') : '') || (this.ventMouseOff && !this.locked ? '🖱️ Click to hunt' : '') || [this.formPrompt() || this.sabotagePrompt(), this.mirrorPrompt()].filter(Boolean).join(' · '); // (dropped out of a vent with the mouse still free: ventfx.js. The Other Side: his mirror key, beside whatever else)
       this.setText(el.prompt, pr);
       el.prompt.classList.toggle('on', Boolean(pr));
     }
@@ -744,7 +758,7 @@ export const HudMixin = {
       this.setText(el.arrow.querySelector('.rv-arrow-text'), `${ex.lift ? '🛗 ELEVATOR' : 'EXIT'} · ${Math.round(Math.hypot(dx, dz))} m`);
     }
     // the spectator label
-    el.spec.classList.toggle('on', this.status !== 'alive' && role !== 'verity' && !this.dying);
+    el.spec.classList.toggle('on', this.status !== 'alive' && this.status !== 'zombie' && role !== 'verity' && !this.dying); // (a zombie plays on: zombiefx.js)
     // world markers (pings for hiders; leads for him)
     this.updateMarkers();
     if (this.listOpen) this.renderList();
@@ -770,7 +784,8 @@ export const HudMixin = {
         const alive = this.aliveCount();
         obj = this.liftClose ? '🛗 THE DOORS ARE CLOSING' : `🛗 THE ELEVATOR HAS POWER · ${Math.min(alive, (W.inside || []).length)} of ${alive} in`;
       }
-    } else if (ex) obj = this.exitOpen ? '🚪 THE EXIT IS OPEN' : need ? `⚡ Breakers ${done}/${need}` : '⏳ No way out';
+    } else if (ex && this.eventId === 'warzone') obj = `⚔️ Lights ${done}/${need}`; // (no exit: warzonefx.js has the rest)
+    else if (ex) obj = this.exitOpen ? '🚪 THE EXIT IS OPEN' : need ? `⚡ Breakers ${done}/${need}` : this.eventId === 'colossus' ? '🗿 Bring him down' : this.eventId === 'hunting' ? '🏹 Hunt him down' : this.eventId === 'cashout' ? '💰 Cash out' : '⏳ No way out'; // (the big Events with no way out: their goal)
     else if (vt && this.role === 'verity') obj = vt.open ? '☢️ THEY OPENED THE VAULT: GUARD THE BUTTON' : this.switchesLeft() ? "☢️ They're after the vault's switches" : "☢️ Every switch is on: guard the vault's door";
     else if (vt) obj = vt.open ? '☢️ THE VAULT IS OPEN: PRESS THE BUTTON' : this.switchesLeft() ? "☢️ Find the vault's switches" : "☢️ Every switch is on: open the vault's door";
     else obj = '⏳ No way out';
@@ -817,7 +832,7 @@ export const HudMixin = {
       const w = `${(k * 100).toFixed(1)}%`;
       if (fill.style.width !== w) fill.style.width = w;
       fill.classList.toggle('low', k < 0.2);
-      this.setText(hb.ammo.querySelector('.rv-fuel-text'), `FUEL ${sec(me.ammo ?? 0)} s${(me.reserve ?? 0) > 0 ? ` · +${sec(me.reserve)} s spare` : ' · no spare'}`);
+      this.setText(hb.ammo.querySelector('.rv-fuel-text'), `FUEL ${sec(me.ammo ?? 0)} s${this.eventId && (EVENTS[this.eventId] || {}).ammo === 'unlimited' ? ' · ∞ spare' : (me.reserve ?? 0) > 0 ? ` · +${sec(me.reserve)} s spare` : ' · no spare'}`);
       hb.ammo.classList.toggle('empty', (me.ammo ?? 0) === 0);
       hb.ammo.classList.remove('uplink');
     } else if (g.mode === 'orbital') {
@@ -829,7 +844,7 @@ export const HudMixin = {
     } else {
       hb.ammo.classList.remove('uplink');
       this.setText(hb.ammo.querySelector('.rv-ammo-mag'), String(me.ammo ?? 0));
-      this.setText(hb.ammo.querySelector('.rv-ammo-res'), String(me.reserve ?? 0));
+      this.setText(hb.ammo.querySelector('.rv-ammo-res'), this.eventId && (EVENTS[this.eventId] || {}).ammo === 'unlimited' ? '∞' : String(me.reserve ?? 0)); // (Double Trouble: never runs out)
       hb.ammo.classList.toggle('empty', (me.ammo ?? 0) === 0);
     }
     const rl = this.reloadUntil && now < this.reloadUntil ? 1 - (this.reloadUntil - now) / (g.reloadMs || 1900) : 0;
@@ -924,12 +939,12 @@ export const HudMixin = {
         this.setText(slot.querySelector('.rv-slot-n'), String(Math.ceil(left / 1000)));
       } else this.setText(slot.querySelector('.rv-slot-n'), '');
       slot.classList.toggle('cooling', left > 0);
-      const blocked = boxed ? a.k !== 'boxes' && !FROM_BOX.includes(a.k) : st !== 'hunt' || (ball && NOT_BALL.includes(a.k)) || (a.k === 'sabotage' && !(this.map && this.map.breakers.length)); // (no breakers on this floor: nothing to smash)
+      const blocked = boxed ? a.k !== 'boxes' && !FROM_BOX.includes(a.k) : st !== 'hunt' || (ball && NOT_BALL.includes(a.k)) || ((a.k === 'sabotage' && !(this.map && this.map.breakers.length) && this.eventId !== 'cashout') || (a.k === 'sabotage' && this.eventId === 'warzone')); // (no breakers on this floor: nothing to smash. Cashout: it steals. Warzone: the breakers stay on)
       slot.classList.toggle('blocked', blocked);
       const w = hurt && !WEAK.ok.includes(a.k) && !(a.k === 'boxes' && boxed); // (climbing out of a parcel is fine)
       slot.classList.toggle('weak', w);
-      if (a.k !== 'form' && a.k !== 'boxes') { const title = w ? WHY : `${a.name}: ${a.tip}`; if (slot.title !== title) slot.title = title; }
-      slot.classList.toggle('lit', (a.k === 'lunge' && this.lungeUntil > now) || (a.k === 'boxes' && (boxed || canClimb)) || (a.k === 'sabotage' && left <= 0 && st === 'hunt' && Boolean(this.breakerNear())));
+      if (a.k !== 'form' && a.k !== 'boxes') { const title = w ? WHY : a.k === 'sabotage' && this.eventId === 'cashout' ? '💰 Steal the cash: hold it at the cashout while it counts (4 s). A hit knocks you off it.' : `${a.name}: ${a.tip}`; if (slot.title !== title) slot.title = title; }
+      slot.classList.toggle('lit', (a.k === 'lunge' && this.lungeUntil > now) || (a.k === 'boxes' && (boxed || canClimb)) || (a.k === 'sabotage' && left <= 0 && st === 'hunt' && Boolean(this.breakerNear())) || (a.k === 'sabotage' && this.eventId === 'cashout' && this.stealNear()));
       if (a.k === 'form') {
         this.setText(slot.querySelector('.rv-slot-icon'), ball ? '🫥' : '🟡');
         const title = ball ? 'True form: grow back into your true form (right away).' : `Ball form: ${a.tip}`;
@@ -1081,6 +1096,7 @@ export const HudMixin = {
     if (this.role === 'verity') {
       for (const a of this.leads) if (this.time - a.t < 5 && a.kind !== 'final') list.push({ x: a.x, y: 1.2, z: a.z, cls: 'lead', text: a.text });
       for (const [, r] of this.remotes) if (r.xrayUntil > this.time && r.t.s === 'alive') { /* drawn in 3D */ }
+      if (this.tcMarker) this.tcMarker(list); // (The Turncoat: who it is, for him only: turncoatfx.js)
     } else {
       for (const p of this.pings) if (this.time - p.t < 8) list.push({ x: p.x, y: p.y, z: p.z, cls: p.kind === 'verity' ? 'ping danger' : 'ping', text: p.text });
       this.foundMarkers(list); // (the laptop showed where the parts or the vault's switches are: gearfx.js)
@@ -1116,12 +1132,14 @@ export const HudMixin = {
       const v = H.v || {}; const T = typeOf(v.type);
       rows.push(h('div.rv-list-row.verity', { style: { '--vt': T.color } }, h('span', T.icon), h('b', `${v.id ? this.nameOf(v.id) : 'Bot'}${H.i === this.myI ? ' (you)' : ''}`), h('span', T.name)));
     }
-    if (this.vs.length) rows.push(h('div.rv-list-row.verity', h('span', '🧠'), h('b', `${this.brains || 0} brain${this.brains === 1 ? '' : 's'} eaten`), h('span', '')));
+    if (this.vs.length && this.eventId === 'warzone' && this.war) rows.push(h('div.rv-list-row.verity', h('span', '⚔️'), h('b', `Respawns left: you ${this.war.lives.h} · him ${this.war.lives.v}`), h('span', ''))); // (warzonefx.js)
+    else if (this.vs.length) rows.push(h('div.rv-list-row.verity', h('span', '🧠'), h('b', `${this.brains || 0} brain${this.brains === 1 ? '' : 's'} eaten`), h('span', '')));
     for (const r of this.roster || []) {
       const t = this.remotes.get(r.id);
       const st = (t && t.t.s) || r.status;
-      const icon = st === 'alive' ? '🫣' : st === 'grabbed' ? '😱' : st === 'eaten' ? '🧠' : st === 'escaped' ? '🏃' : st === 'nuked' ? '☢️' : st === 'verity' ? '🫥' : '👋';
-      rows.push(h(`div.rv-list-row.${st}`, h('span', icon), h('b', this.nameOf(r.id) + (r.id === this.ctx.me ? ' (you)' : '')), h('span', st === 'alive' ? 'hiding' : st === 'verity' ? 'one of him now' : st)));
+      const icon = st === 'alive' ? '🫣' : st === 'dead' ? '⏳' : st === 'grabbed' ? '😱' : st === 'eaten' ? '🧠' : st === 'escaped' ? '🏃' : st === 'nuked' ? '☢️' : st === 'verity' ? '🫥' : st === 'zombie' ? '🧟' : '👋';
+      const tcHim = this.role === 'verity' && this.tcHim && this.tcHim.id === r.id; // (The Turncoat: him only: turncoatfx.js)
+      rows.push(h(`div.rv-list-row.${st}`, h('span', icon), h('b', this.nameOf(r.id) + (r.id === this.ctx.me ? ' (you)' : '') + (tcHim ? ' 🎭' : '')), h('span', tcHim ? (st === 'alive' ? 'the turncoat · on your side' : 'the turncoat') : st === 'alive' ? 'hiding' : st === 'verity' ? 'one of him now' : st === 'zombie' ? (this.fun ? 'a tagger' : 'a zombie') : st === 'dead' ? 'respawning' : st)));
     }
     this.el.list.replaceChildren(h('div.rv-list-title', 'In the Backrooms'), ...rows, ...this.missionRows()); // (and your missions: missionfx.js)
   },

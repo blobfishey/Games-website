@@ -103,7 +103,7 @@ const FormsMixin = {
    * his type's bulk (Obesity).
    */
   bigR(v) {
-    return this.M.VERITY_R * Math.max(1, this.vtype(v).bulk || 1);
+    return this.vRad(v) * Math.max(1, this.vtype(v).bulk || 1); // (vRad: at his size: index.js)
   },
 
   /**

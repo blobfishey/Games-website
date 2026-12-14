@@ -68,14 +68,37 @@ export const ceilOf = (map) => (map && map.ceil) || CEIL;
 export const WADE = { speed: 0.85, hear: 0.6 };
 export const GAS = { every: 9000, hear: 18 };
 /** Is (x, z) in water you wade through (the map's layout.wade)? */
-export function wading(map, x, z) { const d = map && mapOf(map.level); return Boolean(d && d.layout.wade && d.layout.wade(map, x, z)); }
+export function wading(map, x, z) { const a = defAt(map, x, z); return Boolean(a.d && a.d.layout.wade && a.d.layout.wade(a.m, a.x, a.z)); }
 /** His speed here (×): 1, or the map's layout.wadeHim where he's wading (the Poolrooms: the water slows him too, and his
  *  steps splash). */
-export function wadeHim(map, x, z) { const d = map && mapOf(map.level); return d && d.layout.wadeHim && d.layout.wade && d.layout.wade(map, x, z) ? d.layout.wadeHim : 1; }
+export function wadeHim(map, x, z) {
+  const a = defAt(map, x, z); const d = a.d;
+  const sq = a.t ? (d && d.info.rules && d.info.rules.squeeze) || 1 : 1; // (the Glitch: his speed in a piece is that level's squeeze: maps/glitch.js)
+  return sq * (d && d.layout.wadeHim && d.layout.wade && d.layout.wade(a.m, a.x, a.z) ? d.layout.wadeHim : 1);
+}
 /** Is (x, z) in a puff of gas at `now` (the server's clock: the map's layout.gas)? */
-export function gassed(map, x, z, now) { const d = map && mapOf(map.level); return Boolean(d && d.layout.gas && d.layout.gas(map, x, z, now)); }
+export function gassed(map, x, z, now) { const a = defAt(map, x, z); return Boolean(a.d && a.d.layout.gas && a.d.layout.gas(a.m, a.x, a.z, now)); }
 /** Has this map any gas at all? */
-export function hasGas(map) { const d = map && mapOf(map.level); return Boolean(d && d.layout.gas); }
+export function hasGas(map) { if (map && map.tiles) return map.tiles.some((t) => Boolean(mapOf(t.level).layout.gas)); const d = map && mapOf(map.level); return Boolean(d && d.layout.gas); }
+
+/**
+ * The Glitch's maps are pieces of other maps, side by side (maps/glitch.js: map.tiles, each { level, c0, r0, n, sub: its
+ * own map, as that level built it }): the piece at (x, z), or null (and on any other map).
+ */
+export function tileAt(map, x, z) {
+  const T = map && map.tiles;
+  if (!T) return null;
+  const c = Math.floor(x / CELL); const r = Math.floor(z / CELL);
+  for (const t of T) if (c >= t.c0 && c < t.c0 + t.n && r >= t.r0 && r < t.r0 + t.n) return t;
+  return null;
+}
+
+/** Whose rules apply at (x, z): { d: the map's file, m: its map, x, z: there, t: the Glitch's piece (or null) }. */
+export function defAt(map, x, z) {
+  const t = tileAt(map, x, z);
+  if (t) return { d: mapOf(t.level), m: t.sub, x: x - t.c0 * CELL, z: z - t.r0 * CELL, t };
+  return { d: map && mapOf(map.level), m: map, x, z, t: null };
+}
 /** How thick a pillar looks, where that's less than the square you bump into (a map's slim columns; none now: the hotel's
  *  piers and pilasters are as thick as they look). */
 const SLIM = {};
@@ -163,13 +186,36 @@ export const POWER = { reach: 3, blackout: 1 };
  * The lights the breakers that are on keep going: per cell, 0 (none) to 1 (the breaker's own cell), fading with the
  * number of cells away along the corridors. ids: the breakers that are on.
  */
-export function powered(map, ids) {
+export function powered(map, ids, zones = false) {
   const out = new Float32Array(map.cols * map.rows);
+  if (zones) return zonePower(map, ids, out);
   for (const b of map.breakers) {
     if (!ids.includes(b.id)) continue;
     const d = distances(map, b.c, b.r);
     for (let i = 0; i < d.length; i++) if (d[i] >= 0 && d[i] <= POWER.reach) out[i] = Math.max(out[i], 1 - d[i] / (POWER.reach + 1));
   }
+  return out;
+}
+
+/**
+ * Warzone's lights (zones: true): every cell you can walk to belongs to the breaker nearest it along the corridors, and
+ * switching that breaker on lights its whole part of the level (brightest by the breaker). With every breaker on, every
+ * cell is lit. The parts are worked out once per map (not sent, not copied: the server and every browser get the same).
+ */
+function zonePower(map, ids, out) {
+  if (!map.breakers.length) return out;
+  if (!map.zoneOf) {
+    const n = map.cols * map.rows;
+    const zone = new Int16Array(n).fill(-1); const dist = new Int16Array(n).fill(-1);
+    map.breakers.forEach((b, k) => {
+      const d = distances(map, b.c, b.r);
+      for (let i = 0; i < n; i++) if (d[i] >= 0 && (dist[i] < 0 || d[i] < dist[i])) { dist[i] = d[i]; zone[i] = k; }
+    });
+    Object.defineProperty(map, 'zoneOf', { value: { zone, dist }, configurable: true });
+  }
+  const { zone, dist } = map.zoneOf;
+  const on = map.breakers.map((b) => ids.includes(b.id));
+  for (let i = 0; i < out.length; i++) if (zone[i] >= 0 && on[zone[i]]) out[i] = dist[i] <= POWER.reach ? Math.max(0.5, 1 - dist[i] / (POWER.reach + 1)) : 0.5;
   return out;
 }
 
@@ -201,8 +247,8 @@ export function distances(map, c, r) {
 // ------------------------------------------------------------- generating
 function newMap(seed, opts) {
   const n = SIZES[opts.size] || SIZES.medium;
-  const cols = n; const rows = n;
-  return {
+  const cols = opts.cols || n; const rows = opts.rows || n; // (cols, rows: a map of its own shape: the Glitch's pieces, and the whole of it: maps/glitch.js)
+  const map = {
     seed, size: opts.size || 'medium', level: opts.level || 'level0', floor: opts.floor || 0, cols, rows, W: cols * CELL, D: rows * CELL, ceil: CEIL,
     wallH: new Uint8Array(cols * (rows + 1)).fill(1),
     wallV: new Uint8Array((cols + 1) * rows).fill(1),
@@ -217,6 +263,20 @@ function newMap(seed, opts) {
     zone: new Uint8Array(cols * rows), // 0 corridor, 1 a room, 2 a hall
     rooms: [],
   };
+  if (opts.outside) Object.defineProperty(map, 'outside', { value: opts.outside, configurable: true }); // (a Glitch piece: which of its sides are the whole map's outside: outsideOk)
+  return map;
+}
+
+/**
+ * May a map's own feature beyond its outside wall (a railing over a hangar, a platform's fence, roller doors, a blast
+ * door) go on side d? Always, but on a Glitch piece only the sides that are the whole map's outside (map.outside): on
+ * the others the next piece is right there (maps/glitch.js).
+ */
+export const outsideOk = (map, d) => !map.outside || Boolean(map.outside[d]);
+/** Side s, or (a Glitch piece) the next one round that's the whole map's outside. The same rnd() drawn either way. */
+export function outsideSide(map, s) {
+  for (let k = 0; k < 4; k++) if (outsideOk(map, (s + k) % 4)) return (s + k) % 4;
+  return s;
 }
 
 /** A randomised depth-first maze over the whole grid: every cell reachable. */
@@ -276,6 +336,7 @@ export const allReached = (map) => {
 export function generate(seed, opts = {}) {
   const def = mapOf(opts.level) || mapOf('level0'); // (an id nobody knows: the Lobby's layout, as it always was)
   const lay = def.layout;
+  if (lay.dims) opts = { ...opts, ...lay.dims(seed, opts) }; // (a map that picks its own size: the Glitch's)
   const map = lay.build ? generateBuilt(seed, opts, lay) : generateLayout(seed, opts, lay);
   map.objs = placeObjects(map, def, opts); // (the things lying about: engine/objects.js)
   return map;
@@ -401,20 +462,12 @@ function placeObjectives(map, rnd, opts, startRooms, lay = {}) {
       let dmin = Infinity;
       for (const p of picked) dmin = Math.min(dmin, Math.abs(p.c - c) + Math.abs(p.r - r));
       if (ex) dmin = Math.min(dmin, Math.abs(ex.c - c) + Math.abs(ex.r - r) + 2);
-      const s = (picked.length ? dmin : fromStart[r * cols + c]) + rnd() * 2.5;
+      let s = (picked.length ? dmin : fromStart[r * cols + c]) + rnd() * 2.5;
+      if (lay.pieceOf && picked.some((p) => lay.pieceOf(map, p.c, p.r) === lay.pieceOf(map, c, r))) s -= 1000; // (the Glitch: each in a piece of its own, while there are pieces left)
       if (s > bs) { bs = s; best = [c, r]; }
     }
     const [c, r] = best;
-    const w = plainWalls(map, c, r);
-    const d = w[Math.floor(rnd() * w.length)];
-    const [dx, dz] = DIRS[d];
-    const along = (rnd() - 0.5) * 0.9;
-    const off = CELL / 2 - WALL_T / 2 - 0.1;
-    picked.push({
-      id: `b${k}`, c, r, side: d,
-      x: center(c) + dx * off + (dx === 0 ? along : 0), z: center(r) + dz * off + (dz === 0 ? along : 0), y: 1.35,
-      yaw: [Math.PI, Math.PI / 2, 0, -Math.PI / 2][d], // the panel faces into the cell
-    });
+    picked.push({ id: `b${k}`, ...breakerSpot(map, c, r, rnd) });
     const at = cands.findIndex(([a, b]) => a === c && b === r);
     cands.splice(at, 1);
   }
@@ -434,6 +487,24 @@ function placeObjectives(map, rnd, opts, startRooms, lay = {}) {
   // the elevator's car is lit the same on every floor (so the ride looks the same before and after), and its doors are
   // shut (the breakers open them; or it opens once it's arrived)
   if (L) { map.light[L.r * cols + L.c] = opts.darkness === 'pitch' ? CAR.pitch : L.mode === 'stuck' ? CAR.stuck : CAR.light; sealLift(map); }
+}
+
+/**
+ * Where a breaker goes in a cell: on one of its plain walls (picked with rnd), a little along it. null: no plain wall.
+ * (The Closing Dark moves breakers inward with it: server events.js breakerInside.)
+ */
+export function breakerSpot(map, c, r, rnd = Math.random) {
+  const w = plainWalls(map, c, r);
+  if (!w.length) return null;
+  const d = w[Math.floor(rnd() * w.length)];
+  const [dx, dz] = DIRS[d];
+  const along = (rnd() - 0.5) * 0.9;
+  const off = CELL / 2 - WALL_T / 2 - 0.1;
+  return {
+    c, r, side: d,
+    x: center(c) + dx * off + (dx === 0 ? along : 0), z: center(r) + dz * off + (dz === 0 ? along : 0), y: 1.35,
+    yaw: [Math.PI, Math.PI / 2, 0, -Math.PI / 2][d], // the panel faces into the cell
+  };
 }
 
 /**
@@ -1075,7 +1146,7 @@ export function openVault(map) {
  * Solid rectangles [x0, z0, x1, z1, what] for walls (runs of edges of one kind merged), pillars and the doorframe
  * (`what`: RECT), plus a spatial index (rects per cell, with a margin) for quick lookups.
  */
-function buildRects(map) {
+export function buildRects(map) {
   const { cols, rows } = map;
   const hw = WALL_T / 2;
   const rects = [];

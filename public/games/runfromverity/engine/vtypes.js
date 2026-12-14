@@ -38,6 +38,12 @@ export const VTYPES = {
     perk: 'Disguise: looks like one of the hiders (their name too) for 15 s; shot in it, he takes ×1.25.',
     special: 'disguise', disguiseMs: 15_000, speed: 0.9,
   },
+  baby: {
+    id: 'baby', name: 'Baby Verity', short: 'BABY VERITY', icon: '🍼', color: '#9fd8ff', price: 1300,
+    blurb: 'Him, only little: barely half his size, in a frilly bonnet and a bib, with a dummy in his mouth, and much too quick. He scuttles faster than any of them and he\'s hard to hit, but he\'s fragile: every hit counts half again as much. Hunting Season\'s little one, every night.',
+    perk: 'About half his size (hard to hit); a little faster; every hit counts ×1.5 (two-thirds of the health).',
+    scale: 0.55, speed: 1.0, frail: 1.5, // (scale: his size, like Hunting Season's (engine/events.js HUNT.scale): his hit shapes, reach, eyes, ball and all. frail: × every hit on him. An Event that sets his size, speed or health itself (Hunting Season, Colossus, Blood Moon...) wins: plainBody)
+  },
   cruelty: {
     id: 'cruelty', name: 'Cruelty', short: 'CRUELTY', icon: '😈', color: '#d42a1e', price: 3200,
     blurb: 'Red, and angry at everything. A little slower than him, but more frightening, and quicker to finish what he starts: a pin and a meal take three-quarters of the time. And no one-shots: a hit that would take all of his health from full leaves him on 1%.',
@@ -59,14 +65,27 @@ export const VTYPES = {
 };
 
 /** The order they're shown (and unlocked) in. */
-export const VORDER = ['verity', 'lovity', 'falsity', 'cruelty', 'lord']; // (not the hidden ones: Obesity)
+export const VORDER = ['verity', 'lovity', 'baby', 'falsity', 'cruelty', 'lord']; // (not the hidden ones: Obesity)
 /** What a bot Verity can be (the Lord only if the staff make him one). */
-export const BOT_TYPES = ['verity', 'lovity', 'falsity', 'cruelty'];
+export const BOT_TYPES = ['verity', 'lovity', 'baby', 'falsity', 'cruelty'];
 export const DEFAULT_TYPE = 'verity';
 /** The most Veritys a round can have (only a room the staff made bigger than ten gets past three). */
 export const MAX_VERITYS = 2;
 
 export const typeOf = (id) => VTYPES[id] || VTYPES[DEFAULT_TYPE];
+
+/**
+ * A type whose own body (Baby Verity's size, speed and frailty) gives way to the round's Event: what the Event sets
+ * (`sets`: any of 'size', 'speed', 'health') is plain Verity's instead, so nothing counts twice. Which Events set what:
+ * EVENT_BODY. The rest of him (his look, his name) stays.
+ */
+export const EVENT_BODY = { hunting: ['size', 'speed', 'health'], colossus: ['size', 'speed', 'health'], bloodmoon: ['health'], dontblink: ['speed'], adrenaline: ['speed'] };
+export function plainBody(T, sets) {
+  if (!T.scale || !sets || !sets.length) return T;
+  return { ...T, ...(sets.includes('size') ? { scale: undefined } : {}), ...(sets.includes('speed') ? { speed: VTYPES.verity.speed } : {}), ...(sets.includes('health') ? { frail: undefined } : {}) };
+}
+/** How wide he is to walk (m), at his size (sz): the walls, the objects, the gaps (never less than his ball's 0.3). */
+export const vRad = (sz = 1, R = 0.55) => (sz < 1 ? Math.max(0.3, R * sz) : R);
 
 /**
  * How many Veritys a round has: one, and two once `from` or more are playing (5 by default), never more than `max`

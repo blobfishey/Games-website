@@ -16,3 +16,18 @@ data/openai-key.txt
 data/accounts.json
 data/wallets.json
 data/wallets.backup-*.json
+
+# cloud-linked accounts: the database key and settings, what was last synced, backups - never commit these
+data/cloud.json
+data/cloud-key.json
+data/cloud-sync.json
+data/cloud-sync.json.tmp
+data/*.backup-*.json
+data/*.tmp
+*firebase-adminsdk*.json
+
+# more player data and this computer's own state
+data/parkour.json
+data/parkour.json.unreadable-*
+data/season.json
+data/lag-reports.jsonl

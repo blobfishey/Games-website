@@ -34,6 +34,7 @@ const LOOK = {
   cruelty: { skin: 0xa02a22, sheen: 0xff5a3c, eye: 0xff2410, ball: [0xd42a1e, 0xb01008, 0xff9a88], glow: 0xff3018, mark: 'spikes' },
   obesity: { skin: 0x161514, sheen: 0x5a524a, eye: null, ball: [0x141312, 0x1a0c02, 0x4a4038], glow: null, mark: 'belly', fat: [1.5, 1.35], thick: 1.4 }, // (black, all of him)
   lord: { skin: 0x7a46d6, sheen: 0xffd064, eye: 0xffc040, ball: [0x8e4dff, 0x6a28e0, 0xffe49a], glow: 0xb488ff, mark: 'crown' },
+  baby: { skin: 0xf2d6c6, sheen: 0xffe6ee, eye: null, ball: [0x6cbcff, 0x3f9cff, 0xd8eeff], glow: 0x9fd8ff, mark: 'baby' }, // (pale, powdery pink skin; a baby-blue bonnet, bib and dummy; his ball baby blue)
 };
 const DECOY_BODIES = 5; // (the Lord's copies: this many drawn, the nearest)
 const JUMP = { ms: 900, crouch: 0.25, up: 0.4 }; // (Obesity's jump: as long as the server's ABILITY.jump; the crouch, of it; how high, m)
@@ -186,6 +187,47 @@ export const TypeFxMixin = {
       m.headG.add(crown);
       marks.crown = [crown];
     }
+    // Baby Verity: a frilly baby-blue bonnet tied in a bow at his cheek, a bib under his chin with a duck on it, and a
+    // dummy on a ribbon, swinging from the bib
+    {
+      const cloth = new T.MeshStandardMaterial({ color: 0x4fa6ff, roughness: 0.85, side: T.DoubleSide }); // (a strong baby blue: paler reads as white under a flashlight)
+      const frill = new T.MeshStandardMaterial({ color: 0xfbfbf6, roughness: 0.9, side: T.DoubleSide });
+      const pink = new T.MeshStandardMaterial({ color: 0xffb3cf, roughness: 0.4 });
+      const cap = new T.Group();
+      cap.add(new T.Mesh(new T.SphereGeometry(0.262, 28, 14, 0, Math.PI * 2, 0, 1.78), cloth)); // (the bonnet: the top and the back of his head; his face out of the front)
+      const rim = new T.Mesh(new T.TorusGeometry(0.258, 0.034, 8, 40), frill); // (the frill round its edge)
+      rim.rotation.x = Math.PI / 2; rim.position.y = 0.262 * Math.cos(1.78); rim.scale.set(1, 1, 1.6);
+      cap.add(rim);
+      for (let k = 0; k < 18; k++) { // (ruffles on the frill)
+        const a = (k / 18) * Math.PI * 2; const r = new T.Mesh(new T.SphereGeometry(0.03, 8, 6), frill);
+        r.position.set(Math.sin(a) * 0.285, rim.position.y, Math.cos(a) * 0.285); r.scale.set(1, 1.4, 0.6); r.rotation.y = a; cap.add(r);
+      }
+      const bow = new T.Group(); // (tied at his cheek)
+      for (const s of [-1, 1]) { const w = new T.Mesh(new T.ConeGeometry(0.05, 0.1, 10), cloth); w.rotation.z = s * Math.PI / 2; w.position.x = s * 0.05; bow.add(w); }
+      bow.add(new T.Mesh(new T.SphereGeometry(0.026, 10, 8), cloth));
+      bow.position.set(0.27, -0.09, 0.0); bow.rotation.set(0, Math.PI / 2, 0.4);
+      cap.add(bow);
+      cap.position.set(0, 0.03, 0.035); cap.rotation.x = 0.62; // (tipped back off his face)
+      m.headG.add(cap);
+      const bib = new T.Group(); // (on his chest, under his chin: the torso's -z)
+      const cloth2 = new T.Mesh(new T.CircleGeometry(0.2, 28), frill);
+      cloth2.scale.set(1.15, 1, 1);
+      bib.add(cloth2);
+      const edge = new T.Mesh(new T.TorusGeometry(0.2, 0.014, 6, 40), cloth); edge.scale.set(1.15, 1, 1); bib.add(edge);
+      const duck = new T.Mesh(new T.CircleGeometry(0.055, 16), new T.MeshStandardMaterial({ color: 0xffd84a, roughness: 0.6, side: T.DoubleSide }));
+      duck.position.set(0, -0.02, 0.003); bib.add(duck);
+      const head = new T.Mesh(new T.CircleGeometry(0.032, 14), duck.material); head.position.set(0.045, 0.05, 0.004); bib.add(head);
+      bib.position.set(0, 1.62, -0.27); bib.rotation.set(0.25, Math.PI, 0);
+      m.torso.add(bib);
+      const dummy = new T.Group(); // (the dummy: a pink shield, a ring and a teat, on a ribbon from the bib)
+      const ribbon = new T.Mesh(new T.CylinderGeometry(0.007, 0.007, 0.2, 6), cloth); ribbon.position.y = -0.1; dummy.add(ribbon);
+      const shield = new T.Mesh(new T.SphereGeometry(0.06, 16, 10), pink); shield.scale.set(1, 0.65, 0.3); shield.position.y = -0.24; dummy.add(shield);
+      const ring = new T.Mesh(new T.TorusGeometry(0.04, 0.01, 8, 20), pink); ring.position.set(0, -0.24, 0.03); dummy.add(ring);
+      const teat = new T.Mesh(new T.SphereGeometry(0.022, 10, 8), new T.MeshStandardMaterial({ color: 0xf4e2b8, roughness: 0.3, transparent: true, opacity: 0.85 })); teat.position.set(0, -0.24, -0.035); teat.scale.set(1, 1, 1.5); dummy.add(teat);
+      dummy.position.set(0.12, -0.16, 0.01);
+      bib.add(dummy);
+      marks.baby = [cap, bib];
+    }
     for (const list of Object.values(marks)) for (const o of list) { o.visible = false; o.traverse((x) => { if (x.isMesh) { x.castShadow = true; x.frustumCulled = false; } }); }
     m.marks = marks;
   },
@@ -311,7 +353,7 @@ export const TypeFxMixin = {
     const L = LOOK[H.type] || LOOK.verity;
     if (!L.glow || !H.vr) { light.intensity = 0; return; }
     light.color.setHex(L.glow);
-    light.position.set(H.vr.x, 1.1, H.vr.z);
+    light.position.set(H.vr.x, 1.1 * H.m.root.scale.y, H.vr.z); // (× his height: Baby Verity's glow is low)
     light.intensity = 0.55 + Math.sin(this.time * 2.2 + H.i) * 0.25;
   },
 
@@ -328,14 +370,16 @@ export const TypeFxMixin = {
     H.m.root.visible = false;
     if (H.ball) H.ball.root.visible = false;
     H.light.intensity = 0;
-    if (!H.fig || H.figAs !== sv.dis) {
+    const skinned = Boolean((this.remotes.get(sv.dis) || { t: {} }).t.sk); // (their holiday skin too: a plain gun would give him away)
+    if (!H.fig || H.figAs !== sv.dis || H.figSkin !== skinned) {
       if (H.fig) { this.scene.remove(H.fig.root); H.fig.dispose(); }
       const pl = this.ctx.player(sv.dis) || { name: 'Player', color: '#777' };
       const o = this.remotes.get(sv.dis);
-      H.fig = makeHider(this.T, this.Ufig || this.U, { name: pl.name, color: pl.color, gun: (o && o.t.g) || 'carbine' });
+      H.fig = makeHider(this.T, this.Ufig || this.U, { name: pl.name, color: pl.color, gun: (o && o.t.g) || 'carbine', hat: this.hatOn(sv.dis), holiday: skinned }); // (their hat too, if they wear one: a missing one would give him away)
       if (mine) H.fig.root.traverse((x) => x.layers.set(1)); // (yours: not in your face, looking out of it)
       this.scene.add(H.fig.root);
       H.figAs = sv.dis;
+      H.figSkin = skinned;
       H.figPhase = 0;
     }
     const f = H.fig;
@@ -497,7 +541,7 @@ export const TypeFxMixin = {
         this.decoyBalls.push(b);
       }
       for (let k = 0; k < DECOY_BODIES; k++) {
-        const m = await makeMonster(this.T, this.lib, () => {});
+        const m = await makeMonster(this.T, this.lib, () => {}, { quick: this.rushed });
         if (this.destroyed) return;
         this.markHim(m);
         this.dressBody(m, 'lord');

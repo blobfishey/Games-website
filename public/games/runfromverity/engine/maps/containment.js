@@ -54,7 +54,7 @@ function cellsOf(map) {
  */
 function buildSite(map, X) {
   const n = map.cols; const { rnd, ri, ns } = X;
-  const cS = Math.floor(rnd() * 4); const gD = n <= 14 ? 1 : 2;
+  const cS = M.outsideSide(map, Math.floor(rnd() * 4)); const gD = n <= 14 ? 1 : 2;
   const cf = { cS, gD, kind: new Int8Array(n * n), roomAt: new Int16Array(n * n).fill(-1), cut: new Int16Array(n * n).fill(-1), lock: new Uint8Array(n * n), glass: [], locks: [] };
   Object.defineProperty(map, 'cf', { value: cf, writable: true, configurable: true, enumerable: true });
   const K = { corr: 1, room: 2, gal: 3 }; cf.K = K;

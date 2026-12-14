@@ -154,7 +154,7 @@ class VerityBot {
   // ------------------------------------------------------------- senses
   canSee(h, now) {
     const g = this.g; const v = this.v; const D = g.diff; const M = this.M;
-    if (h.status !== 'alive') return false;
+    if (h.status !== 'alive' || g.apart(h, v) || h.crawl) return false; // (The Other Side: not on his side. Shrunk: inside the wall, in a mouse hole)
     const dx = h.p[0] - v.x; const dz = h.p[2] - v.z; const d = Math.hypot(dx, dz);
     const revealed = now < h.revealedUntil;
     if (now < this.blindUntil) return false; // (a flashbang: white)
@@ -179,6 +179,7 @@ class VerityBot {
   listen(now) {
     const g = this.g; const v = this.v; const D = g.diff;
     for (const h of g.aliveHiders()) {
+      if (g.apart(h, v)) continue; // (The Other Side: he can't hear them over there)
       const d = Math.hypot(h.p[0] - v.x, h.p[2] - v.z);
       let heard = 0;
       const ear = g.invisible(h, now) ? g.GR.GEAR.invis.hear : 1; // (invisible: footsteps still, but they're careful)
@@ -309,10 +310,10 @@ class VerityBot {
     const lord = this.type.walls;
     if (!lord) {
       // a block ahead: his hands reach it before his hips do; tear through it (the ball can't: it grows first)
-      const hx = v.x + f[0] * (ball ? 0.35 : 1.3); const hz = v.z + f[2] * (ball ? 0.35 : 1.3);
+      const hr = (ball ? 0.35 : 1.3) * g.sizeOf(v); const hx = v.x + f[0] * hr; const hz = v.z + f[2] * hr; // (× his size: Baby Verity's hands are nearer)
       for (const [id, rc] of g.blockRects) {
         const near = (x, z) => Math.hypot(Math.max(rc[0] - x, 0, x - rc[2]), Math.max(rc[1] - z, 0, z - rc[3]));
-        if (near(v.x, v.z) > (ball ? 0.75 : M.VERITY_R + 0.45) && near(hx, hz) > 0.35) continue;
+        if (near(v.x, v.z) > (ball ? 0.75 : g.vRad(v) + 0.45) && near(hx, hz) > 0.35) continue;
         const cx = (rc[0] + rc[2]) / 2 - v.x; const cz = (rc[1] + rc[3]) / 2 - v.z;
         if (cx * dx + cz * dz > 0 || wp.block) {
           v.yaw = yawTo(cx, cz);
@@ -323,12 +324,12 @@ class VerityBot {
     }
     // a barricade of objects ahead (the ones sealing a passage: ./objects.js): smash through it
     if (!lord && g.objSeal.size) {
-      const hx = v.x + f[0] * (ball ? 0.35 : 1.3); const hz = v.z + f[2] * (ball ? 0.35 : 1.3);
+      const hr = (ball ? 0.35 : 1.3) * g.sizeOf(v); const hx = v.x + f[0] * hr; const hz = v.z + f[2] * hr;
       for (const o of g.objNear(v.x, v.z, 2.4)) {
         if (!g.objSeal.has(o.id)) continue;
         const rc = o.rc;
         const near = (x, z) => Math.hypot(Math.max(rc[0] - x, 0, x - rc[2]), Math.max(rc[1] - z, 0, z - rc[3]));
-        if (near(v.x, v.z) > (ball ? 0.75 : M.VERITY_R + 0.45) && near(hx, hz) > 0.4) continue;
+        if (near(v.x, v.z) > (ball ? 0.75 : g.vRad(v) + 0.45) && near(hx, hz) > 0.4) continue;
         if ((o.x - v.x) * dx + (o.z - v.z) * dz <= 0) continue;
         v.yaw = yawTo(o.x - v.x, o.z - v.z);
         if (ball) g.ability(v, 'form', v.yaw, 0, now); else g.vSmashObj(v, o.id, now);
@@ -338,7 +339,7 @@ class VerityBot {
     const step = Math.min(d, this.speed(now) * dt);
     let nx; let nz;
     if (lord) { nx = clamp(v.x + (dx / d) * step, 0.4, map.W - 0.4); nz = clamp(v.z + (dz / d) * step, 0.4, map.D - 0.4); } // (straight through)
-    else [nx, nz] = edge(M, map, v.x, v.z, (dx / d) * step, (dz / d) * step, ball ? 0.3 : M.VERITY_R, g.vSolid(v.x, v.z, ball ? 0.3 : M.VERITY_R), [wp.x, wp.z]);
+    else { const vr = ball ? 0.3 : g.vRad(v); [nx, nz] = edge(M, map, v.x, v.z, (dx / d) * step, (dz / d) * step, vr, g.vSolid(v.x, v.z, vr), [wp.x, wp.z]); } // (vRad: narrower at his size)
     if (Math.abs(nx - v.x) + Math.abs(nz - v.z) > 1e-3) v.stepAt = now;
     v.x = Math.round(nx * 100) / 100; v.z = Math.round(nz * 100) / 100;
     const want = faceAt ? yawTo(faceAt[0] - v.x, faceAt[1] - v.z) : yawTo(dx, dz);
@@ -351,6 +352,7 @@ class VerityBot {
   update(now, dt) {
     const g = this.g; const v = this.v; const M = this.M; const D = g.diff; const map = g.map;
     if (g.phase !== 'hunt' || v.frozen) return;
+    if (g.eventBot(this, now, dt)) return; // (the big Events' own way to play him: Don't Blink frozen, Hunting Season on the run, Colossus stomping: ../events.js)
     // waiting in a parcel (he still hears)
     if (v.state === 'box') { this.listen(now); this.boxed(now); return; }
     // keep turning toward a victim while eating, otherwise nothing to decide
@@ -516,7 +518,7 @@ class VerityBot {
    */
   sabotageTarget(now, lead) {
     const g = this.g; const v = this.v;
-    if (g.exitOpen || !g.breakersNeed || now < this.sabNo || v.disguise) return null;
+    if (g.exitOpen || !g.breakersNeed || now < this.sabNo || v.disguise || g.eventId === 'warzone') return null; // (Warzone: the breakers stay on)
     const on = [...g.breakers.values()].filter((b) => b.done);
     if (!on.length) return null;
     // (one they hacked on is his to rip out any time: ../gear.js)
@@ -929,7 +931,7 @@ class HiderBot {
    */
   foe(me) {
     const g = this.g;
-    const known = g.vs.filter((o) => g.verityPresent(o) && (!o.disguise || Math.hypot(o.x - me[0], o.z - me[1]) < SPOT_FALSITY));
+    const known = g.vs.filter((o) => g.verityPresent(o) && !g.apart(o, this.h) && (!o.disguise || Math.hypot(o.x - me[0], o.z - me[1]) < SPOT_FALSITY));
     const grabbing = known.find((o) => o.state === 'grab' && o.victim !== this.id && Math.hypot(o.x - me[0], o.z - me[1]) < 22);
     if (grabbing) return grabbing;
     let best = null; let bd = Infinity;
@@ -947,7 +949,7 @@ class HiderBot {
       if (!o.v || o.d > 5 || o.v.state !== 'hunt') g.gearAction(h, { k: 'use' }, now);
     }
     if (h.flame && h.flame.on && now > (this.flameUntil || 0)) g.flameOff(h, now, 'let go'); // (its flamethrower: off once it stops wanting it)
-    if (h.knock || now < h.dazedUntil) { this.path = null; h.f &= ~12; return; } // (swatted, or knocked silly: it can't do a thing)
+    if (h.knock || now < h.dazedUntil || h.crawl) { this.path = null; h.f &= ~12; return; } // (swatted, or knocked silly: it can't do a thing. Shrunk: crawling through a mouse hole)
     if (now < (h.blindUntil || 0)) { this.path = null; h.f &= ~12; h.r = [h.r[0] + rand(-0.06, 0.06), 0]; return; } // (a flashbang: white, for a few seconds)
     const me = [h.p[0], h.p[2]];
     const v = this.v = this.foe(me);
@@ -988,6 +990,10 @@ class HiderBot {
         }
       }
     }
+    // Infection's zombies: shoot one that's coming (one hit knocks it down), and get away from one that's close (../events.js)
+    const zt = g.zombieNear(h, 10);
+    if (zt && h.ammo > 0 && now >= this.nextShot && !(sees && vd < zt.d)) this.fire([zt.z.p[0], 1.1, zt.z.p[2]], now);
+    this.fleeFrom = zt && zt.d < 4.5 ? { x: zt.z.p[0], z: zt.z.p[2] } : null;
     // decide
     const victim = present && v.state === 'grab' && v.victim !== this.id ? g.hiders.get(v.victim) : null;
     const flamer = g.gunFor(h).mode === 'flame'; // (a flamethrower: it only works close, and it backs off with the tank nearly dry)
@@ -1004,12 +1010,20 @@ class HiderBot {
     // (the nuke's on its way: away from every one of him, whether it can see him or not: the siren says it all)
     const blast = g.nuke && !g.nuke.done ? g.nearestV(me[0], me[1], (o) => !['gone', 'nuked'].includes(o.state)) : null;
     let mode;
+    const war = g.eventId === 'warzone'; // (Warzone: a fight: after him, restocking, but backing off when he's right there: ../warzone.js)
+    const hunting = g.eventId === 'hunting'; // (Hunting Season: they hunt him: never flee, go after him: ./events.js)
+    const pull = g.darkPull(this, me, now); // (the Closing Dark: in it, or it's coming: inside the line first)
+    const box = (hunting || war) && h.gun !== 'orbital' && (flamer ? h.ammo + h.reserve < 15 : h.ammo + h.reserve < g.G.roundsFor(h.gun, 2)) ? this.ammoBox() : null; // (Hunting Season: nearly dry: a box it knows of first)
     if (victim && sees && h.ammo + h.reserve > 0 && vd < 22) mode = 'fight';
+    else if (this.fleeFrom) mode = 'flee'; // (a zombie within reach of a lunge: away from it)
+    else if (box) { mode = 'restock'; if (!this.goal || this.goal.why !== 'item' || this.goal.x !== box.x || this.goal.z !== box.z || !this.path || !this.path.length) this.setGoal(box.x, box.z, 'item'); }
+    else if (pull && (g.eventId === 'shrunk' || !(reacted && vd < brave))) mode = 'inward'; // (Shrunk: the pull's a mouse hole: in it, he can't reach them)
     else if (holdCar && reacted && v.state !== 'down' && h.ammo + h.reserve > 0) mode = 'fight';
     else if (holdCar) mode = 'lift';
-    else if (reacted && v.state !== 'down' && (vd < brave || dry || now < v.rageUntil)) mode = 'flee';
+    else if (!hunting && reacted && v.state !== 'down' && (vd < brave * (war ? 0.6 : 1) || dry || (!war && now < v.rageUntil))) mode = 'flee';
     else if (reacted && v.state !== 'down' && h.ammo > 0 && vd < (RANGE[h.gun] || 13)) mode = 'fight'; // (every round counts: wait till he's close)
-    else if (this.threat && now - this.threat.t < 3500 && vd < 12 && v.state !== 'down') mode = 'flee';
+    else if (!hunting && !war && this.threat && now - this.threat.t < 3500 && vd < 12 && v.state !== 'down') mode = 'flee';
+    else if ((hunting || war) && this.threat && now - this.threat.t < 6000 && v.state !== 'down') { mode = 'explore'; this.lured = { x: this.threat.x, z: this.threat.z, t: now }; }
     else if (blast && blast.v && blast.d < g.nuke.kill + 5) { mode = 'flee'; this.v = blast.v; } // (it's coming: not this close to him)
     else if (now >= this.noPress && g.nukeHelpers().has(this.id)) mode = 'press'; // (a person's on the button, and more hands are needed; on floor 3, theirs)
     else if (g.doorBot() === this.id) mode = 'door'; // (floor 3: every switch on, and it's the nearest to the vault's door)
@@ -1017,7 +1031,7 @@ class HiderBot {
     else if (fetched) mode = 'fit'; // (floor 2: a part for the elevator, back to its panel)
     else if (lift) mode = 'lift';
     else if (g.exitOpen) mode = 'escape';
-    else mode = ['flee', 'fight', 'press', 'lift', 'door', 'pry', 'fit'].includes(this.mode) ? 'explore' : this.mode;
+    else mode = ['flee', 'fight', 'press', 'lift', 'door', 'pry', 'fit', 'inward', 'restock'].includes(this.mode) ? 'explore' : this.mode;
     if (mode !== this.mode) { this.mode = mode; this.path = null; this.goal = null; if (h.holding) g.stopHold(h); if (h.reviving) g.stopRevive(h); if (h.arming) g.stopArm(h); if (h.opening) g.stopDoor(h); if (h.prying) g.stopPry(h); if (h.fitting) g.stopFit(h); this.wantPart = null; }
     // its ability (./gear.js)
     if (h.gear && h.gear !== 'none' && h.gs) { if (this.useGear(now, v, vd, sees, reacted)) return; }
@@ -1036,7 +1050,8 @@ class HiderBot {
         if (h.ammo > 0 && now >= this.nextShot && Math.abs(angDiff(h.r[0], yawTo(aimAt[0] - me[0], aimAt[2] - me[1]))) < 0.25) this.fire(aimAt, now);
         else if (h.ammo === 0 && sees && vd < 9 && vd > 2.2 && now - (this.tossAt || 0) > 1500) { this.tossAt = now; g.botToss(h, aimAt, now); } // (nothing to shoot: an object at him: ./objects.js)
         // keep some distance (not from in the elevator: there's nowhere to go but past him; a flamethrower: just out of his reach)
-        if (holdCar) this.path = null;
+        // (Hunting Season: after him, to a few metres off)
+        if (hunting) { if (vd > 5 && (!this.path || !this.path.length || now - (this.chaseAt || 0) > 700)) { this.chaseAt = now; this.setGoal(v.x, v.z, 'hunt'); } else if (vd <= 5) this.path = null; } else if (holdCar) this.path = null;
         else if (flamer) { if (vd < 3.6 && (!this.path || !this.path.length)) this.fleeGoal(now); else if (vd >= 3.6) this.path = null; }
         else if (vd < 9 && (!this.path || !this.path.length)) this.fleeGoal(now);
         else if (vd >= 9) this.path = null;
@@ -1098,7 +1113,8 @@ class HiderBot {
       }
       case 'flee': {
         const toBox = this.goal && this.goal.why === 'box' && this.path && this.path.length; // (making for one of his parcels to hide in)
-        if (!toBox && (!this.path || !this.path.length || (this.goal && Math.hypot(this.goal.x - v.x, this.goal.z - v.z) < 6))) this.fleeGoal(now);
+        const from = this.fleeFrom || v; // (a zombie, or him)
+        if (!toBox && (!this.path || !this.path.length || (this.goal && Math.hypot(this.goal.x - from.x, this.goal.z - from.z) < 6))) this.fleeGoal(now);
         run = this.stamina > 0.05;
         speed = run ? 3.7 * g.runMul : 1.75;
         this.maybeBlock(now, vd);
@@ -1108,6 +1124,13 @@ class HiderBot {
           this.fire(this.aimPoint(true), now, 1.8);
           this.nextShot = now + rand(700, 1200);
         }
+        break;
+      }
+      case 'inward': {
+        // the Closing Dark: inside the line, quick
+        if (pull && (!this.path || !this.goal || this.goal.why !== 'inward' || Math.hypot(this.goal.x - pull.x, this.goal.z - pull.z) > 0.5)) this.setGoal(pull.x, pull.z, 'inward');
+        run = this.stamina > 0.05;
+        speed = run ? 3.7 * g.runMul : 1.75;
         break;
       }
       case 'escape': {
@@ -1126,6 +1149,8 @@ class HiderBot {
       case 'breaker': {
         const b = this.goal && g.switchOf(this.goal.id);
         if (!b || b.done) { this.mode = 'explore'; this.path = null; this.goal = null; break; }
+        const via = g.mirrorVia(h, b); // (The Other Side: it's on the other side: through the nearest mirror first)
+        if (via) { if (!this.path || !this.goal || this.goal.why !== 'mirror') { this.setGoal(via.x, via.z, 'mirror'); if (this.goal) this.goal.id = b.id; else { this.mode = 'explore'; this.goal = null; } if (this.path) this.path.push({ x: via.x, z: via.z }); } break; }
         const f = lookDir(b.yaw);
         const sx = b.x + f[0] * 1.0; const sz = b.z + f[2] * 1.0;
         if (Math.hypot(sx - me[0], sz - me[1]) < 0.5 || Math.hypot(b.x - me[0], b.z - me[1]) < M.REACH - 0.5) {
@@ -1162,6 +1187,7 @@ class HiderBot {
         } else if (!this.path) { this.setGoal(o.p[0], o.p[2], 'revive'); if (!this.path) { this.mode = 'explore'; this.goal = null; } }
         break;
       }
+      case 'restock': run = this.stamina > 0.3; speed = run ? 3.7 * g.runMul : 1.75; break; // (Hunting Season: to the box: picked up as it passes)
       case 'hide': {
         crouch = true; speed = 0.95;
         if (now > this.hideUntil || now - h.anchor.t > g.diff.linger * 0.6) { this.mode = 'explore'; this.path = null; this.goal = null; }
@@ -1176,6 +1202,7 @@ class HiderBot {
     }
     // move (slower with one of the elevator's parts: g.PT carrySpeed; wading a channel: M.WADE)
     if (h.part) speed *= g.PT.carrySpeed(h.part);
+    if (g.heist && g.heist.carrier === this.id) speed *= g.E.CASHOUT.slow; // (Cashout: the cash box is heavy: ../cashout.js)
     if (this.M.wading(g.map, me[0], me[1])) speed *= this.M.WADE.speed;
     if (h.gear === 'shield' && h.gs && h.gs.on) { run = false; speed = Math.min(speed, 1.75) * g.gearDef(h, 'shield').speed; } // (the shield up: slow, and no running)
     const stim = g.stimState(h, now); // (the Adrenaline Shot: flying, then the crash: ./gear.js)
@@ -1203,6 +1230,8 @@ class HiderBot {
       }
     }
     if (face) this.wantYaw = yawTo(face[0] - h.p[0], face[1] - h.p[2]);
+    const watch = g.botWatch(this, h, v, sees, now); // (Don't Blink: eyes on him, taking turns: ./events.js)
+    if (watch) this.wantYaw = yawTo(watch[0] - h.p[0], watch[1] - h.p[2]);
     if (this.lookAway && now < this.lookAway.until) this.wantYaw = yawTo(h.p[0] - this.lookAway.x, h.p[2] - this.lookAway.z); // (its own flashbang: eyes away)
     if (!moving && !face && now > this.lookAt) { this.lookAt = now + rand(1500, 3500); this.wantYaw += rand(-1.6, 1.6); }
     h.r = [Math.round(turn(h.r[0], this.wantYaw, dt * 7) * 1000) / 1000, this.mode === 'fight' ? 0.05 : 0];
@@ -1221,7 +1250,7 @@ class HiderBot {
     else if (now - this.moved.t > 4000 && !['hide', 'breaker', 'fight', 'lift', 'door', 'pry', 'fit'].includes(this.mode) && !h.reviving && !h.arming && !h.opening) { this.moved.t = now; this.path = null; this.goal = null; }
     // pick things up as it passes
     for (const it of g.items.values()) {
-      if ((it.kind === 'brain' && h.brain) || (it.kind === 'part' && h.part)) continue;
+      if ((it.kind === 'brain' && h.brain) || (it.kind === 'part' && h.part) || it.kind === 'present') continue; // (presents: people's, never a bot's: ./season.js)
       if (Math.hypot(it.x - h.p[0], it.z - h.p[2]) < 1.3) { g.pickup(h, it); break; }
     }
     if (g.exitOpen) g.escape(h, now);
@@ -1239,6 +1268,13 @@ class HiderBot {
       }
     }
     if (this.mode === 'explore') this.goal = null;
+  }
+
+  /** The nearest ammo box it knows of (an ammo drop's: everyone heard it come down), or null. */
+  ammoBox() {
+    const h = this.h; let best = null; let bd = Infinity;
+    for (const id of this.known) { const it = this.g.items.get(id); if (!it || it.kind !== 'ammo') continue; const d = Math.hypot(it.x - h.p[0], it.z - h.p[2]); if (d < bd) { bd = d; best = it; } }
+    return best;
   }
 
   /** Breakers and items it can see (or is right next to). */
@@ -1272,9 +1308,11 @@ class HiderBot {
     }
     // a known breaker that's still off: go and switch it on (unless he's close); then any of the vault's switches it's
     // found, if there's a person hiding too (bots never press the nuke's button on their own: for them it's no use)
-    if (this.mode === 'explore' && g.phase === 'hunt') {
+    if (this.mode === 'explore' && g.phase === 'hunt' && !g.isTurncoat(h)) { // (The Turncoat: it never switches one on)
       const person = [...g.hiders.values()].some((o) => !o.bot && o.status === 'alive' && o.connected) || g.botsNuke(); // (floor 3: the nuke's the way, people or not)
       const known = [...this.known].map((id) => g.switchOf(id)).filter((b) => b && !b.done && (!b.vault || person)).sort((a, b) => (a.vault ? 1 : 0) - (b.vault ? 1 : 0));
+      if (g.eventId === 'shrunk') { const held = (b) => [...g.hiders.values()].some((o) => o !== h && o.holding === b.id && o.status === 'alive'); known.sort((a, b) => (held(b) ? 1 : 0) - (held(a) ? 1 : 0) || (a.vault ? 1 : 0) - (b.vault ? 1 : 0) || String(a.id).localeCompare(String(b.id))); } // (Shrunk: it takes two: one someone's on first, then all the same one)
+
       for (const b of known) {
         if (g.nearestV(b.x, b.z).d < (b.broken ? 18 : 10)) continue; // (one he's just smashed: not till he's well away from it)
         this.mode = 'breaker';
@@ -1325,7 +1363,7 @@ class HiderBot {
   }
 
   fleeGoal(now) {
-    const g = this.g; const h = this.h; const M = this.M; const map = g.map; const v = this.v || g.vs[0];
+    const g = this.g; const h = this.h; const M = this.M; const map = g.map; const v = this.fleeFrom || this.v || g.vs[0]; // (fleeFrom: an Infection zombie close by)
     const near = g.vs.filter((o) => o !== v && g.plainSight(o) && Math.hypot(o.x - h.p[0], o.z - h.p[2]) < 16); // (and the rest of him close by)
     const dist = M.distances(map, M.cellOf(h.p[0]), M.cellOf(h.p[2]));
     let best = null; let bs = -Infinity;
@@ -1554,6 +1592,7 @@ class HiderBot {
     const head = parts.find((p) => p[3] === 'head') || parts[0];
     const torso = parts.find((p) => p[3] === 'body');
     const limbs = parts.filter((p) => p[3] === 'limb');
+    if (this.g.eventId === 'shrunk') { const leg = limbs.filter((p) => p[4] === 3); if (leg.length && Math.random() < 0.75) { const [a, b] = leg[0]; return [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2, (a[2] + b[2]) / 2]; } } // (Shrunk: the same leg, to trip him)
     const headOdds = slow ? 0.1 : { easy: 0.25, normal: 0.35, hard: 0.6, hacker: 0.75 }[this.level] || 0.35;
     const r = Math.random();
     const part = r < headOdds || (!limbs.length && !torso) ? head : torso && r < headOdds + (slow ? 0.15 : 0.3) * (1 - headOdds) / 0.65 ? torso : limbs.length ? limbs[Math.floor(Math.random() * limbs.length)] : torso;
@@ -1564,7 +1603,7 @@ class HiderBot {
 
   fire(at, now, sloppy = 1) {
     const g = this.g; const h = this.h;
-    const eye = [h.p[0], (h.f & 2 ? this.M.CROUCH_EYE : this.M.EYE) - 0.06, h.p[2]];
+    const eye = [h.p[0], ((h.f & 2 ? this.M.CROUCH_EYE : this.M.EYE) - 0.06) * (this.g.hiderK || 1), h.p[2]]; // (Shrunk: tiny)
     let dx = at[0] - eye[0]; let dy = at[1] - eye[1]; let dz = at[2] - eye[2];
     const d = Math.hypot(dx, dy, dz);
     const err = AIM[this.level] * sloppy * (1 + h.fear / 100) * (h.f & 8 ? 1.4 : 1);

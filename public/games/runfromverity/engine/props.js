@@ -149,6 +149,7 @@ class Batches {
       if (b.empty) continue;
       const mat = this.mats[key.split('|')[0]];
       const mesh = new this.T.Mesh(b.build(this.T), mat.m);
+      mesh.name = key.split('|')[0]; // (its material's name: the Glitch's checks say what's where)
       mesh.receiveShadow = true;
       mesh.castShadow = shadows && Boolean(mat.shadow);
       if (mat.order) mesh.renderOrder = mat.order;

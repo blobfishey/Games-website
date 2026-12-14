@@ -43,6 +43,7 @@ class Wallet {
     this.data = { players: {} };
     this._saveTimer = null;
     this.manager = null;
+    this.linked = false; // (cloud-linked accounts, core/CloudSync.js: note when settings change and what's paid)
     this.fromFile = false; // (read from a file that was there: a move has something to move)
     this.unreadable = false; // (a file was there but couldn't be read: copied aside, and nothing moves)
     this.load();
@@ -190,7 +191,13 @@ class Wallet {
     const k = slotKey(gameId, slot);
     if (itemId) (e.forced = e.forced || {})[k] = itemId;
     else if (e.forced) { delete e.forced[k]; if (!Object.keys(e.forced).length) delete e.forced; }
+    this.touch(e, `forced:${k}`);
     this.saveNow();
+  }
+
+  /** Cloud-linked: when a setting was last changed (both servers changed it: the later one wins). */
+  touch(e, key) {
+    if (this.linked) (e.at ||= {})[key] = Date.now();
   }
 
   /**
@@ -205,7 +212,7 @@ class Wallet {
       const { recent, ...rest } = m || {};
       return [g, rest];
     }));
-    return { money: e.money, owned: e.owned, equip: e.equip, staff: Boolean(staff), ...(e.notes ? { notes: e.notes } : {}), ...(missions ? { missions } : {}), ...(e.attachments ? { attachments: e.attachments } : {}), ...(e.gifts ? { gifts: e.gifts } : {}) };
+    return { money: e.money, owned: e.owned, equip: e.equip, staff: Boolean(staff), ...(e.notes ? { notes: e.notes } : {}), ...(missions ? { missions } : {}), ...(e.attachments ? { attachments: e.attachments } : {}), ...(e.gifts ? { gifts: e.gifts } : {}), ...(e.skins ? { skins: e.skins } : {}) };
   }
 
   /**
@@ -274,6 +281,7 @@ class Wallet {
     if (kit && Object.keys(kit).length) all[gun] = { ...kit }; else delete all[gun];
     if (!Object.keys(all).length) delete e.attachments[gameId];
     if (!Object.keys(e.attachments).length) delete e.attachments;
+    this.touch(e, `kit:${gameId}:${gun}`);
     this.save();
   }
 
@@ -309,7 +317,8 @@ class Wallet {
     e.owned[gameId] = e.owned[gameId].filter((x) => x !== itemId);
     const it = this.item(gameId, itemId);
     const key = slotKey(gameId, it && it.slot);
-    if (e.equip[key] === itemId) delete e.equip[key];
+    if (e.equip[key] === itemId) { delete e.equip[key]; this.touch(e, `equip:${key}`); }
+    if (e.buys) delete e.buys[`${gameId}:${itemId}`];
     if (e.gifts && e.gifts[gameId]) e.gifts[gameId] = e.gifts[gameId].filter((x) => x !== itemId);
     this.save();
     return true;
@@ -336,12 +345,24 @@ class Wallet {
     return Boolean(it && it.off && !staff && !this.gifted(id, gameId, it.off));
   }
 
+  /**
+   * A season's item (it.season: the Christmas hat) while that season's off (core/Season.js, a staff switch): nobody buys
+   * or puts it on (staff neither). Whoever has it keeps it, and what they wore, for when it's back.
+   */
+  outOfSeason(it) {
+    const S = this.manager && this.manager.season;
+    return Boolean(it && it.season && (!S || S.active() !== it.season));
+  }
+
+  seasonText(it) { return `${it.name} is only around in ${it.season === 'winter' ? 'winter' : 'its season'}. It's still yours: it comes back with it.`; }
+
   /** Buy something. Throws a message the player can read if they can't. */
   buy(id, gameId, itemId, staff = false) {
     const it = this.item(gameId, itemId);
     if (!it) throw new Error("That isn't for sale.");
     if (it.staffOnly && !staff) throw new Error('Only staff can hand that out.');
     if (this.isOff(id, gameId, it, staff)) throw new Error(it.offText || "That's unavailable right now.");
+    if (this.outOfSeason(it)) throw new Error(this.seasonText(it));
     if (this.owns(id, gameId, itemId, staff)) throw new Error('You already have it.');
     if (!(it.price > 0)) throw new Error("That isn't for sale.");
     // (everything it needs first: one item, or a list)
@@ -353,6 +374,8 @@ class Wallet {
     if (e.money < it.price) throw new Error(`You need $${(it.price - e.money).toLocaleString()} more.`);
     e.money -= it.price;
     (e.owned[gameId] ||= []).push(itemId);
+    // (cloud-linked: bought on both servers before they synced, one price comes back: CloudMerge)
+    if (this.linked) (e.buys ||= {})[`${gameId}:${itemId}`] = { p: it.price, n: Math.random().toString(36).slice(2, 10) };
     this.save();
     return it;
   }
@@ -362,8 +385,11 @@ class Wallet {
     if (this.item(gameId, itemId).upgrade) throw new Error("That's an upgrade: it's always on once it's yours.");
     if (this.item(gameId, itemId).part) throw new Error('Gun parts are fitted in the Gunsmith.');
     if (this.isOff(id, gameId, this.item(gameId, itemId), staff)) throw new Error(this.item(gameId, itemId).offText || "That's unavailable right now.");
+    if (this.outOfSeason(this.item(gameId, itemId))) throw new Error(this.seasonText(this.item(gameId, itemId)));
     const e = this.entry(id);
-    e.equip[slotKey(gameId, this.item(gameId, itemId).slot)] = itemId;
+    const key = slotKey(gameId, this.item(gameId, itemId).slot);
+    e.equip[key] = itemId;
+    this.touch(e, `equip:${key}`);
     this.save();
   }
 
@@ -485,6 +511,7 @@ class Wallet {
         // in a round of that game right now: it may want to hand it over straight away
         const room = this.manager.rooms.get(socket.data.roomCode);
         if (room && room.game && room.gameId === gameId && typeof room.game.onEquip === 'function') room.game.onEquip(p.id, item);
+        if (this.manager.parkour) this.manager.parkour.onEquip(p.id); // (🧗 practising: the Christmas hat on or off there too)
         ack(cb, { ok: true, wallet: this.view(p.id, p.staff) });
       } catch (err) {
         ack(cb, { ok: false, error: err.message });

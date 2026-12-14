@@ -240,6 +240,7 @@ const GearMixin = {
     if (h.reserve <= 0) return nope('No spare rounds.');
     const take = Math.min(g.mag - h.ammo, h.reserve);
     h.ammo += take; h.reserve -= take;
+    this.refill(h, take); // (unlimited ammo: ./events.js)
     h.reloadUntil = 0;
     S.cd = now + this.gearDef(h).cd; // (sooner, upgraded: engine/tree.js)
     this.emit('quickReload', { id: h.id, gun: g.id });
@@ -510,7 +511,7 @@ const GearMixin = {
    * front of him (he can take them); an empty one's just gone. Returns true if there was one to open.
    */
   vOpenParcel(v, now) {
-    if (v.state !== 'hunt' || v.form !== 'big' || v.frozen || now < (v.stunUntil || 0)) return false;
+    if (v.state !== 'hunt' || v.form !== 'big' || v.frozen || v.stone || now < (v.stunUntil || 0)) return false; // (stone: Don't Blink)
     const f = lookDir(v.yaw);
     const x = v.x + f[0] * 1.5; const z = v.z + f[2] * 1.5; // (his hands: about where his mouth is)
     let best = null; let bd = this.diff.reach + 0.6;
@@ -611,11 +612,12 @@ const GearMixin = {
       this.emit('lightsUp', this.lightsUp);
       this.announce(`💻 ${who} hacked the lights: every light's on for ${Math.round(A.lights / 1000)} s.`);
       for (const v of this.playedVs()) this.emit('hacked', { what, text: 'They hacked the lights. Every light\'s on.' }, v.id);
-    } else if (what === 'breaker' && A.part < 1 && b.progress < A.part * this.diff.breaker) {
-      // (only part of the way on: the rest is by hand, as ever)
-      b.progress = A.part * this.diff.breaker;
-      this.emit('breaker', { id: b.id, p: round2(A.part), working: [...this.hiders.values()].some((o) => o.holding === b.id || (o.task && o.task.id === b.id)) });
-      this.announce(`💻 ${who} hacked a breaker ${Math.round(A.part * 100)}% of the way on (${this.M.areaName(this.map, b.x, b.z)}): finish it by hand.`);
+    } else if (what === 'breaker' && (this.eventId === 'shrunk' || (A.part < 1 && b.progress < A.part * this.diff.breaker))) {
+      // (only part of the way on: the rest is by hand, as ever. Shrunk: half at most, the lever takes two: ./events.js)
+      const part = Math.min(A.part, this.eventId === 'shrunk' ? 0.5 : 1);
+      b.progress = Math.max(b.progress, part * this.diff.breaker);
+      this.emit('breaker', { id: b.id, p: round2(b.progress / this.diff.breaker), working: [...this.hiders.values()].some((o) => o.holding === b.id || (o.task && o.task.id === b.id)) });
+      this.announce(`💻 ${who} hacked a breaker ${Math.round(part * 100)}% of the way on (${this.M.areaName(this.map, b.x, b.z)}): finish it by hand.`);
       for (const v of this.playedVs()) this.emit('hacked', { what, id: b.id, x: b.x, z: b.z, text: 'They hacked a breaker partway on.' }, v.id);
       for (const hb of this.hiderBots.values()) hb.known.add(b.id);
     } else if (what === 'breaker') {

@@ -5,6 +5,7 @@ import { net, store } from '../core/net.js';
 import { sound } from '../core/sound.js';
 import { saveProfile } from '../core/profile.js';
 import { topbar } from './shared.js';
+import { adventButton } from '../core/advent.js';
 
 export function HomeView({ navigate, reidentify }) {
   const cleanups = [];
@@ -203,6 +204,22 @@ export function HomeView({ navigate, reidentify }) {
     return card;
   }
 
+  // ---------------------------------------------------------------- rejoin
+  // (the last room they were in, if it's still going: back with one click, into their old place if the round's on)
+  const rejoinBtn = h('button.btn.btn-lg.btn-primary', { style: { display: 'none' } }, '↩ Rejoin your game');
+  async function checkRejoin() {
+    let last = null;
+    try { last = JSON.parse(localStorage.getItem('bullis.lastRoom') || 'null'); } catch { /* ignore */ }
+    if (!last || !last.code || Date.now() - last.at > 3 * 3600_000) return;
+    const res = await net.request('room:canRejoin', { code: last.code });
+    rejoinBtn.style.display = res && res.ok ? '' : 'none';
+    if (!res || !res.ok) return;
+    rejoinBtn.textContent = res.round ? `↩ Rejoin your game (${res.code})` : `↩ Back to your room (${res.code})`;
+    rejoinBtn.onclick = () => navigate(`/room/${res.code}`);
+  }
+  checkRejoin();
+  cleanups.push(store.on('identifiedAt', checkRejoin));
+
   // ---------------------------------------------------------------- hero
   const statsEls = { online: h('b', '0'), rooms: h('b', '0'), playing: h('b', '0') };
   const hero = h('section.hero',
@@ -213,7 +230,13 @@ export function HomeView({ navigate, reidentify }) {
       h('p.hero-sub', 'Quick, chaotic multiplayer games for coffee breaks, team socials, and settling who\'s really the smartest person in the building.'),
       h('div.hero-actions',
         games[0] && h('button.btn.btn-primary.btn-xl', { onclick: () => quickPlay(games[0].id) }, `⚡ Quick play ${games[0].name}`),
-        h('button.btn.btn-lg', { onclick: () => openCreateModal() }, '＋ Create room')),
+        h('button.btn.btn-lg', { onclick: () => openCreateModal() }, '＋ Create room'),
+        games.some((g) => g.id === 'runfromverity') && h('button.btn.btn-lg', {
+          title: 'Run from Verity parkour practice: an endless course, $1 a jump (no room needed)',
+          onclick: () => import('/games/runfromverity/parkour/client.js').then((m) => m.openPractice({})).catch(() => toast('Practice didn\'t load.', 'error')),
+        }, '🧗 Practice'),
+        adventButton(), // (🎄 the advent calendar, while it's on)
+        rejoinBtn),
       h('div.hero-stats',
         h('div', statsEls.online, h('span', 'online now')),
         h('div', statsEls.rooms, h('span', 'live rooms')),

@@ -14,6 +14,9 @@ const Accounts = require('./core/Accounts');
 const Moderation = require('./core/Moderation');
 const Staff = require('./core/Staff');
 const Tunnel = require('./core/Tunnel');
+const Parkour = require('./core/Parkour');
+const Advent = require('./core/Advent');
+const CloudSync = require('./core/CloudSync');
 const { setupNetwork, logVisitor } = require('./core/Network');
 const QRCode = require('qrcode');
 
@@ -39,6 +42,10 @@ async function main() {
   const moderation = new Moderation();
   const manager = new RoomManager({ io, registry, stats, wallet, auth, accounts, moderation, lanOrigin, network });
   wallet.attach(io, manager);
+  // 🧗 parkour practice (Run from Verity): its quick subservers, on these same sockets (core/Parkour.js)
+  manager.parkour = await new Parkour({ io, manager, wallet }).init();
+  // 🎄 the Christmas advent calendar (December 14–31): its doors and gifts (core/Advent.js, core/advent-gifts.js)
+  (await new Advent({ wallet }).init()).attach(io, manager);
   // the internet link (optional, through ngrok): for devices that can't reach this computer over the Wi-Fi
   const tunnel = new Tunnel(PORT, (t) => {
     network.publicOrigin = t.state === 'on' ? t.url : null;
@@ -49,7 +56,10 @@ async function main() {
     else if (t.state === 'off') console.log('   🌍 Internet link off.');
   });
   network.tunnel = tunnel.info();
-  new Staff({ io, manager, auth, moderation, registry, stats, tunnel }); // eslint-disable-line no-new
+  const staff = new Staff({ io, manager, auth, moderation, registry, stats, tunnel });
+  // cloud-linked accounts, if data/cloud.json is there: the same accounts on every server with the key (core/CloudSync.js)
+  const { cloud, line: cloudLine } = CloudSync.create({ accounts, wallet, stats, parkour: manager.parkour, registry });
+  if (cloud) { manager.cloud = cloud; cloud.wire({ manager, wallet, staff }); }
 
   app.disable('x-powered-by');
   app.use((req, _res, next) => {
@@ -72,6 +82,8 @@ async function main() {
     const svg = await QRCode.toString(text, { type: 'svg', margin: 1, color: { dark: '#0d0e1f', light: '#ffffff' } });
     res.type('image/svg+xml').set('Cache-Control', 'max-age=3600').send(svg);
   });
+  // (a tiny reply for the lag check: a round trip that doesn't wait behind the game's own updates: core/Lag.js)
+  app.get('/api/lag/echo', (_req, res) => res.set('Cache-Control', 'no-store').status(204).end());
   app.get('/api/health', (_req, res) => res.json({ ok: true, ...manager.serverStats() }));
   // How to reach this server (the same info every browser gets), plus whether the internet link is on, starting,
   // off or failed. The Dock launcher (launcher/) reads it to open the internet link.
@@ -96,6 +108,8 @@ async function main() {
       : '   🌍 Someone can\'t get in over the Wi-Fi? Start an internet link: npm run share (or the staff panel → Settings).');
     console.log('');
     if (process.env.BULLIS_TUNNEL === '1') tunnel.start();
+    if (cloud) cloud.hello().then((l) => { console.log(l); cloud.start(); });
+    else console.log(cloudLine);
   });
 }
 

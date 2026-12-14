@@ -10,7 +10,9 @@ import { CLIP_GLSL, clipUniforms, makeClip } from './wallclip.js';
 import { makePart } from './partmodels.js';
 import { fitKit, prepGun } from './attachmodels.js';
 import { kitCode } from './attachments.js';
+import { WRAPS } from './winter.js';
 
+import { applySkin } from './skins.js';
 const PI = Math.PI;
 
 // ------------------------------------------------------------------- guns
@@ -490,6 +492,7 @@ export function buildGun(T, U, id, opts = {}) {
   const gun = prepGun((BUILD[id] || buildRifle)(T, U));
   // the parts fitted in the Gunsmith (engine/attachments.js), and its finish: lo, the cheap ones (other people's)
   if (opts.kit) fitKit(gun, opts.kit, { lo: Boolean(opts.lo), alwaysMap: Boolean(opts.alwaysMap) });
+  if (opts.skin) applySkin(gun); // (a holiday skin, over whatever finish: engine/skins.js; looks only)
   return gun;
 }
 
@@ -583,9 +586,9 @@ function segMesh(T, r, mat) {
  * A hider: jacket in their colour, backpack, their gun held up to where they look (with the parts fitted to it in the
  * Gunsmith, cheap ones: kit).
  * animate(dt, speed, pitch, flags): flags 1 light, 2 crouch, 4 run, 8 moving, 16 laser.
- * pose('stand' | 'grabbed' | 'dead'), setGun(id, kit), shot() (a shot's moving parts), setXray(on), dispose().
+ * pose('stand' | 'grabbed' | 'dead'), setGun(id, kit, skin), shot() (a shot's moving parts), setXray(on), dispose().
  */
-export function makeHider(T, U, { name, color, gun: gunId = 'carbine', kit = null }) {
+export function makeHider(T, U, { name, color, gun: gunId = 'carbine', kit = null, hat = false, unarmed = false, holiday = false }) {
   const root = new T.Group();
   const body = new T.Group();
   root.add(body);
@@ -628,6 +631,15 @@ export function makeHider(T, U, { name, color, gun: gunId = 'carbine', kit = nul
     eye.position.set(sx * 0.038, 0.12, -0.1);
     headG.add(eye);
   }
+  // Infection's zombie: glowing eyes (always built, hidden: nothing new to compile when someone turns; setZombie)
+  const zEyeMat = cellLit(new T.MeshStandardMaterial({ color: 0x000000, emissive: 0x9cff5a, emissiveIntensity: 2.4, roughness: 0.6 }), U); // (the skin's kind of material: the same shader)
+  const zEyes = [-1, 1].map((sx) => { const e = new T.Mesh(new T.SphereGeometry(0.022, 8, 6), zEyeMat); e.position.set(sx * 0.04, 0.12, -0.102); e.visible = false; headG.add(e); return e; });
+  const looks = { skin: skin.color.getHex(), jacket: jacket.color.getHex(), pants: pants.color.getHex(), hair: hair.color.getHex() };
+  let zombie = false;
+  // the Christmas hat (winter: engine/tree.js HAT), on their head for everyone else; looks only (no hit shape of its own)
+  const hatG = makeHat(T, U);
+  hatG.visible = Boolean(hat);
+  headG.add(hatG);
   // the gun, held at the chest, tipping with where they look
   const gunPivot = new T.Group();
   gunPivot.position.set(0.07, 1.36, -0.16);
@@ -641,18 +653,21 @@ export function makeHider(T, U, { name, color, gun: gunId = 'carbine', kit = nul
     body.add(up, lo, hand);
     return { s, up, lo, hand, side: k === 0 ? 1 : -1, grip: new T.Vector3() };
   });
-  let kitNow = '';
-  const arm = (id, kit = null) => {
+  let kitNow = ''; let skinNow = false;
+  const arm = (id, kit = null, skin = false) => {
     if (gun) { gunPivot.remove(gun.group); disposeGun(gun); }
-    gun = buildGun(T, U, id, kit ? { kit, lo: true } : {});
+    gun = buildGun(T, U, id, kit ? { kit, lo: true, skin } : { skin });
     kitNow = kit ? kitCode(id, kit) : '';
+    skinNow = Boolean(skin);
     gun.group.position.set(0, 0, -0.02);
     gunPivot.add(gun.group);
     if (gun.back) { gun.back.position.set(0, 1.2, 0.2); body.add(gun.back); pack.visible = false; } else pack.visible = true; // (the flamethrower's tanks, where the backpack was)
     motion = gunMotion(gun);
     arms.forEach((a, k) => a.grip.set(gun.grips[k][0], gun.grips[k][1], gun.grips[k][2] - 0.02));
   };
-  arm(gunId, kit);
+  arm(gunId, kit, holiday);
+  if (unarmed) { gunPivot.visible = false; if (gun.back) gun.back.visible = false; pack.visible = true; } // (🧗 parkour practice: no gun, arms swinging, a punch)
+  let swing = 0; let punchT = 0;
   const tag = nameTag(T, name || 'Player');
   tag.position.y = 2.02;
   root.add(tag);
@@ -674,6 +689,24 @@ export function makeHider(T, U, { name, color, gun: gunId = 'carbine', kit = nul
   let xrayMat = null; let xrayOn = false;
   const placeArms = () => {
     gunPivot.updateMatrix();
+    if (zombie) { // (a zombie: no gun, both arms straight out in front, a little apart and drooping)
+      for (const a of arms) {
+        hand.set(a.s.x * 0.8, a.s.y - 0.06 + Math.sin(phase * 0.5 + a.side) * 0.03, -0.55);
+        elbow.copy(a.s).add(hand).multiplyScalar(0.5); elbow.y -= 0.03;
+        span(a.up, a.s, elbow); span(a.lo, elbow, hand); a.hand.position.copy(hand);
+      }
+      return;
+    }
+    if (unarmed) { // (arms swinging with the legs; the right one shoots out in front for a punch)
+      for (const a of arms) {
+        const p = a.side === 1 ? Math.sin(Math.min(1, punchT / 0.28) * PI) : 0;
+        hand.set(a.s.x * 1.08, a.s.y - 0.56 + Math.abs(swing) * 0.08, -swing * a.side * 0.32);
+        if (p > 0) hand.lerp(tmp.set(a.s.x * 0.35, a.s.y - 0.02, -0.62), p);
+        elbow.copy(a.s).add(hand).multiplyScalar(0.5); elbow.x += a.side * 0.05; elbow.z += 0.04;
+        span(a.up, a.s, elbow); span(a.lo, elbow, hand); a.hand.position.copy(hand);
+      }
+      return;
+    }
     for (const a of arms) {
       hand.copy(a.grip).applyMatrix4(gunPivot.matrix);
       elbow.copy(a.s).add(hand).multiplyScalar(0.5);
@@ -688,25 +721,53 @@ export function makeHider(T, U, { name, color, gun: gunId = 'carbine', kit = nul
     get motion() { return motion; },
     tag,
     headG,
-    setGun(id, kit = null) {
-      if (gun && gun.id === id && kitNow === (kit ? kitCode(id, kit) : '')) return;
+    /** The Christmas hat on or off (it's always there, hidden: nothing new to compile when it goes on). */
+    setHat(on) { hatG.visible = Boolean(on); },
+    get hat() { return hatG.visible; },
+    /**
+     * Infection's zombie (on), or themselves again: green skin with a glow (seen in the dark), ragged greyed clothes,
+     * glowing eyes, no gun, arms out in front, no name tag. Colours and visibility only: nothing new to compile.
+     * friendly: Fun mode's (a softer green, no glowing eyes).
+     */
+    setZombie(on, friendly = false) {
+      on = Boolean(on);
+      const was = zombie; zombie = on;
+      skin.color.setHex(on ? (friendly ? 0x8fd86a : 0x6fae3e) : looks.skin);
+      skin.emissive.setHex(on ? (friendly ? 0x1c4a10 : 0x3a8a16) : 0x000000);
+      jacket.color.setHex(on ? 0x4e6a2c : looks.jacket); // (ragged, mossy)
+      jacket.emissive.setHex(on && !friendly ? 0x10280a : 0x000000);
+      pants.color.setHex(on ? 0x2a3024 : looks.pants);
+      hair.color.setHex(on ? 0x1d2a12 : looks.hair);
+      for (const e of zEyes) e.visible = on && !friendly;
+      gunPivot.visible = !on;
+      if (gun && gun.back) gun.back.visible = !on;
+      tag.visible = !on;
+      if (was !== on) placeArms();
+    },
+    get zombie() { return zombie; },
+    setGun(id, kit = null, skin = false) {
+      if (gun && gun.id === id && kitNow === (kit ? kitCode(id, kit) : '') && skinNow === Boolean(skin)) return;
       const was = xrayOn;
       this.setXray(false);
-      arm(id, kit);
+      arm(id, kit, skin);
       collect();
       this.setXray(was);
       placeArms();
     },
     shot() { motion.shot(); },
+    /** A punch (unarmed: the right arm). */
+    punch() { punchT = 0.28; },
     animate(dt, speed, pitch, flags) {
       motion.update(dt);
       if (poseName !== 'stand') return;
       const crouch = flags & 2;
       body.position.y += ((crouch ? -0.4 : 0) - body.position.y) * Math.min(1, dt * 10);
-      body.rotation.x = crouch ? -0.2 : 0;
+      body.rotation.x = crouch ? -0.2 : zombie ? -0.14 : 0; // (a zombie stoops forward)
+      if (zombie) body.rotation.z = Math.sin(phase * 0.5) * 0.06; // (and lurches side to side)
       phase += dt * (2 + speed * 2.4);
       const a = Math.sin(phase) * Math.min(1, speed / 1.75) * (flags & 4 ? 0.75 : 0.5);
       legs[0].rotation.x = a; legs[1].rotation.x = -a;
+      swing = a; if (punchT > 0) punchT = Math.max(0, punchT - dt);
       // running: the rifle comes down across the body (its laser and light go with it)
       lowered += ((flags & 4 ? 1 : 0) - lowered) * Math.min(1, dt * 8);
       gunPivot.rotation.set(Math.max(-1.2, Math.min(1.2, pitch)) * (1 - lowered) - 0.65 * lowered, 0.5 * lowered, 0.25 * lowered);
@@ -725,6 +786,7 @@ export function makeHider(T, U, { name, color, gun: gunId = 'carbine', kit = nul
         body.rotation.set(-0.55, 0, 0); body.position.set(0, -0.32, 0.25); gunPivot.rotation.x = 1.0; headG.rotation.x = 0.5;
       } else { body.rotation.set(0, 0, 0); body.position.set(0, 0, 0); }
       gunPivot.updateMatrix();
+      if (zombie) { placeArms(); return; }
       for (const arm of arms) {
         hand.copy(arm.grip).applyMatrix4(gunPivot.matrix);
         elbow.copy(arm.s).add(hand).multiplyScalar(0.5); elbow.x += arm.side * 0.08;
@@ -748,6 +810,29 @@ export function makeHider(T, U, { name, color, gun: gunId = 'carbine', kit = nul
       for (const m of gun.mats.concat(gun.mats2 || [], gun.extra || [])) m.dispose();
     },
   };
+}
+
+/**
+ * A Christmas hat (red felt, a white fur band, a bobble on the tip flopping over to one side), sat on a hider's head
+ * group (y 0: where the head group is). Flat colours on the level's own lit material, so it compiles nothing new.
+ */
+export function makeHat(T, U) {
+  const g = new T.Group();
+  const red = cellLit(new T.MeshStandardMaterial({ color: 0xc8102e, roughness: 0.85 }), U);
+  const fur = cellLit(new T.MeshStandardMaterial({ color: 0xf4f6f8, roughness: 1 }), U);
+  const band = new T.Mesh(new T.TorusGeometry(0.105, 0.03, 8, 20), fur);
+  band.rotation.x = PI / 2; band.scale.set(1, 1.08, 1);
+  const cone = new T.Mesh(new T.ConeGeometry(0.1, 0.2, 14, 3, true), red);
+  cone.position.set(0, 0.1, 0);
+  // (the tip leaning back and over: a second, smaller cone)
+  const tip = new T.Mesh(new T.ConeGeometry(0.05, 0.14, 10), red);
+  tip.position.set(0.035, 0.2, 0.045); tip.rotation.set(0.9, 0, -0.55);
+  const bob = new T.Mesh(new T.SphereGeometry(0.032, 10, 8), fur);
+  bob.position.set(0.085, 0.215, 0.1);
+  g.add(band, cone, tip, bob);
+  g.position.set(0, 0.185, 0.01); g.rotation.x = -0.18;
+  g.traverse((o) => { if (o.isMesh) { o.castShadow = false; o.userData.hat = true; } });
+  return g;
 }
 
 /** Where each gun sits in your view: from the hip, and aimed (its sights on the middle of the screen; null: it doesn't aim). */
@@ -795,7 +880,7 @@ function opticNear(T, gun, ads) {
  * fitted in the Gunsmith, detailed: the sights line up with whatever optic's on, canted irons tip it over to aim, the
  * magazine drops out and goes back in on a reload: reloadK, a bipod's legs fold down while you crouch: crouch).
  */
-export function makeGunView(T, U, id = 'carbine', kit = null) {
+export function makeGunView(T, U, id = 'carbine', kit = null, skinFor = null) {
   const root = new T.Group();
   const holder = new T.Group();
   root.add(holder);
@@ -820,10 +905,11 @@ export function makeGunView(T, U, id = 'carbine', kit = null) {
   const view = {
     root, holder, rifle: null, motion: null, id: null, aims: true, kit: '', reloadK: -1, crouch: 0, legs: 0,
     setGun(gid, kit = null) {
-      const code = kit ? kitCode(gid, kit) : '';
+      const skin = Boolean(skinFor && skinFor(gid)); // (your holiday skin on it: engine/skins.js)
+      const code = (kit ? kitCode(gid, kit) : '') + (skin ? '*' : '');
       if (view.rifle && view.id === gid && view.kit === code) return;
       if (view.rifle) { holder.add(left); holder.remove(view.rifle.group); disposeGun(view.rifle); } // (the glove off the old pump first)
-      const gun = buildGun(T, U, gid, kit ? { kit } : {});
+      const gun = buildGun(T, U, gid, kit ? { kit, skin } : { skin });
       view.rifle = gun; view.id = gun.id; view.kit = code;
       view.motion = gunMotion(gun);
       const v = VIEW[gun.id] || VIEW.carbine;
@@ -963,6 +1049,27 @@ export function makeItem(T, lib, U, kind, it = {}) {
   }
   if (kind === 'tnt') {
     g.add(makeTnt(T, U));
+    return g;
+  }
+  if (kind === 'present') {
+    // a wrapped present (winter: engine/winter.js): bright paper, two stripes, a ribbon both ways and a bow on top. Smaller
+    // and nothing like his cardboard parcels; the ribbon shines a little so it's found in the dark
+    const W = WRAPS[(it.wrap | 0) % WRAPS.length];
+    const paper = cellLit(new T.MeshStandardMaterial({ color: W.paper, roughness: 0.45, metalness: 0.05 }), U);
+    const stripe = cellLit(new T.MeshStandardMaterial({ color: W.stripe, roughness: 0.45 }), U);
+    const ribbon = cellLit(new T.MeshStandardMaterial({ color: W.ribbon, roughness: 0.3, metalness: 0.35, emissive: W.ribbon, emissiveIntensity: 0.22 }), U);
+    const w = 0.3; const hgt = 0.22; const d = 0.26;
+    const box = add(new T.Mesh(new T.BoxGeometry(w, hgt, d), paper)); box.position.y = hgt / 2;
+    const lid = add(new T.Mesh(new T.BoxGeometry(w + 0.02, 0.05, d + 0.02), paper)); lid.position.y = hgt + 0.005;
+    for (const y of [0.05, 0.14]) { const st = add(new T.Mesh(new T.BoxGeometry(w + 0.004, 0.022, d + 0.004), stripe)); st.position.y = y; }
+    const r1 = add(new T.Mesh(new T.BoxGeometry(0.045, hgt + 0.064, d + 0.026), ribbon)); r1.position.y = (hgt + 0.06) / 2;
+    const r2 = add(new T.Mesh(new T.BoxGeometry(w + 0.026, hgt + 0.064, 0.045), ribbon)); r2.position.y = (hgt + 0.06) / 2;
+    for (const sx of [-1, 1]) {
+      const loop = add(new T.Mesh(new T.TorusGeometry(0.045, 0.014, 6, 14), ribbon));
+      loop.position.set(sx * 0.04, hgt + 0.075, 0); loop.rotation.set(0, PI / 2, sx * 0.6); loop.scale.set(1, 0.75, 1);
+    }
+    const knot = add(new T.Mesh(new T.SphereGeometry(0.022, 8, 6), ribbon)); knot.position.y = hgt + 0.06;
+    g.scale.setScalar(1.15);
     return g;
   }
   if (kind === 'part') {

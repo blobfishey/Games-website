@@ -29,13 +29,17 @@ export const ACTIONS = {
     ['block', 'Put a block down', ['KeyB']],
     ['drink', 'Drink almond water', ['KeyQ']],
     ['tnt', 'Throw TNT', ['KeyG']],
-    ['drop', 'Put down what you\'re carrying (a part)', ['KeyX']],
+    ['drop', 'Put down what you\'re carrying (a part, the cash box)', ['KeyX']],
     ['grab', 'Pick up an object · put it down where the ghost is', ['KeyV']],
     ['toss', 'Throw the object you\'re carrying (a click does too)', ['KeyT']],
     ['ping', 'Ping for your team', ['KeyZ']],
     ['getup', 'Get up when he swats you (mash it)', ['Space']],
     ['gear', 'Use your ability (hold it for the laptop)', ['KeyH']],
     ['nvg', 'Night vision goggles on / off (if that\'s your ability)', ['KeyN']],
+    ['vote', 'The Turncoat: call a vote (then a number key picks, 0 skips)', ['KeyY']],
+    ['tcCut', 'The Turncoat (if it\'s you): ✂️ cut the breaker you\'re at', ['Digit1']],
+    ['tcMark', 'The Turncoat (if it\'s you): 🎯 mark who you\'re looking at for him', ['Digit2']],
+    ['tcJam', 'The Turncoat (if it\'s you): 🔧 jam the gun of who you\'re looking at', ['Digit3']],
     ['list', "Who's left (hold)", ['Tab']],
   ],
   verity: [
@@ -44,7 +48,7 @@ export const ACTIONS = {
     ['left', 'Crawl left', ['KeyA', 'ArrowLeft']],
     ['right', 'Crawl right', ['KeyD', 'ArrowRight']],
     ['lunge', 'Lunge', ['ShiftLeft', 'ShiftRight']],
-    ['sabotage', 'Smash a breaker', ['KeyQ']],
+    ['sabotage', 'Smash a breaker (Cashout: hold it at the cashout to steal)', ['KeyQ']],
     ['flicker', 'Flicker the lights', ['KeyE']],
     ['ghost', 'Send your ghost', ['KeyR']],
     ['noclip', 'Noclip through a wall', ['Space']],
@@ -54,6 +58,7 @@ export const ACTIONS = {
     ['boxes', 'Parcels · climb in / out', ['KeyB']],
     ['special', "Your type's special (Falsity's disguise, the Lord's copies)", ['KeyF']],
     ['taunt', 'Taunt', ['KeyT']],
+    ['mirror', 'Step through a mirror (The Other Side)', ['KeyG']],
     ['camera', 'First / third person', ['KeyV']],
     ['map', 'Big map', ['KeyM']],
     ['list', "Who's left (hold)", ['Tab']],
@@ -68,6 +73,19 @@ export const ACTIONS = {
     ['gsLaser', 'Gunsmith: laser test on / off', ['KeyL']],
     ['gsLook', 'Gunsmith: look through the sight', ['KeyV']],
     ['gsView', 'Gunsmith: put the view back', ['Digit0']],
+  ],
+  // 🧗 Parkour practice (parkour/client.js; its own ⌨️ Keys in its pause screen). A left click always punches too.
+  parkour: [
+    ['forward', 'Forward', ['KeyW', 'ArrowUp']],
+    ['back', 'Back', ['KeyS', 'ArrowDown']],
+    ['left', 'Left', ['KeyA', 'ArrowLeft']],
+    ['right', 'Right', ['KeyD', 'ArrowRight']],
+    ['jump', 'Jump', ['Space']],
+    ['sprint', 'Sprint (hold; never runs out)', ['ShiftLeft', 'ShiftRight']],
+    ['punch', 'Punch (a left click does too)', ['KeyF']],
+    ['camera', 'First / third person', ['KeyV']],
+    ['fly', 'Staff: fly on / off', ['KeyE']],
+    ['down', 'Staff, flying: down (Jump goes up)', ['KeyQ']],
   ],
 };
 
@@ -90,6 +108,10 @@ export function loadKeys() {
         const k = saved && saved[side] && saved[side][id];
         if (Array.isArray(k) && k.length && k.every((c) => typeof c === 'string' && c && !RESERVED.has(c))) out[side][id] = k.slice(0, 3);
       }
+      // (an action that's new since they saved: its default key only if nothing of theirs is on it already)
+      if (!saved || !saved[side]) continue;
+      const theirs = new Set(Object.keys(out[side]).filter((id) => saved[side][id]).flatMap((id) => out[side][id]));
+      for (const id of Object.keys(out[side])) if (!saved[side][id]) { const free = out[side][id].filter((c) => !theirs.has(c)); if (free.length) out[side][id] = free; }
     }
   } catch { /* (none saved, or storage is off: the defaults) */ }
   return out;

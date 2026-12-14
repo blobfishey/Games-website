@@ -14,6 +14,7 @@ const TABS = [
   ['troll', '😈', 'Troll zone'],
   ['tools', '🧩', 'Game tools'],
   ['settings', '⚙️', 'Settings'],
+  ['lag', '📶', 'Lag'],
   ['log', '📜', 'Audit log'],
 ];
 
@@ -73,7 +74,7 @@ export function StaffView({ navigate }) {
     clear(content);
     live = h('div.staff-live');
     liveRender = null;
-    const views = { dashboard, rooms, computers, players, troll, tools, settings, log };
+    const views = { dashboard, rooms, computers, players, troll, tools, settings, lag, log };
     views[tab]();
     renderLive();
   }
@@ -125,6 +126,28 @@ export function StaffView({ navigate }) {
   function computers() {
     add(content, head('🖥️ Computers', 'Every computer in rooms that use helper computers: how powerful it is, whether its player agreed to help, and who\'s drawing for whom. Only staff see this.'));
     stopTab = computersTab(content);
+  }
+
+  // ------------------------------------------------------ lag (what the lag checks found: server core/Lag.js)
+  function lag() {
+    const list = h('div');
+    const load = async () => {
+      const res = await net.request('staff:lagReports', {});
+      clear(list);
+      if (!res.ok) return;
+      if (!res.reports.length) { list.append(h('div.empty', h('div.big', '📶'), 'No lag reports yet. A player whose ping stays high is asked to run a check; what it finds shows here.')); return; }
+      for (const r of res.reports) {
+        const c = r.client || {};
+        const s = r.server || {};
+        list.append(h('div.card.card-pad', { style: { marginBottom: '10px' } },
+          h('div', h('b', `${r.name}: ${r.cause}`), h('span.muted', ` · ${new Date(r.at).toLocaleString()}${r.game ? ` · ${r.game}` : ''}`)),
+          h('div', { style: { margin: '4px 0' } }, r.summary),
+          h('div.hint', Object.entries({ ...c, ...s }).map(([k, v]) => `${k} ${v}`).join(' · '))));
+      }
+    };
+    add(content, head('📶 Lag', 'Why someone\'s ping was high. Times in ms. ping: over the game\'s connection; http: a separate request; lighter: ping while sent fewer updates; mainLag/frame: how busy their computer was; held/behindMs: updates the server held back for them; route: how they got here.'),
+      h('button.btn.btn-sm', { onclick: load, style: { marginBottom: '10px' } }, 'Refresh'), list);
+    load();
   }
 
   // ---------------------------------------------------------- rooms
@@ -272,6 +295,60 @@ export function StaffView({ navigate }) {
     // Rendered once (not live) so typing isn't wiped by refreshes.
     const root = h('div');
     add(content, head('⚙️ Settings', 'Sign-in, staff access, and data.'), root);
+    {
+      // the season (server/core/Season.js): winter's colours, decorations, music, and in Run from Verity snow, presents
+      // and the Christmas hat. Everyone connected follows at once; a round already going keeps what it started with.
+      const box = h('div');
+      const show = () => {
+        const on = Boolean(store.state.season && store.state.season.id);
+        clear(box);
+        add(box,
+          h('p', on ? '🎄 On: red, green and white everywhere, decorations, Christmas music, and in Run from Verity snow on every level, presents to find and the 🎅 Christmas hat in Upgrade Development.' : '⚪ Off: the site and the games as they always are.'),
+          h(`button.btn.btn-sm${on ? '' : '.btn-primary'}`, {
+            onclick: async () => {
+              const r = await staff.settings('season', { on: !on, id: 'winter' });
+              if (r.ok && r.season) store.set({ season: r.season });
+            },
+          }, on ? 'Turn the winter season off' : 'Turn the winter season on'));
+      };
+      cleanups.push(store.on('season', show));
+      add(root, h('div.card.card-pad', { style: { marginBottom: '16px' } },
+        h('h3', '❄️ Winter season'),
+        h('p.hint', 'For everyone, straight away (no refresh). A round already going keeps what it started with; the next round follows. Off, nobody loses anything: hats bought stay theirs and come back when it\'s on again.'),
+        box));
+      show();
+    }
+    {
+      // 🧗 Run from Verity parkour practice (server/core/Parkour.js): open or closed, its money limits (all off to
+      // start: blank is no limit), the knock-off reward, and resetting its leaderboard
+      const box = h('div');
+      const FIELDS = [['dayMoney', 'Money a day ($)'], ['runMoney', 'Money a run ($)'], ['dayJumps', 'Paid jumps a day'], ['runJumps', 'Paid jumps a run'], ['knockPay', 'Knock-off reward ($)'], ['knockDay', 'Paid knock-offs a day']];
+      const show = async (r0 = null) => {
+        const r = r0 && r0.ok ? r0 : await staff.settings('parkour', { op: 'get' });
+        const P = r && r.parkour;
+        clear(box);
+        if (!P) { add(box, h('p.muted', 'Not running on this server.')); return; }
+        const inputs = {};
+        add(box,
+          h('p', P.open ? `✅ Open · ${P.live} playing now` : '⛔ Closed: nobody can practise (the buttons say so).'),
+          h(`button.btn.btn-sm${P.open ? '' : '.btn-primary'}`, { onclick: async () => show(await staff.settings('parkour', { op: 'open', on: !P.open })) }, P.open ? 'Close parkour practice' : 'Open parkour practice'),
+          h('div.settings-form', { style: { marginTop: '12px' } }, FIELDS.map(([k, label]) => {
+            inputs[k] = h('input.input', { type: 'number', min: 0, placeholder: k === 'knockPay' ? '0' : 'no limit', value: P.limits[k] == null ? '' : P.limits[k] });
+            return h('div.setting', h('label.label', label), inputs[k]);
+          })),
+          h('div.row', { style: { gap: '8px', marginTop: '8px' } },
+            h('button.btn.btn-sm.btn-primary', { onclick: async () => show(await staff.settings('parkour', { op: 'set', limits: Object.fromEntries(FIELDS.map(([k]) => [k, inputs[k].value.trim()])) })) }, 'Save limits'),
+            h('button.btn.btn-sm.btn-danger', {
+              onclick: async () => { if (await confirm('Reset the parkour leaderboard?', 'Everyone\'s best goes (a backup is saved to data/ first).', 'Reset')) show(await staff.settings('parkour', { op: 'resetBoard' })); },
+            }, 'Reset leaderboard')),
+          P.board.length ? h('p.hint', `Top: ${P.board.slice(0, 5).map((b) => `${b.name} ${b.score}`).join(' · ')}`) : h('p.hint', 'No scores yet.'));
+      };
+      add(root, h('div.card.card-pad', { style: { marginBottom: '16px' } },
+        h('h3', '🧗 Parkour practice (Run from Verity)'),
+        h('p.hint', '$1 a jump, +$1 every 10 jumps; $10 for knocking someone off. Blank boxes are no limit (all off to start). Days go by this server\'s clock.'),
+        box));
+      show();
+    }
     {
       // the internet link (ngrok): for people whose devices can't reach this computer over the Wi-Fi
       const box = h('div');

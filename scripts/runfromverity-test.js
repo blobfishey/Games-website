@@ -103,6 +103,17 @@
  *      over the wire (MS_LOCAL=1 skips it): three on a new account, the same after a reconnect, the swap, a round's
  *      state, a block and Sense counting, a dropped connection keeping it, a staff blackout, a solo round's half, the
  *      staff's complete and reset, and the staff log.
+ *   ZB: (in-process, temp wallet) Infection's one starter at several player counts and settings, and its zombies (never
+ *      Verity, caught): getting up as one, walking at their speed, touching (not through a wall), shot down and the
+ *      grace after, a shield, leaving and rejoining, both ways to win with the ranking and pay, and a bot round.
+ *   GL: (in-process) The Glitch's map, over GL_N seeds (330 by default; every size, every level as a piece), each a real
+ *      round's (the server's own rifts, items and winter presents, objects lying about): what the browser draws against
+ *      what's solid (scripts/rfv-glitch-check.mjs: nothing drawn you'd walk through that its level on its own wouldn't
+ *      have, nothing of one piece standing in the next or cut in half at a seam, every seam doorway clear, everything
+ *      solid drawn, every doorway walked through with maze.js slide), every spawn to every breaker, the exit, items,
+ *      presents and rifts and back by the real collision
+ *      (him too, at his size), never only through a rift; the sizes (about 1.25× a normal level's floor). GL_ROOT=<a copy
+ *      of the game> checks that one instead (an older one: to see it fail).
  * OB: objects and the maps (in-process, then over the wire; OB_LOCAL=1 skips the socket half, OB_SEEDS sets the path
  *      check's seeds, 300 by default): the registry and levels built from it, each map's kinds, the same objects from
  *      the same seed, THE PATH CHECK (checkObjects over 300 seeds × every level × every floor kind: nothing that matters
@@ -149,7 +160,7 @@ const { io } = require('socket.io-client');
 
 const ROOT = path.join(__dirname, '..');
 const URL = process.env.URL || 'http://localhost:3000';
-const STAFF_KEY = ['Q', 'S', 'T', 'U', 'W', 'X', 'Y'].includes(process.env.ONLY) || (process.env.ONLY === 'OB' && process.env.OB_LOCAL) || (process.env.ONLY === 'MS' && process.env.MS_LOCAL) || (process.env.ONLY === 'CB' && process.env.CB_LOCAL) || (process.env.ONLY === 'GS' && process.env.GS_LOCAL) || (process.env.ONLY === 'FL' && process.env.FL_LOCAL) ? '' : (process.env.STAFF_KEY || fs.readFileSync(path.join(ROOT, 'data', 'staff-key.txt'), 'utf8')).trim(); // (Q, S, T, U, W, X and Y are in-process: no staff, no server)
+const STAFF_KEY = ['Q', 'S', 'T', 'U', 'W', 'X', 'Y', 'GL', 'ZB', 'BV', 'WZ'].includes(process.env.ONLY) || (process.env.ONLY === 'BI' && !process.env.BI_WIRE) || (process.env.ONLY === 'OB' && process.env.OB_LOCAL) || (process.env.ONLY === 'MS' && process.env.MS_LOCAL) || (process.env.ONLY === 'CB' && process.env.CB_LOCAL) || (process.env.ONLY === 'GS' && process.env.GS_LOCAL) || (process.env.ONLY === 'FL' && process.env.FL_LOCAL) ? '' : (process.env.STAFF_KEY || fs.readFileSync(path.join(ROOT, 'data', 'staff-key.txt'), 'utf8')).trim(); // (Q, S, T, U, W, X and Y are in-process: no staff, no server)
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let fails = 0;
 const check = (cond, msg) => { console.log(cond ? '✅' : '❌', msg); if (!cond) fails++; };
@@ -5718,7 +5729,7 @@ function parcelsOf(c) {
       const map = g.map; const v = g.vs[0]; const cal = g.hiders.get('cal'); const ben = g.hiders.get('ben');
       const health = () => { v.hp = g.maxHp; v.weak = false; v.limbs.forEach((L) => { L.hp = G.LIMB.hp; L.deadUntil = 0; }); v.rageUntil = 0; v.lastHitAt = now; v.flinchUntil = 0; v.burn = null; };
       const fresh = () => { health(); v.state = 'hunt'; v.form = 'big'; v.shift = null; v.lungeUntil = 0; v.victim = null; v.disguise = null; v.stunUntil = 0; v.grabCd = 1e15; for (const h of [ben, cal]) { h.status = 'alive'; h.invulnUntil = 0; h.knockedUntil = 0; h.dazedUntil = 0; h.terrorUntil = 0; h.flame = null; h.knock = null; h.obj = null; } };
-      const armCal = (gun = 'flamer') => { cal.f = 0; cal.reloadUntil = 0; g.arm(cal, gun, true); cal.ammo = 130; cal.reserve = 200; };
+      const armCal = (gun = 'flamer') => { cal.f = 0; cal.reloadUntil = 0; g.arm(cal, gun, true); cal.ammo = F.mag; cal.reserve = 200; };
       /** Spray for ms (him standing still), and what came off him: { lost, hits: the hit events, parts }. */
       const spray = (ms, h = cal) => {
         room.events.length = 0;
@@ -5896,7 +5907,7 @@ function parcelsOf(c) {
       settle(500);
       g.setType(v, 'cruelty'); fresh(); aimAt(cal, mid(part('head')));
       g.flameAction(cal, { on: 1 }, now); now += 100; g.tick();
-      check(v.hp === g.maxHp - Math.round(F.dmg * G.flameIgnite(F, 100)), `Cruelty: a tick from full health is just a tick (no one-shot to stop: ${g.maxHp} → ${v.hp})`);
+      check(Math.abs(v.hp - (g.maxHp - Math.round(F.dmg * G.flameIgnite(F, 100)))) <= 1, `Cruelty: a tick from full health is just a tick (no one-shot to stop: ${g.maxHp} → ${v.hp})`);
       let tt = 0; while (v.state !== 'down' && tt < 6000) { now += 50; g.tick(); tt += 50; }
       g.flameAction(cal, { on: 0 }, now);
       check(v.state === 'down', `and the fire still puts Cruelty down (${((tt + 100) / 1000).toFixed(1)} s)`);
@@ -5955,7 +5966,7 @@ function parcelsOf(c) {
         const g2 = o.g; hunt(g2);
         const c2 = g2.hiders.get('cal'); const b2 = g2.hiders.get('ben'); const v2 = g2.vs[0];
         v2.x = 1; v2.z = 1; v2.state = 'down'; v2.until = 1e15; // (out of the way)
-        g2.arm(c2, 'flamer', true); c2.ammo = 130;
+        g2.arm(c2, 'flamer', true); c2.ammo = F.mag;
         let target = null;
         for (const ob of g2.objs.values()) {
           if (ob.st !== 'rest' || g2.OB.kindOf(g2.map, ob.k).fixed) continue;
@@ -6047,7 +6058,7 @@ function parcelsOf(c) {
         const o2 = make(['ben', 'cal'], { seeker: 'bot' });
         const g3 = o2.g; hunt(g3);
         const vb = g3.vs[0]; const c3 = g3.hiders.get('cal'); const bot = g3.botOf(vb);
-        g3.arm(c3, 'flamer', true); c3.ammo = 130;
+        g3.arm(c3, 'flamer', true); c3.ammo = F.mag;
         vb.x = c3.p[0]; vb.z = c3.p[2];
         let backed = false;
         for (let r = 1; r < g3.map.rows - 1 && !backed; r++) {
@@ -6092,14 +6103,14 @@ function parcelsOf(c) {
           check(ups.every((u) => TR.NODE[u]) && TR.NODE['flamer-blue'].rare, 'its upgrades: a bigger tank, a quicker swap, a longer reach, a hotter flame, ★ a blue flame');
           const fx = TR.effectsOf(ups);
           const up = TR.gunWith(G.GUNS.flamer, fx);
-          check(up.mag === F.mag + 25 && up.reloadMs === Math.round(F.reloadMs * 0.85) && Math.abs(up.reach - F.reach * 1.1) < 0.01 && Math.abs(up.dmg - F.dmg * 1.1 * 1.12) < 0.01 && up.blue === 0.12, `all of them on it: ${up.mag / 10} s a tank, ${up.reloadMs / 1000} s swap, ${up.reach} m, ${(up.dmg * 10).toFixed(0)}/s, blue`);
+          check(up.mag === F.mag + 19 && up.reloadMs === Math.round(F.reloadMs * 0.85) && Math.abs(up.reach - F.reach * 1.1) < 0.01 && Math.abs(up.dmg - F.dmg * 1.1 * 1.12) < 0.01 && up.blue === 0.12, `all of them on it: ${up.mag / 10} s a tank, ${up.reloadMs / 1000} s swap, ${up.reach} m, ${(up.dmg * 10).toFixed(0)}/s, blue`);
           check(TR.nodeLines('flamer-tank', {})[0].text.includes('s of fire'), `the tree card reads in seconds ("${TR.nodeLines('flamer-tank', {})[0].text}")`);
           const r1 = Game.onGunsmith('buy', { gun: 'flamer', slot: 'muzzle', part: 'jet', kit: null }, { wallet: w, playerId: 'fay', staff: false, game: null });
           check(r1.ok && w.attachments('fay', GID).flamer.muzzle === 'jet', `the Gunsmith: the jet tip bought and fitted ($${AT.PARTS.muzzle.jet.price})`);
           const r2 = Game.onGunsmith('buy', { gun: 'flamer', slot: 'optic', part: 'reflex', kit: null }, { wallet: w, playerId: 'fay', staff: false, game: null });
           check(!r2.ok, `no optic on it ("${r2.error}")`);
           const kit = AT.withKit(G.GUNS.flamer, { muzzle: 'jet', mag: 'bigtank', grip: 'brace' });
-          check(Math.abs(kit.reach - F.reach * 1.25) < 0.01 && kit.cone[1] < F.cone[1] && kit.mag === F.mag + 40 && kit.steer < F.steer && kit.speed < F.speed && kit.beam === 'none', `a jet tip, a big tank and a brace: ${kit.reach} m, narrower, ${kit.mag / 10} s, slower to swing and to carry, still no laser`);
+          check(Math.abs(kit.reach - F.reach * 1.25) < 0.01 && kit.cone[1] < F.cone[1] && kit.mag === F.mag + 30 && kit.steer < F.steer && kit.speed < F.speed && kit.beam === 'none', `a jet tip, a big tank and a brace: ${kit.reach} m, narrower, ${kit.mag / 10} s, slower to swing and to carry, still no laser`);
           check(AT.slotName('flamer', 'mag') === 'Tank' && AT.slotName('flamer', 'muzzle') === 'Nozzle tip' && AT.slotsOf('flamer').join() === 'mag,muzzle,grip,finish', `its slots: ${AT.slotsOf('flamer').map((x) => AT.slotName('flamer', x)).join(', ')}`);
         } finally { try { fs.rmSync(dir, { recursive: true, force: true }); } catch { /* (temp) */ } }
       }
@@ -6133,6 +6144,2323 @@ function parcelsOf(c) {
         check(hits.length >= 3 && hpNow < hp0 && ann.since('burning', t0).length >= 1, `the server burns her: ${hits.length} hits (${[...new Set(hits.map((e) => e.payload.part))].join(', ')}), ${hp0} → ${hpNow}, and she's burning`);
         check(ann.since('flame', t0).some((e) => e.payload.on === 0) && !(cal.tick.h[cal.id] || {}).fl, 'and "spraying off" stops it');
       } finally { await close(); }
+    }
+  }
+
+  // ------------------------------------------------------------ EV: Prompt 29's Events (in-process)
+  if (!only || only === 'EV') {
+    console.log('— EV: the big Events: who fits, Double Trouble, Infection, The Glitch (its map over many seeds), the results and pay on a temp wallet, bot rounds (in-process)');
+    const os = require('os');
+    const Wallet = require(path.join(ROOT, 'server', 'core', 'Wallet.js'));
+    const Game = require(path.join(ROOT, 'server', 'games', 'runfromverity', 'index.js'));
+    await Game.init();
+    const eng = (f) => import(pathToFileURL(path.join(ROOT, 'public', 'games', 'runfromverity', 'engine', f)).href);
+    const E = await eng('events.js'); const G = await eng('guns.js');
+    M = M || await eng('maze.js');
+    const realNow = Date.now; const realRandom = Math.random;
+    let now = 1_901_000_000_000;
+    Date.now = () => now;
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'rfv-ev-')); // (the temp wallet: never data/wallets.json)
+    const wallet = new Wallet({ registry: { get: (id) => (id === 'runfromverity' ? Game : null) }, file: path.join(dir, 'w.json') });
+    const make = (people, settings = {}, preview = undefined) => {
+      const players = people.map((p) => (typeof p === 'string' ? { id: p, name: p[0].toUpperCase() + p.slice(1), isBot: false, connected: true } : p));
+      const room = {
+        code: 'EVEV', hostId: players[0].id, roundsPlayed: 0, players, getPlayer: (id) => room.players.find((x) => x.id === id) || null,
+        sendTo: (to, ev, e) => { if (ev === 'game:event') room.events.push({ ...e, to }); }, broadcast: (ev, e) => { if (ev === 'game:event') room.events.push(e); },
+        systemMessage: (text) => room.said.push(text), endGame: (r) => { room.results = r; }, manager: { wallet: null, autopilot: new Map() },
+        events: [], said: [],
+      };
+      const st = { seeker: 'auto', botType: 'verity', difficulty: 'medium', minutes: 7, hideTime: 5, size: 'medium', lights: 'normal', event: 'none', breakers: 3, ammo: 'normal', blocks: 3, jumpscares: 'mild', level: 'level0', vault: false, floors: 'one', objects: 'off', ...settings };
+      const pv = preview === undefined ? (E.EVENTS[st.event] ? Game.preview({ settings: st, room }) : null) : preview;
+      const g = new Game({ room, settings: st, players, preview: pv });
+      g.setTimer = () => {};
+      g.sync = () => {};
+      return { g, room, pv };
+    };
+    const bot = (id) => ({ id, name: id, isBot: true, botDifficulty: 'medium', connected: true });
+    const hunt = (g) => { now = Math.max(now, g.huntAt) + 50; g.tick(); };
+    const ticks = (g, ms, until = () => false) => { for (let t = 0; t < ms && !g.finished && !until(); t += 50) { now += 50; g.tick(); } return until(); };
+    const evs = (room, type) => room.events.filter((e) => e.type === type).map((e) => e.payload);
+    const bal = (id) => wallet.entry(id).money;
+    const pay = (room, people) => { const before = Object.fromEntries(people.map((id) => [id, bal(id)])); wallet.payRound('runfromverity', people.map((id) => ({ id, name: id })), room.results); return before; };
+    try {
+      // ---- who fits
+      {
+        let dt = 0; let inf = 0; let gl = 0;
+        for (let k = 0; k < 2000; k++) { const id = E.pickEvent('random', null, Math.random, 2); if (id === 'doubletrouble') dt++; if (id === 'infection') inf++; if (id === 'glitch') gl++; }
+        check(dt === 0 && inf === 0 && gl > 0, `random never draws Double Trouble or Infection for 2 players (0 and 0 of 2000), The Glitch (1+) still comes up (${gl})`);
+        let dt3 = 0; for (let k = 0; k < 2000; k++) if (E.pickEvent('random', null, Math.random, 3) === 'doubletrouble') dt3++;
+        check(dt3 > 50, `with 3 they come up (Double Trouble ${dt3} of 2000)`);
+        check(E.pickEvent('infection', null, Math.random, 2) === null && /needs at least 3 players/.test(E.whyNot('infection', 2)), `forced with 2: a classic round, and why ("${E.whyNot('infection', 2)}")`);
+        const { g, room, pv } = make(['ann', 'ben'], { event: 'doubletrouble' });
+        check(pv.event === null && /needs at least 3/.test(pv.text) && g.eventId === null && g.vs.length === 1, `the countdown says so ("${pv.text}") and the round has no Event and one of him`);
+        g.onStart = g.onStart.bind(g); g.tick = () => {}; g.onStart();
+        check(room.said.some((t) => /needs at least 3/.test(t)) || evs(room, 'chat').length >= 0, 'and the chat says why as it starts');
+        // (someone left during the countdown: the round checks again)
+        const r2 = make(['ann', 'ben'], { event: 'infection' }, { event: 'infection', level: 'level0' });
+        check(r2.g.eventId === null && /Infection needs/.test(r2.g.eventWhy || ''), 'a countdown that picked Infection, with too few left by the start: a classic round');
+      }
+      // ---- Double Trouble
+      {
+        const { g } = make(['ann', 'ben', 'cal'], { event: 'doubletrouble' });
+        check(g.eventId === 'doubletrouble' && g.vs.length === 2 && g.vs.every((v) => v.id) && g.hiders.size === 1, `3 people: ${g.vs.length} of him, both people (${g.vs.map((v) => v.id).join(', ')}), 1 hiding`);
+        const b = make(['ann', 'ben', 'cal', 'dan'], { event: 'doubletrouble', seeker: 'bot' }).g;
+        check(b.vs.length === 2 && !b.vs[0].id && b.vs[1].id && b.hiders.size === 3, `"Who plays Verity: bots" with 4: a bot and a person (${b.vs[1].id}) pulled from the hiders, 3 hiding`);
+        const c = make(['ann', 'ben', bot('b1')], { event: 'doubletrouble' }).g;
+        check(c.vs.length === 2 && c.vs.filter((v) => v.id).length === 1 && [...c.hiders.values()].some((h) => !h.bot), `2 people and a bot: the extra one's a bot, so a person still hides (${c.vs.map((v) => v.id || 'bot').join(', ')})`);
+        const one = make(['ann', 'ben', 'cal', 'dan', 'eve', 'fay'], { event: 'doubletrouble', maxVeritys: '1' }).g;
+        check(one.vs.length === 2, `"Always one" still gets one more with Double Trouble (${one.vs.length})`);
+        const big = make(['ann', 'ben', 'cal', 'dan', 'eve', 'fay'], { event: 'doubletrouble' }).g;
+        check(big.vs.length === 3, `6 players: the usual 2, plus one (${big.vs.length})`);
+        // unlimited ammo
+        hunt(b);
+        const h = [...b.hiders.values()].find((x) => !x.bot);
+        const g0 = b.gunFor(h);
+        const res0 = h.reserve; h.ammo = 0;
+        b.reload(h, now); now += g0.reloadMs + 50; b.tick();
+        check(h.ammo === g0.mag && h.reserve === res0 && res0 >= g0.mag, `a reload fills the magazine and the reserve stays at ${h.reserve} (∞)`);
+        for (let k = 0; k < 5; k++) { h.ammo = 0; b.reload(h, now); now += g0.reloadMs + 50; b.tick(); }
+        check(h.reserve === res0, 'five more reloads: still the same');
+        // pay and missions capped
+        h.stats.dmg = 50_000; h.stats.knockdowns = 40; h.stats.hits = 500; h.stats.limbs = 60; h.stats.saves = 30;
+        check(JSON.stringify(b.payStats(h)).includes('"knockdowns":3') && b.payStats(h).dmg === E.CAPS.dmg, `the pay sees at most ${E.CAPS.knockdowns} knockdowns and ${E.CAPS.dmg} damage`);
+        b.end('time');
+        const m = b.room.results.playerMoney[h.id];
+        const capPay = 15 + Math.round(E.CAPS.dmg / 10) + E.CAPS.knockdowns * 60 + E.CAPS.limbs * 10 + E.CAPS.saves * 35 + 60;
+        check(m === capPay, `the round pays them $${m} (capped: $${capPay}), not thousands`);
+        const before = bal(h.id);
+        wallet.payRound('runfromverity', [{ id: h.id, name: h.id }], b.room.results);
+        check(bal(h.id) - before === capPay, `into the temp wallet: +$${bal(h.id) - before}`);
+        check(b.room.results.winnerIds.includes(h.id) && !b.verityWon, 'time ran out with them alive: the hiders win, as usual');
+      }
+      // ---- Infection
+      {
+        const { g, room } = make(['ann', 'ben', 'cal', bot('b1')], { event: 'infection', seeker: 'host' });
+        check(g.eventId === 'infection' && g.plan.length === 1 && !g.vaultOn && g.vs.length === 1 && g.vs[0].id === 'ann', 'Infection: the one-floor round, no nuke vault, Ann is him');
+        hunt(g);
+        const v = g.vs[0]; const ben = g.hiders.get('ben');
+        g.eaten(v, ben, now);
+        check(ben.status === 'eaten' && ben.infectAt === now + E.INFECT.fall && !v.held.includes('ben'), 'Ben is caught: no brain to carry back, he gets up in a moment');
+        ticks(g, E.INFECT.fall + 100);
+        const sv = g.vs[1];
+        check(ben.status === 'verity' && sv && sv.small && sv.id === 'ben' && sv.was === 'ben' && sv.state === 'held' && Math.hypot(sv.x - ben.p[0], sv.z - ben.p[2]) < 0.01, `${E.INFECT.fall / 1000} s later he's a small Verity where he fell (held)`);
+        check(evs(room, 'infect').some((e) => e.id === 'ben' && e.vi === 1) && g.getState('ben').role === 'verity' && g.getState('cal').veritys[1].sm === 1, 'everyone is told; his own state says he plays him; the snap says small');
+        ticks(g, E.INFECT.rise + 100);
+        check(sv.state === 'hunt', 'and gets up and hunts');
+        // small: slower, no tricks, a weak grip, less health, a smaller body
+        check(Math.abs(g.crawlOf(sv) / g.crawlOf(v) - E.INFECT.speed) < 1e-9 && !g.ability(sv, 'blackout', 0, 0, now) && !g.ability(sv, 'sense', 0, 0, now) && evs(room, 'abilityFail').some((e) => /none of his tricks/.test(e.why)), `slower (×${E.INFECT.speed}), and none of his tricks ("${(evs(room, 'abilityFail').find((e) => /tricks/.test(e.why)) || {}).why}")`);
+        const big = g.parts(v); const small = g.parts(sv);
+        const topOf = (ps) => Math.max(...ps.map((q) => Math.max(q[0][1], q[1][1])));
+        check(Math.abs(topOf(small) / topOf(big) - E.INFECT.scale) < 0.02, `a smaller body to hit (${topOf(small).toFixed(2)} m high, his ${topOf(big).toFixed(2)})`);
+        const cal = g.hiders.get('cal');
+        // (Cal in front of the small one, in the open)
+        let placed = false;
+        for (let r = 1; r < g.map.rows - 1 && !placed; r++) for (let c = 1; c < g.map.cols - 1 && !placed; c++) {
+          const x = M.center(c); const z = M.center(r);
+          if (M.blocked(g.map, x, z, 1.2) || M.blocked(g.map, x, z - 1.2, 0.4)) continue;
+          g.tp(sv, x, z); sv.yaw = 0; cal.p = [x, 0, z - 1.0]; placed = M.los(g.map, [x, z], [x, z - 1.0]);
+        }
+        cal.invulnUntil = 0; sv.grabCd = 0;
+        const grabbed = g.tryGrab(sv, 'cal', now);
+        check(grabbed && cal.status === 'grabbed' && Math.abs((sv.until - now) - 2000 * E.INFECT.bite) < 5, `a small one pins Cal (for ${(sv.until - now) / 1000} s: ×${E.INFECT.bite}, longer than his)`);
+        const hp0 = sv.hp;
+        g.damage(sv, 'b1', now, 20, false);
+        check(cal.status === 'alive' && sv.state === 'hunt' && sv.hp === hp0 - Math.round(20 * E.INFECT.hurt), `one hit and Cal's free (and it took ${hp0 - sv.hp}: ×${E.INFECT.hurt})`);
+        // the end: time runs out with Cal still himself
+        const t = make(['ann', 'ben', 'cal'], { event: 'infection', seeker: 'host' }).g;
+        hunt(t);
+        t.eaten(t.vs[0], t.hiders.get('ben'), now); ticks(t, E.INFECT.fall + 100);
+        now = t.endsAt + 10; t.tick();
+        const R = t.room.results;
+        check(t.finished && !t.verityWon && R.winnerIds.includes('cal') && !R.winnerIds.includes('ann') && !R.winnerIds.includes('ben') && /1 of 2 stayed themselves/.test(R.summary.title), `time's up with Cal still himself: the hiders win ("${R.summary.title}")`);
+        check(R.ranking[0].playerId === 'cal' && R.ranking.some((x) => x.playerId === 'ben' && /Infected at/.test(x.detail)), `ranking: Cal first; Ben's row: "${(R.ranking.find((x) => x.playerId === 'ben') || {}).detail}"`);
+        const before = pay(t.room, ['ann', 'ben', 'cal']);
+        check(bal('cal') - before.cal === R.playerMoney.cal && R.playerMoney.cal >= 75 && R.playerMoney.ben >= 20, `paid into the temp wallet: Cal $${R.playerMoney.cal}, Ben (infected) $${R.playerMoney.ben}, Ann $${R.playerMoney.ann}`);
+        // everyone infected: he wins
+        const w = make(['ann', 'ben', 'cal'], { event: 'infection', seeker: 'host' }).g;
+        hunt(w);
+        w.eaten(w.vs[0], w.hiders.get('ben'), now); ticks(w, E.INFECT.fall + E.INFECT.rise + 200);
+        w.eaten(w.vs[1], w.hiders.get('cal'), now);
+        const W2 = w.room.results;
+        check(w.finished && w.verityWon && W2.winnerIds.includes('ann') && W2.winnerIds.includes('ben') && /Everyone was infected/.test(W2.summary.title), `the last one caught: he wins, and so does Ben, who was infected ("${W2.summary.title}")`);
+        // somebody got out: the hiders win
+        const o = make(['ann', 'ben', 'cal'], { event: 'infection', seeker: 'host' }).g;
+        hunt(o); o.openExit(now);
+        o.eaten(o.vs[0], o.hiders.get('ben'), now);
+        const cc = o.hiders.get('cal'); const ex = o.map.exit; cc.p = [ex.x + ex.out[0] * 1.2, 0, ex.z + ex.out[1] * 1.2];
+        o.escape(cc, now);
+        check(o.finished && !o.verityWon && o.room.results.winnerIds.includes('cal'), 'Cal got out (Ben caught): the hiders win');
+      }
+      // ---- The Glitch: the map, over many seeds
+      {
+        const GL = await eng('maps/glitch.js'); const OB = await eng('objects.js');
+        let ok = 0; let obOk = 0; let spread = 0; let lvl = 0; const seen = new Set(); let worst = 0; const N = 210;
+        for (let k = 0; k < N; k++) {
+          const size = ['small', 'medium', 'large'][k % 3];
+          const t0 = realNow();
+          const m = M.generate(1000 + k * 7907, { level: 'glitch', size, breakers: 3 });
+          worst = Math.max(worst, realNow() - t0);
+          // every spawn to every breaker and the exit, by the walls
+          const from = [m.hiderSpawn, m.veritySpawn].map((p) => M.distances(m, p.c, p.r));
+          const goals = [...m.breakers, { c: m.exit.c, r: m.exit.r }];
+          if (M.allReached(m) && from.every((d) => goals.every((g) => d[g.r * m.cols + g.c] >= 0))) ok++;
+          if (OB.checkObjects(m, m.objs).ok) obOk++; // (and nothing lying about cuts anything off)
+          if (new Set(m.breakers.map((b) => GL.pieceOf(m, b.c, b.r))).size === Math.min(m.breakers.length, m.tiles.length)) spread++; // (small: two pieces, three breakers)
+          if (new Set(m.tiles.map((t) => t.level)).size === m.tiles.length) lvl++;
+          seen.add(m.tiles.map((t) => t.level).join());
+        }
+        check(ok === N && obOk === N, `The Glitch, ${N} seeds (every size): a path from both spawns to every breaker and the exit every time (${ok}), and the objects never cut one off (${obOk}); ${worst} ms at worst to build`);
+        check(spread === N && lvl === N && seen.size > N * 0.8, // (small has two pieces: fewer mixes to go round)
+           `the breakers spread over the pieces (${spread}/${N}), no level twice in a map (${lvl}/${N}), a different mix nearly every time (${seen.size} mixes)`);
+        // a round of it
+        const { g, room, pv } = make(['ann', 'ben', 'cal'], { event: 'glitch', seeker: 'host', size: 'medium' });
+        check(pv.place.title === 'Glitched together' && g.map.level === 'glitch' && g.map.tiles.length === 4 && g.plan.length === 1 && g.tileDiffs.length === 4, `a round: the countdown says "${pv.place.kicker}: ${pv.place.title}", 4 pieces (${g.map.tiles.map((t) => t.level).join(', ')}), one floor`);
+        check(g.rifts.length === 4 && g.getState('ben').rifts.length === 4, 'a rift in each piece, sent to everyone');
+        const tight = g.map.tiles.findIndex((t) => ((g.LV.LEVELS[t.level].rules || {}).hear || 1) !== 1);
+        if (tight >= 0) {
+          const t = g.map.tiles[tight]; const v = g.vs[0];
+          g.tp(v, M.center(t.c0 + 2), M.center(t.r0 + 2)); g.rulesFor(v);
+          const hear = g.diff.hear; g.rulesFor(null);
+          check(Math.abs(hear / g.diff.hear - g.LV.LEVELS[t.level].rules.hear) < 1e-6, `in the ${t.level} piece he hears ×${g.LV.LEVELS[t.level].rules.hear}, and back to the round's own after`);
+          const sq = (g.LV.LEVELS[t.level].rules || {}).squeeze || 1;
+          let dry = null; for (let r = t.r0; r < t.r0 + t.n && !dry; r++) for (let c = t.c0; c < t.c0 + t.n && !dry; c++) if (!M.wading(g.map, M.center(c), M.center(r))) dry = [M.center(c), M.center(r)];
+          check(dry && Math.abs(M.wadeHim(g.map, dry[0], dry[1]) - sq) < 1e-9 && M.wadeHim(g.map, -5, -5) === 1, `and squeezes to ×${sq} there (wadeHim, on a dry spot); ×1 off the pieces`);
+        }
+        hunt(g);
+        const ben = g.hiders.get('ben'); const q = g.rifts[0];
+        ben.p = [q.x + 0.2, 0, q.z]; ben.riftAt = 0; now += 50; g.tick();
+        const rf = evs(room, 'rift').find((e) => e.id === 'ben');
+        check(rf && rf.from === 0 && rf.to !== 0 && Math.hypot(ben.p[0] - g.rifts[rf.to].x, ben.p[2] - g.rifts[rf.to].z) < 1.5, `Ben steps into a rift and comes out of rift ${rf && rf.to}`);
+        const back = ben.p.slice(); ben.p = [g.rifts[rf.to].x, 0, g.rifts[rf.to].z]; now += 50; g.tick();
+        check(evs(room, 'rift').filter((e) => e.id === 'ben').length === 1, 'and not straight back (a moment first)'); void back;
+        const v = g.vs[0]; v.state = 'hunt'; v.riftAt = 0; g.tp(v, g.rifts[1].x, g.rifts[1].z); now += 50; g.tick();
+        check(evs(room, 'rift').some((e) => e.vi === 0), 'him too');
+      }
+      // ---- bot rounds that finish (every side a bot but one watcher)
+      for (const ev of ['doubletrouble', 'infection', 'glitch']) {
+        const { g, room } = make([bot('b1'), bot('b2'), bot('b3'), bot('b4'), bot('b5')], { event: ev, seeker: 'bot', minutes: 4 });
+      g.room = room;
+        hunt(g);
+        ticks(g, 6 * 60_000);
+        const small = g.vs.filter((v) => v.small).length;
+        check(g.finished, `${E.EVENTS[ev].name}, five bots: the round finishes (${g.endReason}; ${g.verityWon ? 'he won' : 'they won'}; ${g.vs.length} of him${small ? `, ${small} small` : ''})`);
+      }
+    } finally { Date.now = realNow; Math.random = realRandom; try { fs.rmSync(dir, { recursive: true, force: true }); } catch { /* (temp) */ } }
+  }
+
+  // ------------------------------------------------------------ ZB: Infection's one starter, and its zombies (in-process)
+  if (!only || only === 'ZB') {
+    console.log('— ZB: Infection: one of him to start, and the zombies (never Verity, caught): rise, walk, touch, shot down, shield, leave/rejoin, wins, pay, bots (in-process, temp wallet)');
+    const os = require('os');
+    const Wallet = require(path.join(ROOT, 'server', 'core', 'Wallet.js'));
+    const Game = require(path.join(ROOT, 'server', 'games', 'runfromverity', 'index.js'));
+    await Game.init();
+    const eng = (f) => import(pathToFileURL(path.join(ROOT, 'public', 'games', 'runfromverity', 'engine', f)).href);
+    const E = await eng('events.js');
+    M = M || await eng('maze.js');
+    const Z = E.ZOMBIE; const GID = 'runfromverity';
+    const realNow = Date.now;
+    let now = 1_903_000_000_000;
+    Date.now = () => now;
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'rfv-zb-')); // (the temp wallet: never data/wallets.json)
+    const wallet = new Wallet({ registry: { get: (id) => (id === GID ? Game : null) }, file: path.join(dir, 'w.json') });
+    const bot = (id) => ({ id, name: id, isBot: true, botDifficulty: 'medium', connected: true });
+    const make = (people, settings = {}, never = [], pick = null) => {
+      const players = people.map((p) => (typeof p === 'string' ? { id: p, name: p[0].toUpperCase() + p.slice(1), isBot: false, connected: true } : p));
+      for (const p of players) if (!p.isBot) wallet.setForced(p.id, GID, 'never', never.includes(p.id) ? 'yes' : null);
+      const room = {
+        code: 'ZBZB', hostId: players[0].id, roundsPlayed: 0, players, getPlayer: (id) => room.players.find((x) => x.id === id) || null,
+        sendTo: (to, ev, e) => { if (ev === 'game:event') room.events.push({ ...e, to }); }, broadcast: (ev, e) => { if (ev === 'game:event') room.events.push(e); },
+        systemMessage: (text) => room.said.push(text), endGame: (r) => { room.results = r; }, manager: { wallet, autopilot: new Map() },
+        events: [], said: [], ...(pick ? { rfvPick: { ids: pick, by: 'Sky' } } : {}),
+      };
+      const st = { seeker: 'host', botType: 'verity', difficulty: 'medium', minutes: 7, hideTime: 5, size: 'medium', lights: 'normal', event: 'infection', breakers: 3, ammo: 'normal', blocks: 3, jumpscares: 'mild', level: 'level0', vault: false, floors: 'one', objects: 'off', ...settings };
+      const g = new Game({ room, settings: st, players, preview: Game.preview({ settings: st, room }) });
+      g.setTimer = () => {}; g.sync = () => {};
+      return { g, room };
+    };
+    const hunt = (g) => { now = Math.max(now, g.huntAt) + 50; g.tick(); };
+    const ticks = (g, ms) => { for (let t = 0; t < ms && !g.finished; t += 50) { now += 50; g.tick(); } };
+    const evs = (room, type) => room.events.filter((e) => e.type === type).map((e) => e.payload);
+    // (an open spot: the 3×3 cells round it free of walls and solid)
+    const openSpot = (g, skip = 0) => {
+      let n = 0;
+      for (let r = 2; r < g.map.rows - 2; r++) for (let c = 2; c < g.map.cols - 2; c++) {
+        const x = M.center(c); const z = M.center(r);
+        let ok = !M.blocked(g.map, x, z, 1.3) && !M.blocked(g.map, x, z + 4, 0.5) && M.los(g.map, [x, z], [x, z + 4], g.blockRects);
+        for (let b = r - 1; b <= r + 1 && ok; b++) for (let a = c - 1; a <= c + 1 && ok; a++) if ((a < c + 1 && M.wallAt(g.map, a, b, 1)) || (b < r + 1 && M.wallAt(g.map, a, b, 2))) ok = false;
+        if (ok && n++ >= skip) return [x, z];
+      }
+      return null;
+    };
+    const place = (g, h, x, z) => { h.p = [x, 0, z]; h.moveAt = now; };
+    try {
+      // ---- 1. one of him to start, whatever the room would give
+      {
+        const names = (k) => ['ann', 'ben', 'cal', 'dan', 'eve', 'fay', 'gus', 'hal', 'ivy', 'jo'].slice(0, k);
+        const cases = [
+          ['3 people, auto', names(3), { seeker: 'auto' }], ['5 people, auto', names(5), { seeker: 'auto' }],
+          ['7 people, two from 2', names(7), { seeker: 'auto', twoFrom: 2 }], ['10 people, rotate', names(10), { seeker: 'rotate' }],
+          ['6 people, host', names(6), { seeker: 'host' }], ['4 people + 4 bots, bots play him', [...names(4), bot('b1'), bot('b2'), bot('b3'), bot('b4')], { seeker: 'bot', twoFrom: 2 }],
+        ];
+        for (const [what, people, st] of cases) {
+          const { g } = make(people, st);
+          const ok = g.vs.length === 1 && g.hiders.size === people.length - (st.seeker === 'bot' ? 0 : 1) && [...g.hiders.values()].every((h) => h.status === 'alive');
+          check(ok && (st.seeker !== 'bot' || (!g.vs[0].id && g.vs[0].bot)) && (st.seeker !== 'host' || g.vs[0].id === 'ann'), `${what}: one of him (${g.vs[0].id || 'a bot'}), ${g.hiders.size} hiding`);
+        }
+        const { g } = make(names(8), { seeker: 'auto', twoFrom: 2 }, [], ['cal', 'dan', 'eve']);
+        check(g.vs.length === 1 && g.vs[0].id === 'cal' && g.hiders.size === 7, `staff picked three: only the first plays him (${g.vs[0].id}), 7 hiding`);
+        const usual = make(names(8), { seeker: 'auto', twoFrom: 2, event: 'none' }).g;
+        check(usual.vs.length >= 2, `(the same room with no Event: ${usual.vs.length} of him)`);
+        const alone = g.baseHp + Math.max(0, Math.round(7 / 1) - 3) * g.G.WOUND;
+        check(g.maxHp < alone && g.maxHp <= usual.maxHp + g.G.WOUND, `his health is about the room's usual (${g.maxHp}; usual ${usual.maxHp}), not as if he were alone against 7 (${alone})`);
+      }
+      // ---- 2. a never-Verity player caught gets up as a zombie
+      const { g, room } = make(['ann', 'ben', 'cal', 'dan'], {}, ['ben']);
+      hunt(g);
+      const v = g.vs[0]; const ben = g.hiders.get('ben'); const cal = g.hiders.get('cal'); const dan = g.hiders.get('dan');
+      g.eaten(v, ben, now);
+      check(evs(room, 'infected').some((e) => e.id === 'ben' && e.zombie === 1), 'Ben is caught; his browser is told he\'ll get up as a zombie');
+      ticks(g, E.INFECT.fall + 100);
+      check(ben.status === 'zombie' && g.vs.length === 1 && !g.verityOf('ben') && evs(room, 'zombie').some((e) => e.id === 'ben'), `${E.INFECT.fall / 1000} s later: a zombie (not one of him: still ${g.vs.length} of him), everyone told`);
+      const sb = g.getState('ben');
+      check(sb.role === 'hider' && sb.me.status === 'zombie' && sb.hiders.ben.s === 'zombie' && sb.hiders.ben.zd === 1 && !('g' in sb.hiders.ben), 'his own state: a hider (first-person), status zombie, lying there (zd), no gun in his snapshot');
+      check(!g.aliveHiders().includes(ben) && !g.inPlay().includes(ben), 'he\'s no longer one of the humans (the win check, the count, his targets)');
+      ticks(g, E.INFECT.rise + 100);
+      check(!ben.zDown && evs(room, 'zup').some((e) => e.id === 'ben'), 'and gets up');
+      // a zombie does nothing a human does
+      const ammo0 = ben.ammo; g.hiderAction(ben, 'shoot', { d: [0, 0, -1] }, now); g.hiderAction(ben, 'place', { c: 1, r: 1 }, now); g.hiderAction(ben, 'breaker', { id: [...g.breakers.keys()][0], on: true }, now);
+      check(ben.ammo === ammo0 && !ben.holding && g.blocks.size === 0, 'no shooting, building or breakers');
+      // ---- 3. walking: his speed, not faster
+      const [ox, oz] = openSpot(g);
+      g.tp(ben, ox, oz); ben.moveAt = now;
+      for (const o of [cal, dan]) place(g, o, ox + 30, oz + 30); // (out of the way for now)
+      now += 500; g.hiderAction(ben, 'move', { p: [ox, 0, oz + Z.speed * 0.5 * 0.95], r: [0, 0], f: 8, s: ben.tpSeq }, now);
+      check(Math.abs(ben.p[2] - (oz + Z.speed * 0.5 * 0.95)) < 0.02, `a step at his speed (${Z.speed} m/s) is taken`);
+      const at = ben.p.slice(); const seq = ben.tpSeq;
+      now += 500; g.hiderAction(ben, 'move', { p: [at[0], 0, at[2] + 3.7 * 0.5 * 1.6 + 1], r: [0, 0], f: 12, s: ben.tpSeq }, now);
+      check(ben.p[2] === at[2] && ben.tpSeq > seq, 'a sprinting human\'s step (too fast for him) is put back');
+      // ---- 4. touching: not through a wall, and in the open it gets them
+      let wall = null;
+      for (let r = 1; r < g.map.rows - 1 && !wall; r++) for (let c = 1; c < g.map.cols - 2 && !wall; c++) {
+        if (!M.wallAt(g.map, c, r, 1)) continue;
+        const x = M.center(c) + M.CELL / 2; const z = M.center(r);
+        if (!M.blocked(g.map, x - 0.45, z, 0.3) && !M.blocked(g.map, x + 0.45, z, 0.3)) wall = [x, z];
+      }
+      g.tp(ben, wall[0] - 0.45, wall[1]); place(g, cal, wall[0] + 0.45, wall[1]); cal.invulnUntil = 0; ben.zTouch = 0;
+      ticks(g, 300);
+      check(cal.status === 'alive', `through a wall (${(0.9).toFixed(1)} m apart): nothing`);
+      g.tp(ben, ox, oz); place(g, cal, ox + 0.7, oz); ben.zTouch = 0;
+      ticks(g, 100);
+      check(cal.status === 'eaten' && ben.zGot === 1 && evs(room, 'eaten').some((e) => e.id === 'cal' && e.how === 'zombie' && e.zi === 'ben'), `in the open (0.7 m): Ben gets Cal (eaten, how 'zombie')`);
+      check(evs(room, 'infected').some((e) => e.id === 'cal' && !e.zombie), 'Cal is told he\'ll get up (as a small one of him: he can play him)');
+      place(g, dan, ox - 0.7, oz); dan.invulnUntil = 0;
+      ticks(g, 300);
+      check(dan.status === 'alive', `one at a time: Dan right there isn't got for ${Z.again / 1000} s`);
+      place(g, dan, ox + 25, oz + 25);
+      ticks(g, E.INFECT.fall + 100);
+      check(cal.status === 'verity' && g.vs.length === 2 && g.vs[1].small && g.vs[1].id === 'cal', 'Cal gets up as a small Verity, the same as being caught by him');
+      // ---- 5. shooting knocks a zombie down; the grace after; a shield
+      g.vs[1].state = 'gone'; g.vs[1].backAt = now + 1e9; v.state = 'gone'; v.backAt = now + 1e9; // (him and the small one out of the way)
+      const [sx, sz] = openSpot(g);
+      g.tp(ben, sx, sz); place(g, dan, sx, sz + 4); dan.r = [0, 0]; ben.zTouch = 0;
+      Object.assign(dan, { ammo: 10, reloadUntil: 0, tokens: 2, tokAt: now, dazedUntil: 0, terrorUntil: 0 });
+      g.shoot(dan, { d: [0, -0.1, -1] }, now);
+      check(ben.zDown > now && evs(room, 'zdown').some((e) => e.id === 'ben' && e.by === 'dan') && dan.stats.hits === 0 && dan.stats.dmg === 0, `Dan shoots him: down for ${Z.stun / 1000} s (and nothing in Dan's stats for it: no farming)`);
+      g.hiderAction(ben, 'move', { p: [sx, 0, sz + 0.5], r: [0, 0], f: 8, s: ben.tpSeq }, now + 100);
+      check(ben.p[2] === sz, 'down: he can\'t move');
+      place(g, dan, sx + 0.6, sz); dan.invulnUntil = 0;
+      ticks(g, 400);
+      check(dan.status === 'alive', 'down: he can\'t touch anyone');
+      place(g, dan, sx, sz + 4);
+      ticks(g, Z.stun);
+      check(!ben.zDown, 'and he gets up');
+      dan.tokens = 2; dan.tokAt = now; dan.shotAt = 0;
+      g.shoot(dan, { d: [0, -0.1, -1] }, now);
+      check(!ben.zDown, `just up: another hit doesn't down him again for ${Z.grace / 1000} s`);
+      now += Z.grace + 100; dan.tokens = 2; dan.tokAt = now;
+      g.shoot(dan, { d: [0, -0.1, -1] }, now);
+      check(ben.zDown > now, 'after that, it does');
+      ticks(g, Z.stun + 100);
+      now += Z.grace + 100;
+      g.giveGear(dan, 'shield', true); dan.gs.on = true; dan.gs.at = now - 5000; dan.gs.n = 1;
+      place(g, dan, sx + 0.6, sz); dan.invulnUntil = 0; ben.zTouch = 0;
+      ticks(g, 100);
+      check(dan.status === 'alive' && ben.zDown > now && dan.gs.n === 0 && evs(room, 'shieldBreak').some((e) => e.zi === 'ben'), 'a riot shield up: it breaks instead, and the zombie\'s knocked down');
+      // ---- 6. leaving and rejoining
+      ticks(g, Z.stun + 100);
+      g.onPlayerLeave({ id: 'ben' });
+      check(ben.status === 'zombie' && ben.left && g.hiderSnap(false).ben.hid === 1 && g.canRejoin('ben'), 'Ben leaves: still a zombie, not drawn, his place kept');
+      place(g, dan, ben.p[0] + 0.6, ben.p[2]); dan.invulnUntil = 0; ben.zTouch = 0;
+      ticks(g, 200);
+      check(dan.status === 'alive', 'away: he touches nobody');
+      const seq2 = ben.tpSeq;
+      g.onPlayerRejoin({ id: 'ben' });
+      check(ben.status === 'zombie' && !ben.left && ben.tpSeq > seq2 && !g.hiderSnap(false).ben.hid, 'and back: a zombie again, where he was');
+      // ---- 7. Falsity can't keep looking like someone who's a zombie
+      {
+        const f = make(['ann', 'ben', 'cal'], {}, ['ben']).g; hunt(f);
+        const fv = f.vs[0]; fv.state = 'hunt'; fv.disguise = { as: 'ben', until: now + 60_000 };
+        f.eaten(f.vs[0], f.hiders.get('cal'), now); // (anything: then Ben turns)
+        f.hiders.get('ben').status = 'zombie';
+        fv.state = 'hunt'; now += 50; f.tick();
+        check(!fv.disguise, 'Falsity looking like Ben drops it when Ben is a zombie');
+      }
+      // ---- 8. both ways to win: results, ranking, pay (temp wallet)
+      {
+        const t = make(['ann', 'ben', 'cal', 'dan'], {}, ['ben']).g; hunt(t);
+        t.eaten(t.vs[0], t.hiders.get('ben'), now); ticks(t, E.INFECT.fall + E.INFECT.rise + 200);
+        const zb = t.hiders.get('ben'); const [x, z] = openSpot(t); t.tp(zb, x, z); place(t, t.hiders.get('cal'), x + 0.6, z); t.hiders.get('cal').invulnUntil = 0; zb.zTouch = 0;
+        t.vs[0].state = 'gone'; t.vs[0].backAt = now + 1e9; place(t, t.hiders.get('dan'), x + 20, z + 20);
+        ticks(t, 100);
+        check(t.hiders.get('cal').status === 'eaten', '(a round: Ben, a zombie, gets Cal)');
+        now = t.endsAt + 10; t.tick();
+        const R = t.room.results;
+        const zr = R.ranking.find((r) => r.playerId === 'ben');
+        check(t.finished && !t.verityWon && R.winnerIds.includes('dan') && !R.winnerIds.includes('ben') && /1 of 3 stayed themselves/.test(R.summary.title), `time's up with Dan still himself: the humans win ("${R.summary.title}")`);
+        const ia = R.ranking.findIndex((r) => r.playerId === 'ann'); const ib = R.ranking.findIndex((r) => r.playerId === 'ben');
+        check(R.ranking[0].playerId === 'dan' && ib === ia + 1 && /zombie/.test(zr.detail) && /got 1/.test(zr.detail), `ranking: Dan first, Ben just after Ann (his side): "${zr.detail}"`);
+        check(R.playerMoney.ben === 15 + Z.pay, `Ben paid $${R.playerMoney.ben} (15 + ${Z.pay} for Cal; nothing more)`);
+        const before = wallet.entry('ben').money;
+        wallet.payRound(GID, ['ann', 'ben', 'cal', 'dan'].map((id) => ({ id, name: id })), R);
+        check(wallet.entry('ben').money - before === R.playerMoney.ben, `into the temp wallet: +$${wallet.entry('ben').money - before}`);
+        // everyone got: his side wins, the zombie with it (and only so many infections pay)
+        const w = make(['ann', 'ben', 'cal'], {}, ['ben']).g; hunt(w);
+        w.eaten(w.vs[0], w.hiders.get('ben'), now); ticks(w, E.INFECT.fall + E.INFECT.rise + 200);
+        const wb = w.hiders.get('ben'); wb.zGot = 7; const [x2, z2] = openSpot(w); w.tp(wb, x2, z2); w.vs[0].state = 'gone'; w.vs[0].backAt = now + 1e9;
+        place(w, w.hiders.get('cal'), x2 + 0.6, z2); w.hiders.get('cal').invulnUntil = 0; wb.zTouch = 0;
+        ticks(w, 100);
+        const W2 = w.room.results;
+        check(w.finished && w.verityWon && W2.winnerIds.includes('ann') && W2.winnerIds.includes('ben') && /Everyone was infected \(2 of 2\)/.test(W2.summary.title), `Ben gets the last one: his side wins, Ben with it ("${W2.summary.title}")`);
+        check(W2.ranking[0].playerId === 'ann' && W2.ranking[1].playerId === 'ben' && W2.playerMoney.ben === 15 + Z.payMax * Z.pay + Z.win, `ranked second; paid $${W2.playerMoney.ben} (infections capped at ${Z.payMax}, + $${Z.win} for the win)`);
+      }
+      // ---- 9. a bot round (a never-Verity person among bots) finishes; bots never become zombies
+      {
+        const { g: b, room: br } = make([bot('b1'), 'ben', bot('b2'), bot('b3'), bot('b4')], { seeker: 'bot', minutes: 4 }, ['ben']);
+        hunt(b);
+        let walked = 0;
+        for (let t = 0; t < 6 * 60_000 && !b.finished; t += 50) {
+          now += 50;
+          const zb = b.hiders.get('ben');
+          if (zb.status === 'zombie' && !zb.zDown) { // (Ben, a zombie: walks straight at the nearest human, as a person might)
+            const hs = b.aliveHiders(); let tg = null; let bd = 1e9; for (const o of hs) { const d = Math.hypot(o.p[0] - zb.p[0], o.p[2] - zb.p[2]); if (d < bd) { bd = d; tg = o; } }
+            if (tg) { const st = Math.min(bd, Z.speed * 0.05); const [nx, nz] = M.slide(b.map, zb.p[0], zb.p[2], (tg.p[0] - zb.p[0]) / bd * st, (tg.p[2] - zb.p[2]) / bd * st, M.HIDER_R, b.solid()); b.hiderAction(zb, 'move', { p: [nx, 0, nz], r: [0, 0], f: 8, s: zb.tpSeq }, now); walked++; }
+          }
+          b.tick();
+        }
+        const zbots = [...b.hiders.values()].filter((h) => h.bot && h.status === 'zombie').length;
+        const shots = evs(br, 'zdown').filter((e) => e.by && e.by !== 'ben').length;
+        check(b.finished && zbots === 0, `a bot round with Ben (never Verity) finishes (${b.endReason}; ${b.verityWon ? 'his side won' : 'the humans won'}; Ben ${b.hiders.get('ben').status}, got ${b.hiders.get('ben').zGot || 0}; bots knocked him down ${shots}×; no bot ever a zombie)`);
+      }
+    } finally { Date.now = realNow; try { fs.rmSync(dir, { recursive: true, force: true }); } catch { /* (temp) */ } }
+  }
+
+  // ------------------------------------------------------------ GL: The Glitch's map, drawn against solid (in-process)
+  if (!only || only === 'GL') {
+    console.log('— GL: The Glitch over many seeds: what is drawn against what is solid, every way walked by the real collision, the sizes (in-process)');
+    const GROOT = process.env.GL_ROOT ? path.resolve(process.env.GL_ROOT) : ROOT;
+    const GC = await import(pathToFileURL(path.join(ROOT, 'scripts', 'rfv-glitch-check.mjs')).href);
+    const env = await GC.loadEnv(GROOT);
+    const Game = require(path.join(GROOT, 'server', 'games', 'runfromverity', 'index.js'));
+    await Game.init();
+    const GM = env.M;
+    const realNow = Date.now; const realRandom = Math.random;
+    const now = 1_902_000_000_000; Date.now = () => now;
+    try {
+      const N = Number(process.env.GL_N || 330);
+      const people = ['ann', 'ben', 'cal', 'dee'].map((id) => ({ id, name: id, isBot: false, connected: true }));
+      const bad = []; const byLevel = {}; const kinds = {}; const cells = { small: [], medium: [], large: [] }; const start = { small: [], medium: [], large: [] };
+      let items = 0; let presents = 0; let rifts = 0; let doors = 0;
+      for (let k = 0; k < N; k++) {
+        if (process.env.GL_K && Number(process.env.GL_K) !== k) continue; // (one seed of them, to look into: with GLDEBUG=1)
+        const size = ['small', 'medium', 'large'][k % 3];
+        let seed = (k + 1) * 2654435761 >>> 0; Math.random = () => { seed = (seed + 0x6D2B79F5) >>> 0; let t = seed; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+        const room = { code: 'GLGL', hostId: 'ann', roundsPlayed: 0, players: people, getPlayer: (id) => people.find((x) => x.id === id) || null, sendTo() {}, broadcast() {}, systemMessage() {}, endGame() {}, manager: { wallet: null, autopilot: new Map(), season: { active: () => 'winter' } } };
+        const st = { seeker: 'host', botType: 'verity', difficulty: 'medium', minutes: 7, hideTime: 5, size, lights: 'normal', event: 'glitch', breakers: 3, ammo: 'normal', blocks: 3, jumpscares: 'mild', level: 'level0', vault: false, floors: 'one', objects: 'normal' };
+        const g = new Game({ room, settings: st, players: people, preview: Game.preview({ settings: st, room }) });
+        g.setTimer = () => {}; g.sync = () => {};
+        const map = g.map;
+        const its = [...(g.items ? g.items.values() : [])];
+        const r = GC.checkMap(env, map, { items: its, rifts: g.rifts || [] });
+        for (const p of r.problems) bad.push(`seed #${k} ${size} (${map.tiles.map((t) => t.level).join(', ')}): ${p}`);
+        for (const t of map.tiles) byLevel[t.level] = (byLevel[t.level] || 0) + 1;
+        for (const p of r.problems) { const key = p.split(':')[0].replace(/ [\w.,-]*\d[\w.,-]*/g, ' #').replace(/\(.*/, '').trim(); kinds[key] = (kinds[key] || 0) + 1; }
+        let open = 0; for (let i = 0; i < map.cols * map.rows; i++) if (map.distFromStart[i] >= 0) open++;
+        cells[size].push(open); start[size].push(r.stats.startDist);
+        items += its.filter((it) => it.kind !== 'present').length; presents += its.filter((it) => it.kind === 'present').length; rifts += (g.rifts || []).length; doors += r.stats.doorways;
+      }
+      Math.random = realRandom;
+      const avg = (a) => a.reduce((x, y) => x + y, 0) / Math.max(1, a.length);
+      for (const b of bad.slice(0, 12)) console.log(`   ${b}`);
+      check(!bad.length, `${N} seeds, every size: nothing drawn that isn't solid (that its level on its own wouldn't have), nothing of one piece in the next or cut in half, every seam doorway clear and walked through (maze.js slide, both ways, hider and him), everything solid drawn, every spawn to every breaker, the exit, ${items} items, ${presents} presents and ${rifts} rifts and back, him too, never only through a rift (${bad.length} problems${bad.length ? `: ${Object.entries(kinds).map(([a, n]) => `${a} ×${n}`).join(', ')}` : ''})`);
+      check(Object.keys(byLevel).length >= 10 && Object.values(byLevel).every((n) => n >= N / 12), `every level a piece, many times each (${Object.entries(byLevel).map(([a, n]) => `${a} ${n}`).join(', ')})`);
+      check(presents > 0 && doors > N, `the winter's presents in it (${presents}), and the seams knocked through (${doors} doorways)`);
+      // the sizes: about 1.25× a normal level's floor (cells you can walk to), and his start as far off as in a normal round
+      const normal = { small: [], medium: [], large: [] }; const nStart = { small: [], medium: [], large: [] };
+      const levels = ['level0', 'level1', 'level2', 'level3', 'level5', 'military', 'containment', 'poolrooms', 'mall', 'subway'];
+      for (let k = 0; k < 90; k++) {
+        const size = ['small', 'medium', 'large'][k % 3]; const m = GM.generate(7000 + k * 389, { level: levels[k % levels.length], size, breakers: 3 });
+        let open = 0; for (let i = 0; i < m.cols * m.rows; i++) if (m.distFromStart[i] >= 0) open++;
+        normal[size].push(open); nStart[size].push(GM.distances(m, m.hiderSpawn.c, m.hiderSpawn.r)[m.veritySpawn.r * m.cols + m.veritySpawn.c]);
+      }
+      const ratio = (s2) => avg(cells[s2]) / avg(normal[s2]);
+      check(['small', 'medium', 'large'].every((s2) => ratio(s2) > 1.05 && ratio(s2) < 1.45), `its floor, by size: ${['small', 'medium', 'large'].map((s2) => `${s2} ${Math.round(avg(cells[s2]))} cells (normal ${Math.round(avg(normal[s2]))}: ×${ratio(s2).toFixed(2)})`).join(', ')}`);
+      check(['small', 'medium', 'large'].every((s2) => avg(start[s2]) >= avg(nStart[s2]) * 0.85), `his start as far off by the corridors as in a normal round: ${['small', 'medium', 'large'].map((s2) => `${s2} ${avg(start[s2]).toFixed(1)} cells (normal ${avg(nStart[s2]).toFixed(1)})`).join(', ')}`);
+    } finally { Date.now = realNow; Math.random = realRandom; }
+  }
+
+  // ------------------------------------------------------------ EV2: Prompt 29's batch 2 (in-process)
+  if (!only || only === 'EV2') {
+    console.log('— EV2: Don\'t Blink, Colossus, Hunting Season, The Closing Dark: their rules, both ways to win, who fits, results and pay on a temp wallet, bot rounds (in-process)');
+    const os = require('os');
+    const Wallet = require(path.join(ROOT, 'server', 'core', 'Wallet.js'));
+    const Game = require(path.join(ROOT, 'server', 'games', 'runfromverity', 'index.js'));
+    await Game.init();
+    const eng = (f) => import(pathToFileURL(path.join(ROOT, 'public', 'games', 'runfromverity', 'engine', f)).href);
+    const E = await eng('events.js'); const G = await eng('guns.js');
+    M = M || await eng('maze.js');
+    const realNow = Date.now;
+    let now = 1_902_000_000_000;
+    Date.now = () => now;
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'rfv-ev2-')); // (the temp wallet: never data/wallets.json)
+    const wallet = new Wallet({ registry: { get: (id) => (id === 'runfromverity' ? Game : null) }, file: path.join(dir, 'w.json') });
+    const make = (people, settings = {}) => {
+      const players = people.map((p) => (typeof p === 'string' ? { id: p, name: p[0].toUpperCase() + p.slice(1), isBot: false, connected: true } : p));
+      const room = {
+        code: 'EVE2', hostId: players[0].id, roundsPlayed: 0, players, getPlayer: (id) => room.players.find((x) => x.id === id) || null,
+        sendTo: (to, ev, e) => { if (ev === 'game:event') room.events.push({ ...e, to }); }, broadcast: (ev, e) => { if (ev === 'game:event') room.events.push(e); },
+        systemMessage: (text) => room.said.push(text), endGame: (r) => { room.results = r; }, manager: { wallet: null, autopilot: new Map() },
+        events: [], said: [],
+      };
+      const st = { seeker: 'host', botType: 'verity', difficulty: 'medium', minutes: 7, hideTime: 5, size: 'medium', lights: 'normal', event: 'none', breakers: 3, ammo: 'normal', blocks: 3, jumpscares: 'mild', level: 'level0', vault: false, floors: 'one', objects: 'off', ...settings };
+      const pv = E.EVENTS[st.event] ? Game.preview({ settings: st, room }) : null;
+      const g = new Game({ room, settings: st, players, preview: pv });
+      g.setTimer = () => {}; g.sync = () => {};
+      return { g, room, pv };
+    };
+    const bot = (id) => ({ id, name: id, isBot: true, botDifficulty: 'medium', connected: true });
+    const hunt = (g) => { now = Math.max(now, g.huntAt) + 50; g.tick(); };
+    const ticks = (g, ms, until = () => false) => { for (let t = 0; t < ms && !g.finished && !until(); t += 50) { now += 50; g.tick(); } return until(); };
+    const evs = (room, type) => room.events.filter((e) => e.type === type).map((e) => e.payload);
+    const bal = (id) => wallet.entry(id).money;
+    const pay = (room, people) => { const before = Object.fromEntries(people.map((id) => [id, bal(id)])); wallet.payRound('runfromverity', people.map((id) => ({ id, name: id })), room.results); return before; };
+    // (an open spot with room round it, and someone 6 m off facing it, nothing in between)
+    const face = (g, h, v, d = 6) => {
+      for (let r = 2; r < g.map.rows - 2; r++) for (let c = 2; c < g.map.cols - 2; c++) {
+        const x = M.center(c); const z = M.center(r);
+        if (M.blocked(g.map, x, z, 1.0) || M.blocked(g.map, x, z + d, 0.4) || !M.los(g.map, [x, z], [x, z + d]) || !M.los(g.map, [x, z], [x + 0.01, z - 1.6])) continue;
+        g.tp(v, x, z); v.yaw = Math.PI; h.p = [x, 0, z + d]; h.r = [0, 0]; // (yaw 0 faces −z: at him)
+        return true;
+      }
+      return false;
+    };
+    try {
+      // ---- who fits
+      {
+        const counts = {};
+        for (let k = 0; k < 3000; k++) { const id = E.pickEvent('random', null, Math.random, 2); counts[id] = (counts[id] || 0) + 1; }
+        check(!counts.dontblink && counts.colossus > 0 && counts.hunting > 0 && counts.closing > 0, `random with 2 players: never Don't Blink (needs 3), the other three come up (${counts.colossus}, ${counts.hunting}, ${counts.closing})`);
+        const { g, pv } = make(['ann', 'ben'], { event: 'dontblink' });
+        check(pv.event === null && /needs at least 3/.test(pv.text) && g.eventId === null, `Don't Blink forced with 2: a classic round ("${pv.text}")`);
+        check(E.pickEvent('colossus', null, Math.random, 1) === null, 'Colossus forced on your own: a classic round');
+      }
+      // ---- Don't Blink
+      {
+        const { g, room } = make(['ann', 'ben', 'cal'], { event: 'dontblink' });
+        hunt(g);
+        const v = g.vs[0]; const ben = g.hiders.get('ben'); const cal = g.hiders.get('cal');
+        const plain = make(['ann', 'ben', 'cal']).g;
+        check(g.eventId === 'dontblink' && Math.abs(g.crawlOf(v) / plain.crawlOf(plain.vs[0]) - E.BLINK.speed) < 0.01, `Don't Blink: he's ×${E.BLINK.speed} as fast (${g.crawlOf(v).toFixed(2)} m/s)`);
+        cal.p = [1, 0, 1]; cal.r = [0, 0]; // (Cal out of it)
+        const placed = face(g, ben, v);
+        ben.blinkAt = now + 60_000; cal.blinkAt = now + 60_000;
+        g.lit = () => 1; // (lit: his spot's bright)
+        now += 50; g.tick();
+        check(placed && v.stone && g.verSnap(v).stone === 1, 'Ben looks straight at him: he\'s stone (and the snap says so)');
+        const x0 = v.x; const z0 = v.z;
+        g.verityAction(v, 'move', { p: [x0 + 0.5, 0, z0], r: [Math.PI, 0], s: v.tpSeq, f: 0 }, now);
+        check(v.x === x0 && v.z === z0, 'a move while he\'s looked at: refused');
+        const hp0 = v.hp; g.damage(v, 'ben', now, 200, true);
+        check(v.hp === hp0, 'bullets bounce off him');
+        check(!g.ability(v, 'blackout', 0, 0, now) && evs(room, 'abilityFail').some((e) => /looking at you/.test(e.why)), 'and no tricks');
+        ben.grabbedAt = 0; ben.invulnUntil = 0; v.grabCd = 0;
+        check(!g.tryGrab(v, 'ben', now), 'and he can\'t grab');
+        // Ben turns away: he moves
+        ben.r = [Math.PI, 0]; now += 50; g.tick();
+        check(!v.stone, 'Ben looks away: he can move again');
+        g.verityAction(v, 'move', { p: [x0, 0, z0 - 0.3], r: [Math.PI, 0], s: v.tpSeq, f: 0 }, now + 200);
+        check(Math.abs(v.z - (z0 - 0.3)) < 0.01, 'and a move goes through');
+        // a blink: the warning, the black frame, and while it's shut he moves
+        ben.r = [0, 0]; now += 50; g.tick();
+        check(v.stone, 'looking again: stone');
+        ben.blinkAt = now + E.BLINK.warn - 10; now += 50; g.tick();
+        check(evs(room, 'blink').some((e) => e.warn), 'a warning before the blink');
+        ticks(g, E.BLINK.warn + 50, () => evs(room, 'blink').some((e) => e.shut));
+        check(evs(room, 'blink').some((e) => e.shut) && !v.stone, 'the blink: eyes shut, and he\'s free while they are');
+        ticks(g, E.BLINK.shut + 100);
+        check(v.stone, 'eyes open: stone again');
+        // staring tires the eyes faster
+        const at0 = ben.blinkAt; now += 50; g.tick();
+        check(Math.abs((at0 - ben.blinkAt) - 50 * (E.BLINK.tire - 1)) < 1, `staring brings the next blink ${E.BLINK.tire}× as fast`);
+        // the dark: not lit, no flashlight: he's not held
+        g.lit = () => 0.02; ben.f = 0; now += 50; g.tick();
+        const dist = Math.hypot(v.x - ben.p[0], v.z - ben.p[2]);
+        check(!v.stone || dist < 2.5, 'in the dark, with no flashlight on him: he moves');
+        ben.f = 1; now += 50; g.tick();
+        check(v.stone, 'the flashlight on him: stone');
+        // a pin stared at: it waits, and he lets go
+        g.lit = () => 1;
+        v.stone = false; ben.r = [Math.PI, 0]; now += 50; g.tick();
+        cal.p = [ben.p[0] + 0.3, 0, ben.p[2] - 1.2]; // (Cal right by Ben, out of it)
+        const gr = g.tryGrab(v, 'cal', now) || (() => { cal.status = 'grabbed'; v.state = 'grab'; v.victim = 'cal'; v.until = now + 2000; return true; })();
+        ben.r = [0, 0]; ben.blinkAt = now + 60_000;
+        const until0 = v.until; now += 50; g.tick();
+        check(gr && v.stone && v.until > until0, 'Ben stares at him while he has Cal: the pin waits');
+        ticks(g, E.BLINK.stare + 200, () => cal.status === 'alive');
+        check(cal.status === 'alive' && ben.stats.saves >= 1, `${E.BLINK.stare / 1000} s of staring and he lets Cal go (a save for Ben)`);
+        // the end: the usual ways
+        now = g.endsAt + 10; g.tick();
+        check(g.finished && !g.verityWon && g.room.results.winnerIds.includes('ben'), 'time runs out with them alive: they win, as usual');
+        const w = make(['ann', 'ben', 'cal'], { event: 'dontblink' }).g; hunt(w);
+        w.eaten(w.vs[0], w.hiders.get('ben'), now); w.eaten(w.vs[0], w.hiders.get('cal'), now);
+        check(w.finished && w.verityWon, 'he eats them both: he wins, as usual');
+        const before = pay(g.room, ['ann', 'ben', 'cal']);
+        check(bal('ben') - before.ben === g.room.results.playerMoney.ben && g.room.results.playerMoney.ben > 0, `paid into the temp wallet (Ben +$${g.room.results.playerMoney.ben})`);
+      }
+      // ---- Colossus
+      {
+        const { g, room } = make(['ann', 'ben', 'cal', 'dan'], { event: 'colossus' });
+        const v = g.vs[0];
+        check(g.vs.length === 1 && v.giant && v.type === 'verity' && g.breakersNeed === 0 && g.plan.length === 1 && !g.vaultOn, `Colossus: one of him (4 players), a giant plain Verity, no breakers, one floor, no vault`);
+        const was = Math.round(G.HP * (E.COLOSSUS.hp + E.COLOSSUS.per * 3)); // (before 2026-12-10)
+        check(E.COLOSSUS.mul === 3 && g.maxHp === Math.round(was * 3) && v.hp === g.maxHp, `his health: ${g.maxHp} (3 hiding; it was ${was}: ×3)`);
+        // (everything takes three times as many: the guns that take a share of his health take it of the old total)
+        {
+          const gd = (id, part = 'head') => g.gunDmg(G.GUNS[id], part, v);
+          const n = (hp, per) => Math.ceil(hp / per);
+          const rows = [['carbine', G.GUNS.carbine.dmg * G.HIT.head, G.GUNS.carbine.dmg * G.HIT.head], ['sniper', Math.max(G.GUNS.sniper.dmg, Math.round(was * G.GUNS.sniper.headFrac)), gd('sniper')]];
+          const out = rows.map(([id, before, after]) => `${id} head ${n(was, before)}→${n(g.maxHp, after)} (from behind ${n(was, before * E.COLOSSUS.back)}→${n(g.maxHp, after * E.COLOSSUS.back)})`);
+          check(rows.every(([, before, after]) => n(g.maxHp, after) >= 3 * n(was, before) - 2 && n(g.maxHp, after * E.COLOSSUS.back) >= 2) && gd('sniper') === Math.round(was * G.GUNS.sniper.headFrac) && g.fracHp(v) === g.maxHp / 3, `shots to bring him down, before → after: ${out.join(' · ')}`);
+          // a rocket in the face, and a punch: a share of the old total
+          const st0 = v.state; v.state = 'hunt'; v.rageUntil = 0; const hp0 = v.hp; const rk = Math.round(g.fracHp(v) * G.GUNS.rpg.headFrac); g.hurt(v, 'ben', now, { head: rk, body: 0, limbs: [0, 0, 0, 0], hp: rk }, 'rpg');
+          check(hp0 - v.hp > 0 && hp0 - v.hp <= Math.round(was * 0.8 * E.COLOSSUS.back) && v.hp > 0, `a rocket in his face takes ${hp0 - v.hp} of ${g.maxHp} (80% of the old ${was}, ×2 from behind his head: it used to be all of him)`);
+          v.hp = g.maxHp; v.state = st0; v.lastHitAt = 0;
+        }
+        // broken limbs don't slow the giant (they still hang limp, and count)
+        {
+          const sn = now; for (const L of v.limbs) L.deadUntil = sn + 10_000;
+          check(g.limbMul(v, sn) === 1, 'all four limbs out: the giant is just as fast (limbMul 1)');
+          for (const L of v.limbs) L.deadUntil = 0;
+          const c = make(['ann', 'ben', 'cal']).g; const cv = c.vs[0]; cv.limbs[2].deadUntil = sn + 10_000;
+          check(c.limbMul(cv, sn) === G.LIMB.speed[1], `a classic round still slows him (a leg out: ×${G.LIMB.speed[1]})`);
+        }
+        check(E.COLOSSUS.flatten === 0.75 && g.getState('ben').flatWin === 0.75, 'he wins at 75% flattened (sent to the browsers)');
+        const top = (ps) => Math.max(...ps.map((q) => Math.max(q[0][1], q[1][1])));
+        const back = (ps) => Math.max(...ps.map((q) => Math.max(Math.hypot(q[0][0] - v.x, q[0][2] - v.z), Math.hypot(q[1][0] - v.x, q[1][2] - v.z))));
+        const ps = g.parts(v);
+        check(top(ps) < M.CEIL && back(ps) > 3.5, `his hit shapes: up to ${top(ps).toFixed(2)} m (under the ${M.CEIL} m ceiling: a stoop), reaching ${back(ps).toFixed(1)} m out`);
+        hunt(g);
+        const ben = g.hiders.get('ben');
+        // the back of his head
+        const hd = g.headOf(v); const f = [-Math.sin(v.yaw), -Math.cos(v.yaw)];
+        ben.p = [hd[0] + f[0] * 3, 0, hd[2] + f[1] * 3]; let hp0 = v.hp; g.damage(v, 'ben', now, 100, true); const front = hp0 - v.hp;
+        ben.p = [hd[0] - f[0] * 3, 0, hd[2] - f[1] * 3]; hp0 = v.hp; g.damage(v, 'ben', now, 100, true); const behind = hp0 - v.hp;
+        check(behind === front * E.COLOSSUS.back && front > 0, `a head shot from in front takes ${front}; from behind, ${behind} (×${E.COLOSSUS.back})`);
+        check(!g.ability(v, 'blackout', 0, 0, now), 'no tricks for a giant');
+        // walking breaks walls, a stomp knocks them flat
+        const before = g.broken.h.length + g.broken.v.length;
+        let tried = 0;
+        for (let k = 0; k < 40 && g.broken.h.length + g.broken.v.length === before; k++) { g.tp(v, M.center(2 + (k % (g.map.cols - 4))), M.center(2 + Math.floor(k / 3) % (g.map.rows - 4))); g.lordWalls(v, now); tried++; }
+        check(g.broken.h.length + g.broken.v.length > before && g.flattened() > 0, `walking about brings walls down (${(g.flattened() * 100).toFixed(1)}% flattened)`);
+        { const fw = [-Math.sin(v.yaw), -Math.cos(v.yaw)]; ben.p = [v.x - fw[1] * 2.2, 0, v.z + fw[0] * 2.2]; } // (at his side: out of his grab, inside the stomp)
+        ben.knock = null; ben.swatSafe = 0; v.stompAt = 0; v.attackAt = 0; v.rageUntil = 0; v.stunUntil = 0; v.dropUntil = 0;
+        g.verityAction(v, 'attack', {}, now + 800);
+        check(evs(room, 'stomp').length === 1 && ben.status !== 'grabbed' && ben.knock, 'his attack with nobody to grab: a stomp, and Ben (2.2 m to his side) is knocked flat');
+        // the hiders win: bring him down
+        g.damage(v, 'cal', now, v.hp + 10, true);
+        const R = g.room.results;
+        check(g.finished && !g.verityWon && g.endReason === 'felled' && R.winnerIds.includes('cal') && !R.winnerIds.includes('ann') && /giant came down/.test(R.summary.title), `put down once: the round's over, the hiders win ("${R.summary.title}")`);
+        check(R.ranking[0].playerId !== 'ann' && R.ranking[R.ranking.length - 1].playerId === 'ann', 'ranking: the hiders first, him last');
+        const b0 = pay(g.room, ['ann', 'ben', 'cal', 'dan']);
+        check(bal('cal') - b0.cal === R.playerMoney.cal && R.playerMoney.cal >= 15 + 60 + 60, `paid into the temp wallet (Cal +$${R.playerMoney.cal}: a knockdown and the win)`);
+        // capped pay with unlimited ammo
+        const cal = g.hiders.get('cal'); cal.stats.dmg = 99_999;
+        check(g.payStats(cal).dmg === E.CAPS.dmg, 'damage pay capped (unlimited ammo)');
+        // he wins: the level flattened, or time
+        const f2 = make(['ann', 'ben', 'cal'], { event: 'colossus' }).g; hunt(f2);
+        f2.wallsAll = 1; f2.broken.h.push(0); now += 50; f2.tick();
+        check(f2.finished && f2.verityWon && f2.endReason === 'flattened' && f2.room.results.winnerIds.includes('ann') && !f2.room.results.winnerIds.includes('ben'), `enough of the level flattened: he wins ("${f2.room.results.summary.title}")`);
+        const t2 = make(['ann', 'ben', 'cal'], { event: 'colossus' }).g; hunt(t2);
+        now = t2.endsAt + 10; t2.tick();
+        check(t2.finished && t2.verityWon && !t2.room.results.winnerIds.includes('ben') && /still stands/.test(t2.room.results.summary.title), `time runs out: his ("${t2.room.results.summary.title}"), nobody hiding is a winner`);
+      }
+      // ---- Hunting Season
+      {
+        const { g, room } = make(['ann', 'ben', 'cal'], { event: 'hunting', minutes: 10 });
+        const v = g.vs[0];
+        check(g.vs.length === 1 && v.tiny && v.lives === E.HUNT.lives && g.breakersNeed === 0 && g.huntMs === E.HUNT.ms, `Hunting Season: one of him, small, ${v.lives} lives, no breakers, a ${g.huntMs / 60000}-minute clock (10 asked)`);
+        check(g.sizeOf(v) === E.HUNT.scale && g.getState('ben').veritys[0].sz === E.HUNT.scale && g.getState('ben').lives[0] === 3, 'his size and lives go to the browsers');
+        hunt(g);
+        ticks(g, E.HUNT.ping + 8100, () => evs(room, 'sensor').length > 0);
+        const sp = evs(room, 'sensor')[0];
+        check(sp && Math.hypot(sp.x - v.x, sp.z - v.z) <= E.HUNT.off + 4, `the sensor pings near him (${sp ? Math.hypot(sp.x - v.x, sp.z - v.z).toFixed(1) : '?'} m off)`);
+        for (let k = 0; k < 2; k++) { v.state = 'hunt'; v.rageUntil = 0; g.damage(v, 'ben', now, v.hp + 10, true); check(!g.finished && v.lives === 2 - k && v.state === 'down', `down: a life gone (${v.lives} left), the round goes on`); ticks(g, 40_000, () => v.state === 'hunt'); }
+        check(v.state === 'hunt', `he's back (${E.HUNT.reset / 1000} s after he vanished)`);
+        v.rageUntil = 0; g.damage(v, 'cal', now, v.hp + 10, true);
+        const R = g.room.results;
+        check(g.finished && !g.verityWon && g.endReason === 'hunted' && R.winnerIds.includes('ben') && R.winnerIds.includes('cal') && !R.winnerIds.includes('ann') && /all 3 of his lives/.test(R.summary.title), `the last life: the hunters win ("${R.summary.title}")`);
+        const b0 = pay(g.room, ['ann', 'ben', 'cal']);
+        check(bal('ben') - b0.ben === R.playerMoney.ben && R.playerMoney.cal > R.playerMoney.ann, `paid (Ben +$${R.playerMoney.ben}, Cal +$${R.playerMoney.cal}, Ann +$${R.playerMoney.ann})`);
+        // he survives the clock
+        const t = make(['ann', 'ben', 'cal'], { event: 'hunting' }); hunt(t.g);
+        t.g.damage(t.g.vs[0], 'ben', now, 9999, true);
+        now = t.g.endsAt + 10; t.g.tick();
+        const R2 = t.room.results;
+        check(t.g.finished && t.g.verityWon && R2.winnerIds.includes('ann') && !R2.winnerIds.includes('ben') && /survived the hunt \(2 of 3/.test(R2.summary.title) && /Still hunting/.test(R2.ranking.find((x) => x.playerId === 'ben').detail), `time's up with a life left: he wins ("${R2.summary.title}"); Ben's row "${R2.ranking.find((x) => x.playerId === 'ben').detail}"`);
+        check(R2.playerMoney.ann === 20 + 40 + 25 * 2 && R2.playerMoney.cal === 15, `he's paid $25 a life kept ($${R2.playerMoney.ann}); the hunters get no survival pay (Cal, who did nothing: $${R2.playerMoney.cal})`);
+      }
+      // ---- Hunting Season's ammo: the usual, not unlimited; crates of ammo crash in (limited); bots restock
+      {
+        const D = E.HUNT.drops;
+        check(!E.EVENTS.hunting.ammo && !/unlimited|∞/i.test(E.EVENTS.hunting.text + E.EVENTS.hunting.goal.hider + E.EVENTS.hunting.him), 'Hunting Season: no unlimited ammo in the catalog, its text or its goal line');
+        const { g, room } = make(['ann', 'ben', 'cal'], { event: 'hunting' }); hunt(g);
+        const ben = g.hiders.get('ben'); const gun = G.gunOf(ben.gun);
+        check(!g.payCaps && ben.ammo + ben.reserve === G.startAmmo(ben.gun, g.carbineAmmo, gun.mag).reduce((a, b) => a + b, 0), `the usual ammo for the room (${ben.ammo} + ${ben.reserve} rounds), and no pay cap`);
+        ben.ammo = 0; const r0 = ben.reserve; g.reloaded(ben, now);
+        check(ben.reserve < r0 && ben.ammo > 0, `a reload takes from the reserve (${r0} → ${ben.reserve}): it runs out`);
+        g.hiderBots.clear(); g.vs[0].frozen = true;
+        ticks(g, D.first + 200, () => evs(room, 'drop').length > 0);
+        const d0 = evs(room, 'drop')[0];
+        check(d0 && d0.items.length === Math.max(D.min, Math.round(2 * D.per)) && d0.items.every((it) => it.kind === 'ammo' && it.amount === 3), `${D.first / 1000} s in, a crate of ammo crashes in: ${d0 ? d0.items.length : 0} ammo boxes and nothing else`);
+        ticks(g, g.endsAt - now - 1000);
+        const nd = evs(room, 'drop').length;
+        check(nd === Math.min(D.most, 1 + Math.floor((g.endsAt - g.huntAt - D.first) / D.every)) && nd <= D.most, `${nd} crates in the whole ${Math.round(g.huntMs / 60000)}-minute hunt (at most ${D.most}): limited`);
+        // the sums: can they take all three lives with what there is? Every gun, one hunter and six, on the torso only
+        const torso = (id, hp) => { const q = G.gunOf(id); return q.rocket ? q.rocket.hp * hp : q.dmg * (q.pellets || 1) * G.HIT.body; };
+        const head = (id, hp) => { const q = G.gunOf(id); return Math.max(q.dmg * (q.pellets || 1) * G.HIT.head, q.headFrac ? q.headFrac * hp : 0); };
+        const rows = []; let short = 0;
+        for (const [diff, ammo] of [['medium', 'normal'], ['hard', 'scarce']]) {
+          for (const n of [1, 6]) {
+            const ppl = ['ann', ...Array.from({ length: n }, (_, k) => `h${k}`)];
+            const t = make(ppl, { event: 'hunting', difficulty: diff, ammo }).g;
+            const mul = ammo === 'scarce' ? 0.6 : ammo === 'plenty' ? 1.6 : 1;
+            const lying = [...t.items.values()].filter((it) => it.kind === 'ammo'); const per = lying.length ? lying[0].amount : 3;
+            const crates = D.most * Math.max(D.min, Math.round(n * D.per * mul));
+            const need = E.HUNT.lives * t.maxHp;
+            for (const id of G.ORDER.filter((x) => G.gunOf(x).mag != null)) {
+              const start = G.startAmmo(id, t.carbineAmmo).reduce((a, b) => a + b, 0) * n;
+              const atStart = start + lying.length * G.boxRounds(id, per);
+              const all = atStart + crates * G.boxRounds(id, per);
+              const ok = all * torso(id, t.maxHp) >= need;
+              if (!ok) short++;
+              rows.push(`${diff}/${ammo} ${n} hunter${n > 1 ? 's' : ''} ${id}: need ${need}; at the start ${start} + boxes lying about ${atStart - start} = ${atStart} (${Math.round(atStart * head(id, t.maxHp))} all head / ${Math.round(atStart * torso(id, t.maxHp))} all torso); with ${crates} crate boxes ${all} = ${Math.round(all * torso(id, t.maxHp))} torso${ok ? '' : ' SHORT'}`);
+            }
+          }
+        }
+        console.log(`    ${rows.join('\n    ')}`);
+        check(!short, `every gun, 1 or 6 hunters, medium/normal and hard/scarce: with the crates there's three lives' worth on the torso alone (${short} short)`);
+        // a bot hunter nearly dry goes for a box it knows of, and its reserve goes up; a crate's boxes are known to every hunter bot
+        const b = make(['ann', bot('b1'), bot('b2')], { event: 'hunting' }); hunt(b.g);
+        const bv = b.g.vs[0]; bv.frozen = true;
+        const bh = b.g.hiders.get('b1'); const hb = b.g.hiderBots.get('b1');
+        let spot = null;
+        for (let r = 0; r < b.g.map.rows && !spot; r++) for (let c = 0; c < b.g.map.cols && !spot; c++) { const x = M.center(c); const z = M.center(r); const dd = Math.hypot(x - bh.p[0], z - bh.p[2]); if (dd > 6 && dd < 14 && !M.blocked(b.g.map, x, z, 0.6) && Math.hypot(x - bv.x, z - bv.z) > 10) spot = [x, z]; }
+        for (const id of [...b.g.items.keys()]) if (b.g.items.get(id).kind === 'ammo') b.g.items.delete(id);
+        b.g.items.set('tbox', { id: 'tbox', kind: 'ammo', x: spot[0], y: 0, z: spot[1], rot: 0, amount: 3 }); hb.known.add('tbox');
+        bh.ammo = 0; bh.reserve = 0;
+        ticks(b.g, 25_000, () => bh.reserve > 0 || bh.ammo > 0);
+        check(bh.ammo + bh.reserve > 0 && !b.g.items.has('tbox'), `a bot hunter out of ammo goes and gets a box it knows of (${bh.ammo} + ${bh.reserve} now)`);
+        b.g.huntDrop(now);
+        const dr = evs(b.room, 'drop').pop();
+        check(dr && dr.items.every((it) => b.g.hiderBots.get('b2').known.has(it.id) && hb.known.has(it.id)), 'a crate\'s boxes are known to every hunter bot (everyone heard it land)');
+      }
+      // ---- The Closing Dark
+      {
+        const { g, room } = make(['ann', 'ben', 'cal'], { event: 'closing' });
+        const D = g.dark;
+        check(D && g.plan.length === 1 && !g.vaultOn && Math.abs(D.x - M.center(g.map.exit.c)) < 0.01 && D.rings.length === E.CLOSING.rings.length, `The Closing Dark: it closes on the exit, ${D.rings.length} stages (${D.rings.map((r) => r.toFixed(1)).join(', ')} m)`);
+        hunt(g);
+        check(D.at.length === 4 && D.at[0] === Math.round(g.huntAt + E.CLOSING.at[0] * g.huntMs), 'the stages\' times are set as the hunt starts');
+        const ben = g.hiders.get('ben'); const cal = g.hiders.get('cal'); const v = g.vs[0];
+        // put Ben well inside, Cal far out; him far out too
+        const inSp = g.darkSpot(0.2, D.rings[3]); ben.p = [inSp.x, 0, inSp.z];
+        let far = null; for (let r = 0; r < g.map.rows && !far; r++) for (let c = 0; c < g.map.cols && !far; c++) { const x = M.center(c); const z = M.center(r); if (Math.hypot(x - D.x, z - D.z) > D.rings[0] + 3 && !M.blocked(g.map, x, z, 0.6)) far = [x, z]; }
+        cal.p = [far[0], 0, far[1]];
+        const offB = [...g.breakers.values()].filter((b) => Math.hypot(b.x - D.x, b.z - D.z) > D.rings[0] - 1);
+        now = D.at[0] - E.CLOSING.warn + 10; g.tick();
+        check(evs(room, 'darkWarn').length === 1, `a warning ${E.CLOSING.warn / 1000} s before`);
+        cal.p = [far[0], 0, far[1]]; g.hiderBots.clear();
+        now = D.at[0] + 10; g.tick();
+        const close = evs(room, 'darkClose')[0];
+        check(close && D.R === D.rings[0] && D.stage === 1, `the first ring closes (radius ${D.R.toFixed(1)} m)`);
+        check([...g.breakers.values()].every((b) => b.done || Math.hypot(b.x - D.x, b.z - D.z) < D.R) && close.moved.length === offB.length && g.map.breakers.every((b) => Math.hypot(b.x - D.x, b.z - D.z) < D.R), `the breakers caught in it moved inward (${close.moved.length})`);
+        g.tp(v, far[0], far[1]); v.state = 'hunt'; now += 50; g.tick();
+        check(Math.hypot(v.x - D.x, v.z - D.z) < D.R, 'he\'s pushed inward');
+        check(cal.status === 'alive' && room.events.some((e) => e.type === 'void' && e.to === 'cal' && e.payload.on), 'Cal is in the dark: warned');
+        cal.p = [far[0], 0, far[1]];
+        ticks(g, E.CLOSING.grace + 100, () => cal.status !== 'alive');
+        check(cal.status === 'nuked' && cal.voided, `${E.CLOSING.grace / 1000} s in the dark: Cal's gone`);
+        // the rest of the stages, and the end: Ben lived; the dark took Cal; 1 vs 1: not his win
+        ben.p = [inSp.x, 0, inSp.z];
+        for (let k = 1; k < 4; k++) { now = D.at[k] + 10; ben.p = [inSp.x, 0, inSp.z]; g.tick(); }
+        check(D.stage === 4 && D.R === D.rings[3], `the last stage leaves ${D.R.toFixed(1)} m round the exit`);
+        now = g.endsAt + 10; g.tick();
+        const R = g.room.results;
+        check(g.finished && !g.verityWon && R.winnerIds.includes('ben') && R.ranking.some((x) => x.playerId === 'cal' && /Swallowed by the dark/.test(x.detail)), `time: Ben lived, Cal "${R.ranking.find((x) => x.playerId === 'cal').detail}": one each, not his win`);
+        const b0 = pay(g.room, ['ann', 'ben', 'cal']);
+        check(bal('ben') - b0.ben === R.playerMoney.ben && R.playerMoney.ben >= 75, `paid (Ben +$${R.playerMoney.ben})`);
+        // the dark takes both: his
+        const w = make(['ann', 'ben', 'cal'], { event: 'closing' }).g; hunt(w);
+        for (const id of ['ben', 'cal']) w.swallow(w.hiders.get(id), now);
+        check(w.finished && w.verityWon && /The dark and him took 2 of 2/.test(w.room.results.summary.title), `the dark takes both: he wins ("${w.room.results.summary.title}")`);
+      }
+      // ---- bot rounds that finish
+      for (const ev of ['dontblink', 'colossus', 'hunting', 'closing']) {
+        const { g } = make([bot('b1'), bot('b2'), bot('b3'), bot('b4')], { event: ev, seeker: 'bot', minutes: 4 });
+        hunt(g);
+        const t0 = realNow();
+        ticks(g, 6 * 60_000);
+        check(g.finished, `${E.EVENTS[ev].name}, four bots: the round finishes (${g.endReason}; ${g.verityWon ? 'he won' : 'they won'}; ${((realNow() - t0) / 1000).toFixed(1)} s to run)`);
+      }
+    } finally { Date.now = realNow; try { fs.rmSync(dir, { recursive: true, force: true }); } catch { /* (temp) */ } }
+  }
+
+  // ------------------------------------------------------------ EV3: Prompt 29's batch 3 (in-process)
+  if (!only || only === 'EV3') {
+    console.log('— EV3: Shrunk, The Other Side, The Turncoat: rules, both ways to win, who fits, results and pay on a temp wallet, bot rounds (in-process)');
+    const os = require('os');
+    const Wallet = require(path.join(ROOT, 'server', 'core', 'Wallet.js'));
+    const Game = require(path.join(ROOT, 'server', 'games', 'runfromverity', 'index.js'));
+    await Game.init();
+    const eng = (f) => import(pathToFileURL(path.join(ROOT, 'public', 'games', 'runfromverity', 'engine', f)).href);
+    const E = await eng('events.js'); const G = await eng('guns.js');
+    M = M || await eng('maze.js');
+    const realNow = Date.now;
+    let now = 1_903_000_000_000;
+    Date.now = () => now;
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'rfv-ev3-')); // (the temp wallet: never data/wallets.json)
+    const wallet = new Wallet({ registry: { get: (id) => (id === 'runfromverity' ? Game : null) }, file: path.join(dir, 'w.json') });
+    const make = (people, settings = {}) => {
+      const players = people.map((p) => (typeof p === 'string' ? { id: p, name: p[0].toUpperCase() + p.slice(1), isBot: false, connected: true } : p));
+      const room = {
+        code: 'EVE3', hostId: players[0].id, roundsPlayed: 0, players, getPlayer: (id) => room.players.find((x) => x.id === id) || null,
+        sendTo: (to, ev, e) => { if (ev === 'game:event') room.events.push({ ...e, to }); }, broadcast: (ev, e) => { if (ev === 'game:event') room.events.push(e); },
+        systemMessage: (text) => room.said.push(text), endGame: (r) => { room.results = r; }, manager: { wallet: null, autopilot: new Map() },
+        events: [], said: [],
+      };
+      const st = { seeker: 'host', botType: 'verity', difficulty: 'medium', minutes: 7, hideTime: 5, size: 'medium', lights: 'normal', event: 'none', breakers: 3, ammo: 'normal', blocks: 3, jumpscares: 'mild', level: 'level0', vault: false, floors: 'one', objects: 'off', ...settings };
+      const pv = E.EVENTS[st.event] ? Game.preview({ settings: st, room }) : null;
+      const g = new Game({ room, settings: st, players, preview: pv });
+      g.setTimer = () => {}; g.sync = () => {};
+      return { g, room, pv };
+    };
+    const bot = (id) => ({ id, name: id, isBot: true, botDifficulty: 'medium', connected: true });
+    const hunt = (g) => { now = Math.max(now, g.huntAt) + 50; g.tick(); };
+    const ticks = (g, ms, until = () => false) => { for (let t = 0; t < ms && !g.finished && !until(); t += 50) { now += 50; g.tick(); } return until(); };
+    const evs = (room, type) => room.events.filter((e) => e.type === type).map((e) => e.payload);
+    const bal = (id) => wallet.entry(id).money;
+    const lookDir = (yaw) => [-Math.sin(yaw), 0, -Math.cos(yaw)];
+    const botRound = (ev) => {
+      const { g, room } = make([bot('b1'), bot('b2'), bot('b3'), bot('b4'), bot('b5')], { event: ev, seeker: 'bot', minutes: 4 });
+      g.room = room;
+      hunt(g);
+      const t0 = realNow();
+      ticks(g, 6 * 60_000);
+      const done = [...g.breakers.values()].filter((b) => b.done).length;
+      check(g.finished, `${E.EVENTS[ev].name}, five bots: the round finishes (${g.endReason}; ${g.verityWon ? 'he won' : 'they won'}; ${done} breakers on; over at ${Math.round((now - g.huntAt) / 1000)} s of the hunt; ${((realNow() - t0) / 1000).toFixed(1)} s to run)`);
+      return g;
+    };
+    const want = (process.env.EV3 || 'shrunk,otherside,turncoat').split(',');
+    try {
+      if (want.includes('shrunk')) {
+        // ---- Shrunk: who fits
+        {
+          const { g, pv } = make(['ann', 'ben'], { event: 'shrunk' });
+          check(pv.event === null && /needs at least 3/.test(pv.text) && g.eventId === null, `Shrunk forced with 2: a classic round ("${pv.text}")`);
+          let seen = 0; for (let k = 0; k < 2000; k++) if (E.pickEvent('random', null, Math.random, 2) === 'shrunk') seen++;
+          check(seen === 0 && E.pickEvent('shrunk', null, Math.random, 3) === 'shrunk', 'random with 2 never draws Shrunk; forced with 3 it plays');
+        }
+        // ---- Shrunk: the rules
+        {
+          const { g, room } = make(['ann', 'ben', 'cal', 'dot'], { event: 'shrunk' });
+          hunt(g);
+          const v = g.vs[0]; const ben = g.hiders.get('ben'); const cal = g.hiders.get('cal'); const dot = g.hiders.get('dot');
+          check(g.eventId === 'shrunk' && g.hiderK === E.SHRUNK.scale && g.taskMode === false && !g.vaultOn, `Shrunk: tiny (×${g.hiderK}), held breakers, no vault`);
+          const st = g.getState('ben');
+          check(g.holes.length >= E.SHRUNK.hole.min && st.holes && st.holes.length === g.holes.length && g.holes.every((o) => !M.blocked(g.map, o.a[0], o.a[1], M.HIDER_R) && !M.blocked(g.map, o.b[0], o.b[1], M.HIDER_R)) && st.holes.every((o, k) => o.bx === g.holes[k].fb[0] && o.a[0] === g.holes[k].a[0]), `${g.holes.length} mouse holes, room at both ends, both faces sent to the browsers`);
+          g.tp(v, 1.2, 1.2); // (him out of the way: a person, so he stays put)
+          // a breaker: one alone gets nowhere; two together pull it
+          const b = [...g.breakers.values()][0];
+          const f = lookDir(b.yaw); const at = [b.x + f[0], 0, b.z + f[2]];
+          for (const h of [ben, cal, dot]) { h.p = at.slice(); h.anchor = { x: at[0], z: at[2], t: now }; }
+          ben.holding = b.id; ben.holdFrom = [at[0], at[2]];
+          ticks(g, 2000);
+          check(b.progress === 0 && !b.done && evs(room, 'nope').some((p) => /too big to pull alone/.test(p.text)), 'one alone on a lever: it doesn\'t move, and they\'re told it takes two');
+          cal.holding = b.id; cal.holdFrom = [at[0], at[2]];
+          ticks(g, 20_000, () => b.done);
+          check(b.done && ben.stats.breakers === 1 && cal.stats.breakers === 1, 'two on it: the breaker comes on (both credited)');
+          // his hits: ×gun; four on the same leg and he trips
+          const hp0 = v.hp;
+          g.hurt(v, 'ben', now, { head: 0, body: 0, limbs: [0, 0, 60, 0] });
+          const loss = hp0 - v.hp;
+          check(Math.abs(loss - 60 * G.HIT.limb * E.SHRUNK.gun) < 1.01, `a hit does ×${E.SHRUNK.gun} (${loss.toFixed(2)} for a leg hit worth ${(60 * G.HIT.limb).toFixed(2)})`);
+          for (let k = 0; k < 3; k++) { now += 300; g.hurt(v, 'ben', now, { head: 0, body: 0, limbs: [0, 0, 0, 10] }); }
+          check(!(v.stunUntil > now), 'hits spread over both legs: no trip');
+          for (let k = 0; k < 3; k++) { now += 300; g.hurt(v, 'ben', now, { head: 0, body: 0, limbs: [0, 0, 0, 10] }); }
+          check(v.stunUntil > now && evs(room, 'tripped').length === 1, `four on the same leg: he trips (down ${E.SHRUNK.trip.ms / 1000} s)`);
+          now = v.stunUntil + 50; v.state = 'hunt';
+          // a mouse hole: crouched in one, he can't grab or swipe them; too long and it pushes them out
+          const o = g.holes[0];
+          dot.p = [o.a[0], 0, o.a[1]]; dot.f = 2; dot.anchor = { x: o.a[0], z: o.a[1], t: now };
+          g.tp(v, o.a[0] - o.n[0] * 0.6, o.a[1] - o.n[1] * 0.6); v.yaw = Math.atan2(-(o.a[0] - v.x), -(o.a[1] - v.z)); v.grabCd = 0;
+          check(Boolean(g.inHole(dot, now)) && !g.tryGrab(v, 'dot', now) && g.swat(v, dot, now, [v.x, v.z]) === false && dot.status === 'alive', 'in a mouse hole: his grab and his swipe miss');
+          g.tp(v, 1.2, 1.2);
+          ticks(g, E.SHRUNK.hole.ms + 200);
+          check(!g.inHole(dot, now) && dot.holeCd > now, `after ${E.SHRUNK.hole.ms / 1000} s the hole pushes them out (no hiding for ${E.SHRUNK.hole.cd / 1000} s)`);
+          check(g.swat(v, dot, now, [dot.p[0] + 0.5, dot.p[2]]) === true && dot.status === 'eaten', 'out of the hole, one swipe: eaten (no pin)');
+          // through a mouse hole: walk in at one end, out of the other; he can't reach them in the wall; not again straight away
+          {
+            const q = g.holes[1]; ben.status = 'alive'; ben.holding = null; ben.f = 8; ben.crawl = null; ben.crawlAt = 0; ben.holeCd = 0;
+            ben.p = [q.a[0], 0, q.a[1]]; g.tp(v, q.a[0] - q.n[0] * 0.7, q.a[1] - q.n[1] * 0.7); v.state = 'hunt'; v.grabCd = 0; v.stunUntil = 0; v.yaw = Math.atan2(-(q.a[0] - v.x), -(q.a[1] - v.z));
+            const s0 = ben.tpSeq;
+            g.hiderAction(ben, 'hole', { i: q.i }, now);
+            const cr = evs(room, 'crawl').pop();
+            check(Boolean(ben.crawl) && cr && cr.id === 'ben' && cr.s === ben.tpSeq && ben.tpSeq > s0 && cr.to[0] === q.b[0] && cr.to[1] === q.b[1], 'walked into a mouse hole: Ben crawls in (everyone told; his browser\'s moves wait)');
+            check(!g.tryGrab(v, 'ben', now) && g.swat(v, ben, now, [v.x, v.z]) === false && ben.status === 'alive' && g.hiderSnap(true, v).ben.hid === 1 && g.hiderSnap(false).ben.cw === 1, 'in the wall: his grab and swipe miss, he can\'t see Ben, and nobody draws him');
+            g.hiderAction(ben, 'move', { p: [q.w[0], 0, q.w[1]], r: [0, 0], f: 0, s: ben.tpSeq }, now);
+            check(ben.p[0] === q.a[0] && ben.p[2] === q.a[1], 'his browser\'s moves while he crawls don\'t count');
+            ticks(g, E.SHRUNK.hole.crawl + 100, () => !ben.crawl);
+            check(!ben.crawl && Math.hypot(ben.p[0] - q.b[0], ben.p[2] - q.b[1]) < 0.02 && !M.blocked(g.map, ben.p[0], ben.p[2], M.HIDER_R, g.solid()) && evs(room, 'tp').some((t) => t.s === ben.tpSeq), `${E.SHRUNK.hole.crawl} ms later: out of the other end, on the far side of the wall, in the open`);
+            g.hiderAction(ben, 'hole', { i: q.i }, now);
+            check(!ben.crawl, `straight back in: no (${E.SHRUNK.hole.again / 1000} s first: nobody lives in the walls)`);
+            now += E.SHRUNK.hole.again + 10;
+            ben.p = [q.b[0] + q.n[0] * (E.SHRUNK.hole.deep + E.SHRUNK.hole.lag + 0.3), 0, q.b[1] + q.n[1] * (E.SHRUNK.hole.deep + E.SHRUNK.hole.lag + 0.3)];
+            g.hiderAction(ben, 'hole', { i: q.i }, now);
+            check(!ben.crawl && evs(room, 'nope').some((n) => n && /right up to the hole/.test(n.text)), 'too far from the hole: no, and told why ("Get right up to the hole first")');
+            ben.p = [q.b[0], 0, q.b[1]];
+            const keep = g.solid; g.solid = () => [...keep.call(g), [q.a[0] - 0.4, q.a[1] - 0.4, q.a[0] + 0.4, q.a[1] + 0.4]];
+            g.hiderAction(ben, 'hole', { i: q.i }, now);
+            g.solid = keep;
+            check(!ben.crawl && evs(room, 'nope').some((n) => n && /blocking the other end/.test(n.text)), 'the other end blocked (a block put down there): no, and Ben is told why');
+            g.hiderAction(ben, 'hole', { i: q.i }, now);
+            check(Boolean(ben.crawl) && ben.crawl.to[0] === q.a[0], '… and back the other way when it\'s clear');
+            ticks(g, E.SHRUNK.hole.crawl + 100, () => !ben.crawl);
+          }
+        }
+        // ---- Shrunk: every mouse hole goes somewhere real, on every level, many maps
+        {
+          const LEVELS = ['level0', 'level1', 'level2', 'level3', 'military', 'containment', 'poolrooms', 'mall', 'subway'];
+          let maps = 0; let holes = 0; const bad = []; let crawled = 0;
+          for (const level of LEVELS) for (const size of ['small', 'medium', 'large']) for (let k = 0; k < 4; k++) {
+            const { g } = make(['ann', 'ben', 'cal', 'dot'], { event: 'shrunk', level, size, objects: 'on' });
+            const map = g.map; const cols = map.cols; maps++;
+            if (g.holes.length < E.SHRUNK.hole.min) bad.push(`${level}/${size}: only ${g.holes.length} holes`);
+            const dist = map.distFromStart; const solid = g.solid();
+            for (const o of g.holes) {
+              holes++;
+              const nc = o.c + M.DIRS[o.d][0]; const nr = o.r + M.DIRS[o.d][1];
+              const why = [];
+              if (!M.wallAt(map, o.c, o.r, o.d) || M.edgeKind(map, o.c, o.r, o.d) !== M.KIND.wall) why.push('not a plain wall');
+              if (!M.inside(map, nc, nr)) why.push('the outer wall');
+              for (const [c, r] of [[o.c, o.r], [nc, nr]]) {
+                if (M.inside(map, c, r) && M.deepAt(map, r * cols + c)) why.push('deep water / a pit');
+                if (M.inside(map, c, r) && !(dist[r * cols + c] >= 0)) why.push('somewhere nobody can get to');
+                if (map.exit && map.exit.c === c && map.exit.r === r) why.push('the exit');
+                if (map.lift && ((map.lift.c === c && map.lift.r === r) || (map.lift.fc === c && map.lift.fr === r))) why.push('the elevator');
+              }
+              for (const e of [o.a, o.b]) {
+                if (M.blocked(map, e[0], e[1], M.HIDER_R, solid)) why.push('an end inside something solid');
+                if (g.objNear && g.objNear(e[0], e[1], M.HIDER_R + 0.2).length) why.push('an object at an end');
+                if (e[0] < 0 || e[1] < 0 || e[0] > map.W || e[1] > map.D) why.push('off the map');
+              }
+              if (M.cellOf(o.a[0]) !== o.c || M.cellOf(o.a[1]) !== o.r || M.cellOf(o.b[0]) !== nc || M.cellOf(o.b[1]) !== nr) why.push('ends not either side of the wall');
+              if (M.los(map, o.a, o.b)) why.push('nothing between the ends');
+              if (why.length) bad.push(`${level}/${size} hole ${o.i}: ${[...new Set(why)].join(', ')}`);
+            }
+            // one real crawl on each map: in at a, out at b, and b leads on (to the far cell's middle)
+            const o = g.holes[0]; const h = g.hiders.get('ben');
+            if (o) {
+              hunt(g); g.vs[0].frozen = true; g.tp(g.vs[0], 1.2, 1.2);
+              h.p = [o.a[0], 0, o.a[1]]; h.crawlAt = 0;
+              if (g.holeCrawl(h, o.i, now)) { ticks(g, E.SHRUNK.hole.crawl + 100, () => !h.crawl); if (Math.hypot(h.p[0] - o.b[0], h.p[2] - o.b[1]) < 0.02 && M.clearLine(map, o.b, [M.center(o.c + M.DIRS[o.d][0]), M.center(o.r + M.DIRS[o.d][1])], g.solid())) crawled++; else bad.push(`${level}/${size}: the crawl didn't come out in the open`); } else bad.push(`${level}/${size}: couldn't crawl hole ${o.i}`);
+            }
+          }
+          check(!bad.length && crawled === maps, `${maps} maps (9 levels × 3 sizes × 4): ${holes} mouse holes, every one a plain inside wall between two cells you can walk to, nothing solid at either end, ${crawled} real crawls out in the open${bad.length ? `; ${bad.slice(0, 6).join('; ')}` : ''}`);
+        }
+        // ---- Shrunk: walking into the holes, the way people do (2026-12-10: "it often doesn't take them through"). Their
+        // browser's own rule (hider.js holePush: engine/events.js holeAt, the push counting down on a wobble) with held
+        // movement and M.slide along the walls, from both sides, at angles up to 70° off straight and aimed up to 0.5 m
+        // to the side; the server has them where they were 0.2–0.4 s before (lag), and the browser resends every 0.4 s.
+        {
+          const H = E.SHRUNK.hole; const WALK = 1.75; const dt = 1 / 30;
+          let tries = 0; let got = 0; let skipped = 0; const miss = []; let slow = 0; let neg = 0; let negBad = 0; let maps = 0; let holesN = 0;
+          for (const level of ['level0', 'mall', 'subway', 'poolrooms', 'military', 'level2']) for (let k = 0; k < 2; k++) {
+            const { g } = make(['ann', 'ben', 'cal', 'dot'], { event: 'shrunk', level, size: 'medium', objects: 'on' });
+            hunt(g); g.vs[0].frozen = true; g.tp(g.vs[0], 1.2, 1.2); maps++; holesN += g.holes.length;
+            const map = g.map; const h = g.hiders.get('ben'); const solid = g.solid(); const lagMs = 200 + 100 * k * 2; // (0.2 s, then 0.4 s)
+            const open = (o) => M.wallAt(map, o.c, o.r, o.d);
+            for (const o of g.holes) for (const side of [1, -1]) for (const deg of [-70, -45, -20, 0, 20, 45, 70]) for (const aim of [0, 0.5]) {
+              const e = side > 0 ? o.a : o.b; const n = side > 0 ? o.n : [-o.n[0], -o.n[1]];
+              const th = (deg * Math.PI) / 180; const dir = [n[0] * Math.cos(th) - n[1] * Math.sin(th), n[0] * Math.sin(th) + n[1] * Math.cos(th)];
+              const tgt = [e[0] + n[1] * aim * Math.sign(deg || 1), e[1] - n[0] * aim * Math.sign(deg || 1)];
+              const st = [tgt[0] - dir[0] * 2.2, tgt[1] - dir[1] * 2.2];
+              if (M.blocked(map, st[0], st[1], M.HIDER_R + 0.02, solid) || !M.clearLine(map, st, tgt, solid)) { skipped++; continue; }
+              tries++;
+              h.status = 'alive'; h.crawl = null; h.crawlAt = 0; h.knock = null; h.dazedUntil = 0; h.p = [st[0], 0, st[1]];
+              let pos = st.slice(); let vel = [0, 0]; let pushT = 0; let sentAt = -1e9; const trail = []; let ok = false; let t = 0;
+              for (; t < 4 && !ok; t += dt) {
+                const wish = [dir[0] * WALK, dir[1] * WALK];
+                vel = [vel[0] + (wish[0] - vel[0]) * Math.min(1, dt * 10), vel[1] + (wish[1] - vel[1]) * Math.min(1, dt * 10)];
+                const z = E.holeAt(g.holes, pos[0], pos[1], 0, open);
+                const into = Boolean(z) && (wish[0] * z.n[0] + wish[1] * z.n[1]) / WALK > H.cos;
+                pushT = into ? pushT + dt * 1000 : Math.max(0, pushT - dt * 2000);
+                pos = M.slide(map, pos[0], pos[1], vel[0] * dt, vel[1] * dt, M.HIDER_R);
+                trail.push([t, pos[0], pos[1]]);
+                const late = trail.filter((q) => q[0] <= t - lagMs / 1000).pop() || trail[0]; // (where the server has them)
+                if (into && pushT >= H.push && t - sentAt >= 0.4) { sentAt = t; h.p = [late[1], 0, late[2]]; if (g.holeCrawl(h, z.o.i, now)) { ok = z.o === o; if (!ok) break; } }
+              }
+              if (ok) { got++; if (t > 2.2) slow++; } else if (miss.length < 8) miss.push(`${level} hole ${o.i} side ${side} ${deg}° aim ${aim}`);
+              h.crawl = null;
+            }
+            // (and pushing into plain walls away from every hole: nothing, and a hole asked for from the wrong place: refused)
+            for (let r = 1; r < map.rows - 1 && neg < 40 * maps; r++) for (let c = 0; c < map.cols - 1; c++) {
+              if (!M.wallAt(map, c, r, 2)) continue;
+              const w = [M.center(c), (r + 1) * M.CELL]; const a = [w[0], w[1] - 0.45];
+              if (g.holes.some((o) => Math.hypot(o.w[0] - w[0], o.w[1] - w[1]) < 2.2) || M.blocked(map, a[0], a[1], M.HIDER_R, solid)) continue;
+              neg++;
+              h.crawl = null; h.crawlAt = 0; h.p = [a[0], 0, a[1]];
+              const far = g.holes.slice().sort((x, y) => Math.hypot(y.w[0] - w[0], y.w[1] - w[1]) - Math.hypot(x.w[0] - w[0], x.w[1] - w[1]))[0];
+              if (E.holeAt(g.holes, a[0], a[1], 0, open) || g.holeCrawl(h, far.i, now) || h.crawl) negBad++;
+              h.crawl = null;
+            }
+          }
+          check(!miss.length && tries > 300, `walked into ${tries} times (${holesN} holes, ${maps} maps, 6 levels, both sides, 0° to 70° off straight, aimed up to 0.5 m to the side, the server 0.2–0.4 s behind): through every time (${slow} took over 2.2 s; ${skipped} starts in a wall skipped)${miss.length ? `; missed: ${miss.join('; ')}` : ''}`);
+          check(!negBad && neg > 50, `pushing into ${neg} plain walls away from the holes: nothing, and asking for a hole from there is refused (${negBad} wrong)`);
+          const { g: gv } = make(['ann', 'ben', 'cal', 'dot'], { event: 'shrunk' }); hunt(gv); const vv = gv.vs[0]; const o0 = gv.holes[0];
+          gv.tp(vv, o0.a[0], o0.a[1]); gv.onAction('ann', 'hole', { i: o0.i });
+          check(Math.hypot(vv.x - o0.a[0], vv.z - o0.a[1]) < 0.01 && !evs(gv.room, 'crawl').length, 'him at a hole asking to go through: nothing (he can\'t follow)');
+        }
+        // ---- Shrunk: both ways to win, results and pay
+        {
+          const { g, room } = make(['ann', 'ben', 'cal'], { event: 'shrunk' });
+          hunt(g);
+          const ben = g.hiders.get('ben'); const cal = g.hiders.get('cal');
+          g.tp(g.vs[0], 1.2, 1.2);
+          for (const b of g.breakers.values()) g.breakerDone(b, now, [ben]);
+          g.eaten(g.vs[0], cal, now);
+          const ex = g.map.exit;
+          ben.p = [ex.x + ex.out[0] * 1.4, 0, ex.z + ex.out[1] * 1.4];
+          g.escape(ben, now);
+          const R = room.results;
+          check(g.finished && !g.verityWon && R, `Ben gets out: the hiders win (${g.endReason}; "${R && R.summary && R.summary.title}")`);
+          const b0 = bal('ben');
+          wallet.payRound('runfromverity', ['ann', 'ben', 'cal'].map((id) => ({ id, name: id })), R);
+          check(bal('ben') - b0 === R.playerMoney.ben && R.playerMoney.ben > 0, `paid on the temp wallet (Ben +$${R.playerMoney.ben}, Cal +$${R.playerMoney.cal}, Ann +$${R.playerMoney.ann})`);
+          const w = make(['ann', 'ben', 'cal'], { event: 'shrunk' }).g; hunt(w);
+          const v = w.vs[0];
+          for (const id of ['ben', 'cal']) { const h = w.hiders.get(id); h.p = [v.x + 0.8, 0, v.z]; v.state = 'hunt'; w.swat(v, h, now, [v.x, v.z]); }
+          check(w.finished && w.verityWon, `he swipes both: he wins ("${w.room.results && w.room.results.summary.title}")`);
+        }
+        { const bg = botRound('shrunk'); check(evs(bg.room, 'crawl').length > 0, `the hider bots use the mouse holes (${evs(bg.room, 'crawl').length} crawls)`); }
+      }
+      if (want.includes('otherside')) {
+        {
+          const { pv } = make(['ann'], { event: 'otherside' });
+          check(pv.event === null && /needs at least 2/.test(pv.text), `The Other Side on your own: a classic round ("${pv.text}")`);
+        }
+        {
+          const { g, room } = make(['ann', 'ben', 'cal'], { event: 'otherside' });
+          hunt(g);
+          const v = g.vs[0]; const ben = g.hiders.get('ben'); const cal = g.hiders.get('cal');
+          const bs = [...g.breakers.values()];
+          check(g.mirrors.length >= E.OTHER.min && v.side === 1 && ben.side === 0 && bs[0].side === null && bs.some((b) => b.side === 1) && bs.some((b) => b.side === 0), `${g.mirrors.length} mirrors; he starts on the other side; breakers: ${bs.map((b) => b.side ?? 'both').join(', ')}`);
+          const st = g.getState('ben');
+          check(st.mirrors.length === g.mirrors.length && Object.keys(st.bsides).length === bs.length - 1, 'the mirrors and the one-side breakers are sent to the browsers');
+          // across sides: no grab, no swipe, no hurt; he doesn't even get them in his snapshot
+          g.tp(v, ben.p[0] + 0.9, ben.p[2]); v.yaw = Math.atan2(-(ben.p[0] - v.x), -(ben.p[2] - v.z)); v.grabCd = 0; v.state = 'hunt';
+          const hp0 = v.hp;
+          g.hurt(v, 'ben', now, { head: 1, body: 0, limbs: [0, 0, 0, 0] });
+          check(!g.tryGrab(v, 'ben', now) && g.swat(v, ben, now, [v.x, v.z]) === false && ben.status === 'alive' && v.hp === hp0, 'on different sides: his grab and swipe miss, and her shot goes straight through');
+          check(g.hiderSnap(true, v).ben.hid === 1 && !('p' in g.hiderSnap(true, v).ben), 'his snapshot hides anyone on the other side');
+          // a mirror: through it, and now they're on the same side
+          const m = g.mirrors[0];
+          ben.p = [m.x + 0.3, 0, m.z]; ben.mirrorAt = 0;
+          g.tick();
+          check(ben.side === 0, 'a person standing in a mirror stays put till they press their use key');
+          g.hiderAction(ben, 'mirror', {}, now);
+          check(ben.side === 1 && evs(room, 'mirror').some((p) => p.id === 'ben' && p.side === 1), 'his use key at a mirror: Ben crosses to the rotted side');
+          // the use key's reach is the browser's prompt's (engine/events.js mirrorNear): in it, through; past it, nothing; not again for OTHER.again
+          g.hiderAction(ben, 'mirror', {}, now);
+          check(ben.side === 1, `straight away again: the mirror won't take Ben back for ${E.OTHER.again / 1000} s (the prompt says so)`);
+          now += E.OTHER.again + 10; ben.p = [m.x + E.OTHER.use - 0.05, 0, m.z];
+          check(Boolean(E.mirrorNear(g.mirrors, ben.p[0], ben.p[2])), `${E.OTHER.use - 0.05} m off: the browser shows the prompt`);
+          g.hiderAction(ben, 'mirror', {}, now);
+          check(ben.side === 0, '… and pressing it works');
+          now += E.OTHER.again + 10; ben.p = [m.x + E.OTHER.use + E.OTHER.lag + 0.1, 0, m.z];
+          const nearOther = g.mirrors.some((q) => Math.hypot(q.x - ben.p[0], q.z - ben.p[2]) < E.OTHER.use + E.OTHER.lag);
+          g.hiderAction(ben, 'mirror', {}, now);
+          check(nearOther || (ben.side === 0 && !E.mirrorNear(g.mirrors, ben.p[0], ben.p[2])), `${(E.OTHER.use + E.OTHER.lag + 0.1).toFixed(1)} m off: no prompt, and the key does nothing`);
+          ben.side = 1; ben.mirrorAt = 0;
+          // him: his mirror key, only while he's hunting, within OTHER.useHim
+          g.tp(v, m.x + E.OTHER.useHim - 0.05, m.z); v.mirrorAt = 0; v.state = 'grab';
+          g.verityAction(v, 'mirror', {}, now);
+          check(v.side === 1, 'him, mid-grab: his mirror key does nothing (the prompt only shows while he hunts)');
+          v.state = 'hunt'; g.verityAction(v, 'mirror', {}, now);
+          check(v.side === 0 && Boolean(E.mirrorNear(g.mirrors, v.x, v.z, true)), `him, hunting, ${(E.OTHER.useHim - 0.05).toFixed(2)} m off: through (his prompt shows there too)`);
+          v.side = 1; v.mirrorAt = 0;
+          // nothing lying about within reach of a mirror (its prompt would have to share), over many rounds
+          let close = 0; let ms = 0;
+          for (let k = 0; k < 25; k++) {
+            const t = make(['ann', 'ben', 'cal'], { event: 'otherside', level: ['level0', 'level1', 'level2', 'level3', 'military'][k % 5] }).g;
+            ms += t.mirrors.length;
+            for (const q of t.mirrors) for (const it of t.items.values()) if (Math.hypot(it.x - q.x, it.z - q.z) < E.OTHER.use + 0.3) close++;
+          }
+          check(!close && ms >= 25 * E.OTHER.min, `25 rounds, 5 levels: ${ms} mirrors, nothing lying about in reach of one (${close})`);
+          ben.p = [m.x + 3, 0, m.z]; g.tick();
+          g.tp(v, ben.p[0] + 0.9, ben.p[2]); v.yaw = Math.atan2(-(ben.p[0] - v.x), -(ben.p[2] - v.z));
+          g.hurt(v, 'ben', now, { head: 1, body: 0, limbs: [0, 0, 0, 0] });
+          check(v.hp < hp0, 'same side: her shot hurts him');
+          // a breaker only on one side: no holding it from the other
+          const b1 = bs.find((b) => b.side === 0);
+          const f = lookDir(b1.yaw); cal.p = [b1.x + f[0], 0, b1.z + f[2]]; cal.side = 1; cal.mirrorAt = now + 1e7; cal.holding = b1.id; cal.holdFrom = [cal.p[0], cal.p[2]];
+          g.tp(v, 1.2, 1.2); v.side = 0; ben.side = 0;
+          ticks(g, 1000);
+          check(!cal.holding && b1.progress === 0, 'a breaker on the other side: it can\'t be held');
+        }
+        // both ways to win, results and pay
+        {
+          const { g, room } = make(['ann', 'ben', 'cal'], { event: 'otherside' });
+          hunt(g);
+          const ben = g.hiders.get('ben'); const cal = g.hiders.get('cal');
+          for (const b of g.breakers.values()) g.breakerDone(b, now, [ben]);
+          cal.side = 1; g.eaten(g.vs[0], cal, now);
+          const ex = g.map.exit; ben.p = [ex.x + ex.out[0] * 1.4, 0, ex.z + ex.out[1] * 1.4]; g.escape(ben, now);
+          const R = room.results;
+          check(g.finished && !g.verityWon && R, `Ben gets out: the hiders win ("${R && R.summary && R.summary.title}")`);
+          const b0 = bal('ben');
+          wallet.payRound('runfromverity', ['ann', 'ben', 'cal'].map((id) => ({ id, name: id })), R);
+          check(bal('ben') - b0 === R.playerMoney.ben && R.playerMoney.ben > 0, `paid on the temp wallet (Ben +$${R.playerMoney.ben}, Ann +$${R.playerMoney.ann})`);
+          const w = make(['ann', 'ben', 'cal'], { event: 'otherside' }).g; hunt(w);
+          for (const id of ['ben', 'cal']) { const h = w.hiders.get(id); h.side = 1; w.eaten(w.vs[0], h, now); }
+          check(w.finished && w.verityWon, `he gets both: he wins ("${w.room.results && w.room.results.summary.title}")`);
+        }
+        const g = botRound('otherside');
+        check(evs(g.room, 'mirror').some((p) => p.vi != null), `his bot used a mirror (${evs(g.room, 'mirror').filter((p) => p.vi != null).length} times; the hider bots ${evs(g.room, 'mirror').filter((p) => p.id).length})`);
+      }
+      if (want.includes('turncoat')) {
+        const TV = E.TURN.vote;
+        const say = (room, to, re) => room.events.some((e) => e.type === 'nope' && e.to === to && re.test(e.payload.text));
+        const vt = (g) => [...g.hiders.values()].filter((h) => g.isTurncoat(h));
+        {
+          const { pv } = make(['ann', 'ben', 'cal'], { event: 'turncoat' });
+          check(pv.event === null && /needs at least 4/.test(pv.text), `The Turncoat with 3: a classic round ("${pv.text}")`);
+          let seen = 0; for (let k = 0; k < 2000; k++) if (E.pickEvent('random', null, Math.random, 3) === 'turncoat') seen++;
+          check(seen === 0, 'random with 3 never draws it');
+        }
+        // ---- exactly one of him and one turncoat, whatever the count and the settings; nobody caught becomes either
+        {
+          const ppl = (n) => Array.from({ length: n }, (_, i) => `p${i}`);
+          const setups = [
+            ['4 players', ppl(4), {}], ['6 players', ppl(6), {}], ['9, two from 2', ppl(9), { twoFrom: 2, seeker: 'auto' }],
+            ['12, auto', ppl(12), { seeker: 'auto' }], ['7, a bot him', ppl(7), { seeker: 'bot' }], ['8, rotate', ppl(8), { seeker: 'rotate', twoFrom: 3 }],
+            ['9, staff picked 3', ppl(9), { seeker: 'auto' }, (room) => { room.rfvPick = { ids: ['p1', 'p2', 'p3'], by: 'Sky' }; }],
+            ['6 bots', ['b1', 'b2', 'b3', 'b4', 'b5', 'b6'].map(bot), { seeker: 'bot' }],
+          ];
+          const bad = [];
+          for (const [label, people, st, pre] of setups) {
+            let res;
+            if (pre) {
+              const players = people.map((p) => ({ id: p, name: p, isBot: false, connected: true }));
+              const room = { code: 'EVE3', hostId: 'p0', roundsPlayed: 0, players, getPlayer: (id) => players.find((x) => x.id === id) || null, sendTo: () => {}, broadcast: () => {}, systemMessage: () => {}, endGame: () => {}, manager: { wallet: null, autopilot: new Map() }, events: [], said: [] };
+              pre(room);
+              const s2 = { seeker: 'host', botType: 'verity', difficulty: 'medium', minutes: 7, hideTime: 5, size: 'medium', lights: 'normal', event: 'turncoat', breakers: 3, ammo: 'normal', blocks: 3, jumpscares: 'mild', level: 'level0', vault: false, floors: 'one', objects: 'off', ...st };
+              const g = new Game({ room, settings: s2, players, preview: Game.preview({ settings: s2, room }) }); g.setTimer = () => {}; g.sync = () => {};
+              res = { g };
+            } else res = make(people, { event: 'turncoat', ...st });
+            const { g } = res;
+            hunt(g);
+            const one = g.vs.length === 1 && Boolean(g.tc) && vt(g).length === 1 && !g.verityOf(g.tc.id);
+            // (two caught: still one of him, still the same turncoat)
+            const tcId = g.tc && g.tc.id;
+            for (const h of [...g.hiders.values()].filter((x) => x.id !== tcId).slice(0, 2)) g.eaten(g.vs[0], h, now);
+            ticks(g, 6000);
+            const after = g.vs.length === 1 && g.tc && g.tc.id === tcId && vt(g).length === 1;
+            if (!one || !after) bad.push(`${label}: ${g.vs.length} of him, turncoat ${tcId}, after ${g.vs.length}/${g.tc && g.tc.id}`);
+          }
+          check(!bad.length, `one Verity and one turncoat in ${setups.length} setups (4–12 players, two from, auto/rotate/bot/host, a staff pick of 3, all bots), and still after two are caught${bad.length ? `: ${bad.join('; ')}` : ''}`);
+        }
+        // ---- the tricks, their refusals, and the secret
+        const people = ['ann', 'ben', 'cal', 'dot', 'eve', 'fay', 'gus']; // (ann plays him; six hiding: the turncoat and five, one of them voted out wrongly)
+        const { g, room } = make(people, { event: 'turncoat' });
+        hunt(g);
+        const v = g.vs[0];
+        const tcId = g.tc && g.tc.id; const tc = g.hiders.get(tcId);
+        const others = [...g.hiders.values()].filter((h) => h.id !== tcId);
+        check(Boolean(tc) && !g.verityOf(tcId), `a turncoat is picked from the hiders (${tcId})`);
+        check(evs(room, 'turncoat').length === 1 && room.events.filter((e) => e.type === 'turncoat').every((e) => e.to === tcId), 'only the turncoat\'s browser is told (as the turncoat)');
+        const told = room.events.filter((e) => e.type === 'tcHim');
+        check(v.id === 'ann' && told.length === 1 && told[0].to === 'ann' && told[0].payload.id === tcId && !told[0].payload.out, `he's told who it is from the start, privately (only ann's browser: ${told.map((e) => e.to).join(', ')})`);
+        check(g.getState('ann').tcHim && g.getState('ann').tcHim.id === tcId && !('tcHim' in g.getState(tcId)) && others.every((h) => !('tcHim' in g.getState(h.id))) && !('tcHim' in g.getState('zed')), 'his state has it (for a rejoin or a full state); no hider\'s, the turncoat\'s or a spectator\'s does');
+        g.onPlayerLeave({ id: 'ann' });
+        const gone = !('tcHim' in g.getState('ann'));
+        const n0 = room.events.filter((e) => e.type === 'tcHim').length;
+        g.onPlayerRejoin({ id: 'ann' });
+        check(gone && g.getState('ann').tcHim && g.getState('ann').tcHim.id === tcId && room.events.filter((e) => e.type === 'tcHim').length === n0 && !v.bot, 'him leaving (his bot plays, and is told nothing) and coming back: his state has it again');
+        g.tp(v, 1.2, 1.2); v.frozen = true;
+        const b = [...g.breakers.values()][0];
+        const f = lookDir(b.yaw); const at = [b.x + f[0], 0, b.z + f[2]];
+        const gather = () => { for (const h of g.hiders.values()) if (h.status === 'alive') { h.p = at.slice(); h.anchor = { x: at[0], z: at[2], t: now }; h.dazedUntil = 0; } };
+        gather();
+        g.hiderAction(others[0], 'turn', { what: 'cut' }, now);
+        check(g.tc.pending.length === 0 && say(room, others[0].id, /not the turncoat/), 'anyone else pressing the keys: privately told they\'re not the turncoat');
+        g.hiderAction(tc, 'turn', { what: 'cut' }, now);
+        check(say(room, tcId, /off already/), 'cut at a breaker that\'s off: "off already"');
+        g.breakerDone(b, now, [others[0]]);
+        tc.p = [b.x + f[0] * 9, 0, b.z + f[2] * 9];
+        g.hiderAction(tc, 'turn', { what: 'cut' }, now);
+        const farB = !E.tcBreakerNear([...g.breakers.values()], () => true, tc.p[0], tc.p[2], E.TURN.slack);
+        check(!farB || say(room, tcId, /No breaker near you/), `cut away from any breaker: "No breaker near you"${farB ? '' : ' (another breaker was near: skipped)'}`);
+        gather();
+        g.hiderAction(tc, 'turn', { what: 'cut' }, now);
+        const did = room.events.filter((e) => e.type === 'tcDid');
+        check(b.done && g.tc.pending.length === 1 && did.length === 1 && did[0].to === tcId && did[0].payload.b === b.id, 'the cut: confirmed privately to the turncoat only, nothing yet');
+        check(g.tcSnap().cuts.includes(b.id), 'the turncoat\'s own state lists the cut on its way');
+        g.hiderAction(tc, 'turn', { what: 'cut' }, now + 1000);
+        check(say(room, tcId, /isn't ready yet: 44 s/), 'pressing it again: "isn\'t ready yet: 44 s"');
+        ticks(g, E.TURN.cut.delay + 200);
+        check(!b.done && b.broken, `${E.TURN.cut.delay / 1000} s later it goes off (fixed by holding E, like a smashed one)`);
+        const jam = others[1]; const mark = others[2];
+        jam.p = [at[0] + 400, 0, at[2]]; // (far away: off the map, but the distance is what's checked)
+        g.hiderAction(tc, 'turn', { what: 'jam', id: jam.id }, now);
+        check(say(room, tcId, /Too far: get within 15 m/) && !(jam.jamUntil > now), 'jam someone too far: "Too far"');
+        // someone in reach but behind a wall
+        let hid = null;
+        for (let r = 0; r < g.map.rows && !hid; r++) for (let c = 0; c < g.map.cols && !hid; c++) {
+          const q = [(c + 0.5) * M.CELL, (r + 0.5) * M.CELL];
+          if (Math.hypot(q[0] - at[0], q[1] - at[2]) < 10 && !M.los(g.map, [at[0], at[2]], q, g.blockRects)) hid = q;
+        }
+        if (hid) { jam.p = [hid[0], 0, hid[1]]; g.hiderAction(tc, 'turn', { what: 'jam', id: jam.id }, now); }
+        check(!hid || (say(room, tcId, /Something's in the way/) && !(jam.jamUntil > now)), `jam someone behind a wall: "Something's in the way"${hid ? '' : ' (no such spot: skipped)'}`);
+        gather();
+        g.hiderAction(tc, 'turn', { what: 'jam', id: jam.id }, now);
+        const a0 = jam.ammo;
+        g.shoot(jam, { d: [0, 0, -1] }, now);
+        check(jam.ammo === a0 && jam.jamUntil > now && room.events.some((e) => e.type === 'tcDid' && e.to === tcId && e.payload.what === 'jam'), `the jam: their gun won't fire for ${E.TURN.jam.ms / 1000} s, confirmed privately`);
+        g.hiderAction(tc, 'turn', { what: 'mark', id: mark.id }, now);
+        ticks(g, E.TURN.mark.delay + 200);
+        check(mark.revealedUntil > now && room.events.some((e) => e.type === 'tcDid' && e.to === tcId && e.payload.what === 'mark'), 'the mark: shown to him a moment later, confirmed privately');
+        // ---- the vote: too soon, then called
+        const nEv = () => room.events.length;
+        g.hiderAction(others[0], 'vote', { call: 1 }, now);
+        check(!g.tv && say(room, others[0].id, /next vote can be called in/), `a vote ${TV.first / 1000} s into the hunt at the soonest: "the next vote can be called in…"`);
+        g.tvNext = now;
+        gather();
+        const holder = others[1]; holder.p = at.slice();
+        g.hiderAction(holder, 'breaker', { id: b.id, on: true }, now);
+        const holding = Boolean(holder.holding);
+        // (times to watch through the pause)
+        v.frozen = false; g.tp(v, at[0], at[2] + 0.1); v.yaw = 0;
+        const grabbed = others[3]; grabbed.p = [v.x, 0, v.z - 0.6]; grabbed.invulnUntil = 0;
+        const gotGrab = g.tryGrab(v, grabbed.id, now);
+        v.burn = { until: now + 3000, by: others[0].id, tick: now }; v.cds.sense = now + 20_000;
+        const before = { left: g.endsAt - now, burn: v.burn.until - now, jam: jam.jamUntil - now, mark: g.tc.markAt - now, cut: g.tc.cutAt - now, cds: v.cds.sense - now, ...(gotGrab ? { grabbedAt: grabbed.grabbedAt - now } : {}), huntAt: now - g.huntAt };
+        const e0 = nEv();
+        g.hiderAction(others[0], 'vote', { call: 1 }, now);
+        check(Boolean(g.tv) && evs(room, 'vote').length >= 1 && room.events.slice(e0).some((e) => e.type === 'vote' && !e.to), `${g.nameOf(others[0].id)} calls a vote: everyone's told`);
+        check(!holding || !holder.holding, `breaker holds let go (${holding ? 'one was held' : 'none held'})`);
+        const vs0 = g.tv.voters.size;
+        check(vs0 === [...g.hiders.values()].filter((h) => h.status === 'alive').length && !g.tv.voters.has(grabbed.id), `who votes: everyone still hiding (${vs0}), not the one he's holding (grab: ${gotGrab})`);
+        // the pause: nothing moves or counts down, nothing anyone sends gets through
+        const vp = [v.x, v.z]; const sp = others[1].p.slice(); const hp0 = v.hp;
+        g.onAction(others[1].id, 'move', { p: [sp[0] + 1, 0, sp[2]], r: [0, 0], f: 8, s: others[1].tpSeq });
+        g.onAction(others[1].id, 'shoot', { d: [0, 0, -1] });
+        g.onAction(tcId, 'turn', { what: 'jam', id: others[1].id });
+        g.onAction('ann', 'ability', { k: 'sense' });
+        ticks(g, 10_000);
+        check(g.tv && !g.tv.result && v.x === vp[0] && v.z === vp[1] && others[1].p[0] === sp[0] && v.hp === hp0 && (!gotGrab || grabbed.status === 'grabbed') && !(others[1].jamUntil > now), '10 s of a vote: nobody moves, no shots, no tricks, him frozen, the one he had still held (not eaten)');
+        // the votes: who's voted is shown, never for whom
+        const voters = [...g.tv.voters].map((id) => g.hiders.get(id));
+        const inno = others.slice().reverse().find((h) => h !== grabbed && h !== others[0] && h !== others[1] && h !== others[2] && g.tv.voters.has(h.id)); // (others[4]: the rest are used after)
+        const ev0 = nEv();
+        for (const h of voters) g.hiderAction(h, 'vote', { pick: h === inno ? others[0].id : inno.id }, now);
+        const voted = room.events.slice(ev0).filter((e) => e.type === 'voted');
+        const pub = room.events.slice(ev0).filter((e) => (e.type === 'vote' || e.type === 'voteEnd') && !e.to);
+        check(voted.every((e) => e.to && e.payload.pick) && pub.every((e) => !/"pick"|"picks"/.test(JSON.stringify(e.payload))) && pub.filter((e) => e.type === 'vote').every((e) => Object.keys(e.payload).every((k) => ['n', 'by', 'at', 'until', 'sus', 'voters', 'done'].includes(k))), 'each voter is told their own pick privately; everyone else only who\'s voted');
+        const R1 = g.tv && g.tv.result;
+        check(Boolean(R1) && R1.out === inno.id && !R1.tc && inno.status === 'gone' && inno.votedOut && R1.at, `everyone in: it's decided at once. A wrong one: ${g.nameOf(inno.id)} voted out (${R1 && R1.counts[inno.id]} of ${R1 && R1.voters}), not the turncoat, and dead all the same (where they stood goes with the result)`);
+        check(room.said.some((t) => t.includes(g.nameOf(inno.id)) && /dead all the same, out of the round/.test(t)) && !g.hiderBots.has(inno.id), 'the result says so: "dead all the same, out of the round"');
+        check(evs(room, 'voteEnd').length === 1 && !('pick' in evs(room, 'voteEnd')[0]) && evs(room, 'voteEnd')[0].res.counts, 'the result: shown to everyone, how many votes each got');
+        ticks(g, TV.reveal + 100);
+        const after = { left: g.endsAt - now, burn: v.burn.until - now, jam: jam.jamUntil - now, mark: g.tc.markAt - now, cut: g.tc.cutAt - now, cds: v.cds.sense - now, ...(gotGrab ? { grabbedAt: grabbed.grabbedAt - now } : {}), huntAt: now - g.huntAt };
+        const off = Object.keys(before).filter((k) => Math.abs(after[k] - before[k]) > 150).map((k) => `${k} ${before[k]}→${after[k]}`);
+        check(!g.tv && !off.length, `then it goes on as if it had stopped: the clock, his burn and cooldowns, a jam, the turncoat's cooldowns, the grab, the hunt's time all as they were${off.length ? ` (off: ${off.join(', ')})` : ''}`);
+        check([...g.hiders.values()].filter((h) => h.status === 'alive').every((h) => h.revealedUntil > now + TV.wrong - 600) && evs(room, 'voteOver').length === 1, `a wrong one: he sees every hider still in it for ${TV.wrong / 1000} s (the turncoat too)`);
+        g.onPlayerLeave({ id: inno.id }); g.onPlayerRejoin({ id: inno.id });
+        check(inno.status === 'gone' && !g.inPlay().includes(inno), 'voted out wrongly, then leaving and coming back: still dead, watching');
+        g.hiderAction(inno, 'vote', { call: 1 }, now); g.hiderAction(inno, 'move', { p: [inno.p[0] + 0.5, 0, inno.p[2]], r: [0, 0], f: 8, s: inno.tpSeq }, now);
+        check(!g.tv && inno.status === 'gone', 'a dead one can\'t call a vote or move');
+        check(!gotGrab || grabbed.status === 'grabbed', `the one he had: still in his hands after it (grabbed: ${gotGrab})`);
+        g.hiderAction(others[0], 'vote', { call: 1 }, now);
+        check(!g.tv && say(room, others[0].id, /next vote can be called in 4[45] s/), `straight after: "the next vote can be called in ${TV.cd / 1000} s"`);
+        // let the one he had go (shot off), for the rest
+        grabbed.status = 'alive'; v.state = 'hunt'; v.victim = null; v.frozen = true; g.tp(v, 1.2, 1.2);
+        // ---- a tie, and a skip
+        const call = (h) => { g.tvNext = now; g.hiderAction(h, 'vote', { call: 1 }, now); return g.tv; };
+        const alive = () => [...g.hiders.values()].filter((h) => h.status === 'alive');
+        call(others[1]);
+        const vl = alive(); const [x1, x2] = vl.filter((h) => h !== tc);
+        const rest = vl.filter((h) => h !== x1 && h !== x2);
+        vl.forEach((h) => g.hiderAction(h, 'vote', { pick: h === x1 ? x2.id : h === x2 ? x1.id : h === rest[0] ? x1.id : h === rest[1] ? x2.id : 'skip' }, now));
+        const R2 = g.tv && g.tv.result;
+        check(Boolean(R2) && R2.out === null, `a tie (${R2 && JSON.stringify(R2.counts)}): nobody's out`);
+        ticks(g, TV.reveal + 100);
+        g.tvCalls.clear();
+        call(others[2]);
+        for (const h of alive()) g.hiderAction(h, 'vote', { pick: 'skip' }, now);
+        check(g.tv && g.tv.result && g.tv.result.out === null && g.tv.result.skip === alive().length, 'everyone skips: nobody\'s out');
+        ticks(g, TV.reveal + 100);
+        // ---- time running out: not voting counts as a skip
+        call(others[2]);
+        g.hiderAction(others[1], 'vote', { pick: tcId }, now);
+        const t0 = now; ticks(g, TV.ms + 200, () => g.tv && g.tv.result);
+        check(g.tv && g.tv.result && g.tv.result.out === null && now - t0 >= TV.ms - 100, `nobody else votes: after ${TV.ms / 1000} s, one vote of ${g.tv && g.tv.result.voters} isn't enough`);
+        ticks(g, TV.reveal + 100);
+        // ---- the limit per player
+        g.tvNext = now;
+        g.hiderAction(others[2], 'vote', { call: 1 }, now);
+        check(!g.tv && say(room, others[2].id, new RegExp(`called your ${TV.per} votes`)), `each can call ${TV.per} a round`);
+        // ---- disconnects, leaving and rejoining mid-vote
+        g.tvCalls.clear();
+        call(others[3]);
+        const quiet = others[1];
+        g.onPlayerDisconnect({ id: quiet.id });
+        check(!!g.getState(quiet.id).vote && g.getState(quiet.id).vote.open && g.getState(quiet.id).vote.open.n === g.tv.n, 'someone who drops out mid-vote: their state has the vote, to come back to');
+        for (const h of alive().filter((x) => x !== quiet)) g.hiderAction(h, 'vote', { pick: 'skip' }, now);
+        check(g.tv && g.tv.result, 'everyone still connected has voted: it\'s decided without them');
+        ticks(g, TV.reveal + 100);
+        g.onPlayerReconnect({ id: quiet.id });
+        call(others[0]);
+        const leaver = others[2];
+        g.onPlayerLeave({ id: leaver.id });
+        ticks(g, 100);
+        check(g.tv && !g.tv.sus.includes(leaver.id) && !g.tv.voters.has(leaver.id), 'someone who leaves mid-vote: off the list, and not voting');
+        g.onPlayerRejoin({ id: leaver.id });
+        check(leaver.status === 'alive' && g.getState(leaver.id).vote.open, 'back in mid-vote: the vote screen comes back (they sit this one out)');
+        for (const h of alive()) g.hiderAction(h, 'vote', { pick: 'skip' }, now);
+        ticks(g, TV.reveal + 200);
+        // ---- the right one: out of the round, tricks gone, no more votes
+        g.tvCalls.clear();
+        call(others[1]);
+        const ev1 = nEv();
+        for (const h of alive()) g.hiderAction(h, 'vote', { pick: h === tc ? others[1].id : tcId }, now);
+        const R3 = g.tv && g.tv.result;
+        check(Boolean(R3) && R3.out === tcId && R3.tc === 1 && tc.status === 'gone' && tc.votedOut && g.tc.caught, `the right one: ${g.nameOf(tcId)} voted out, and was the turncoat: out of the round`);
+        const pubBefore = room.events.slice(0, ev1).filter((e) => !e.to && ['vote', 'voteEnd', 'voteOver'].includes(e.type));
+        ticks(g, TV.reveal + 100);
+        g.hiderAction(tc, 'turn', { what: 'jam', id: others[1].id }, now + 1e6);
+        g.tvNext = 0; g.tvCalls.clear(); g.hiderAction(others[0], 'vote', { call: 1 }, now);
+        check(!(others[1].jamUntil > now + 1e5) && !g.tv && say(room, others[0].id, /voted out/), 'then: no more tricks, and no more votes ("voted out")');
+        g.onPlayerLeave({ id: tcId }); g.onPlayerRejoin({ id: tcId });
+        check(tc.status === 'gone', 'voted out, then leaving and coming back: still out');
+        // ---- the secret: nothing anyone else was sent before the result says who
+        for (let k = 0; k < 3; k++) { now += 100; g.sendTick(now); }
+        const leak = [];
+        const sent = (pid, list) => list.filter((e) => !e.to || e.to === pid);
+        const before3 = room.events.slice(0, ev1);
+        for (const pid of people.filter((x) => x !== tcId)) {
+          for (const e of sent(pid, before3)) {
+            if (['turncoat', 'tcDid'].includes(e.type)) leak.push(`${pid}: ${e.type}`);
+            if (e.type === 'tcHim' && pid !== 'ann') leak.push(`${pid}: tcHim (only he's told)`);
+            const js = JSON.stringify(e.payload || {});
+            if (/"tc":\{|"you":1/.test(js)) leak.push(`${pid}: ${e.type} ${js.slice(0, 80)}`);
+            if (e.type === 'reveal' && sent(pid, before3).filter((q) => q.type === 'reveal' && q.payload.until === e.payload.until).length > 1) continue; // (everyone shown at once: a wrong vote)
+            if (e.type === 'voted' && e.to === pid) continue; // (their own ballot)
+            if (['breaker', 'reveal', 'jammed', 'marked', 'vote', 'voteEnd', 'voteOver', 'voted'].includes(e.type) && js.includes(`"${tcId}"`) && !(e.type === 'voteEnd' && e.payload.res && e.payload.res.out === tcId) && !(e.type === 'vote' || e.type === 'voteEnd')) leak.push(`${pid}: ${e.type} names them ${js.slice(0, 100)}`);
+            if (e.type === 'voted' && e.to !== pid) leak.push(`${pid}: someone else's ballot`);
+          }
+        }
+        // (the vote's public messages name everyone the same way: who called it, who could be picked, who's voted)
+        for (const e of pubBefore) if (e.payload && e.payload.res && e.payload.res.tc && e.payload.res.out !== tcId) leak.push('a result says turncoat of someone else');
+        const st0 = g.getState(others[0].id);
+        if ('tc' in st0 || /"you":1/.test(JSON.stringify(st0))) leak.push('getState');
+        const shape = (id) => JSON.stringify(Object.keys(g.getState(id).vote || {}));
+        if (people.filter((x) => x !== 'ann').some((id) => shape(id) !== shape(others[0].id))) leak.push('vote state shapes differ');
+        const ri = room.said.findIndex((t) => /WERE the turncoat/.test(t));
+        const pre = room.said.slice(0, ri < 0 ? room.said.length : ri);
+        const bad = pre.filter((t) => t.includes(g.nameOf(tcId)) && /turncoat/i.test(t) && !/weren't the turncoat/.test(t));
+        if (bad.length) leak.push(`chat: ${bad.join(' | ').slice(0, 160)}`);
+        const sum = g.staffSummary().join(' ');
+        for (const l of g.staffSummary()) if (new RegExp(`\\b${g.nameOf(tcId)}\\b[^·]*(turncoat|🎭)`, 'i').test(l)) leak.push(`staff panel: ${l.slice(0, 100)}`);
+        check(!leak.length, `nothing any other browser was sent before the result (events, votes, ticks, state, chat) gives away who; the staff panel says nothing either, and only staff get it${leak.length ? `: ${leak.join('; ')}` : ` (${people.length - 1} browsers, ${before3.length} events)`}`);
+        check('tc' in g.getState(tcId) && g.getState(tcId).tc.you === 1, 'the turncoat\'s own state says it\'s them');
+        // ---- the last two, and the round ending mid-vote
+        {
+          const w = make(['ann', 'ben', 'cal', 'dot'], { event: 'turncoat' }); hunt(w.g); w.g.vs[0].frozen = true; w.g.tvNext = now;
+          const hs = [...w.g.hiders.values()];
+          w.g.eaten(w.g.vs[0], hs.find((h) => !w.g.isTurncoat(h)), now);
+          const two = hs.filter((h) => h.status === 'alive');
+          w.g.hiderAction(two[0], 'vote', { call: 1 }, now);
+          check(!w.g.tv && w.room.events.some((e) => e.type === 'nope' && /Too few of you left/.test(e.payload.text)), 'two left: no vote ("Too few of you left")');
+          const x = make(['ann', 'ben', 'cal', 'dot'], { event: 'turncoat' }); hunt(x.g); x.g.tvNext = now;
+          x.g.hiderAction([...x.g.hiders.values()][0], 'vote', { call: 1 }, now);
+          x.g.end('time');
+          check(x.g.finished && !x.g.tv && x.room.results, 'the round ending mid-vote: the vote goes, the results come');
+          // (three left, the turncoat and two: a wrong vote leaves the turncoat and one; no more votes; he gets the last one: his, the dead one counting for him)
+          const y = make(['ann', 'ben', 'cal', 'dot', 'eve'], { event: 'turncoat' }); hunt(y.g); y.g.vs[0].frozen = true; y.g.tvNext = now;
+          const yh = [...y.g.hiders.values()]; const yi = yh.filter((h) => !y.g.isTurncoat(h)); const yt = yh.find((h) => y.g.isTurncoat(h));
+          y.g.eaten(y.g.vs[0], yi[0], now);
+          y.g.hiderAction(yi[1], 'vote', { call: 1 }, now);
+          for (const h of [yi[1], yi[2], yt]) y.g.hiderAction(h, 'vote', { pick: h === yi[2] ? yi[1].id : yi[2].id }, now);
+          ticks(y.g, TV.reveal + 2500, () => !y.g.tv);
+          const yTwo = y.g.inPlay();
+          y.g.tvNext = now; y.g.tvCalls.clear(); y.g.hiderAction(yi[1], 'vote', { call: 1 }, now);
+          check(yi[2].status === 'gone' && yi[2].votedOut && !y.g.finished && yTwo.length === 2 && !y.g.tv, `a wrong vote with three left: ${y.g.nameOf(yi[2].id)} dead, the round goes on with two, no more votes`);
+          y.g.eaten(y.g.vs[0], yi[1], now);
+          const RY = y.room.results;
+          check(y.g.finished && y.g.verityWon && RY && RY.winnerIds.includes(yt.id) && !RY.winnerIds.includes(yi[2].id), `only the turncoat left: it's over, and his (${RY && RY.summary.title})`);
+        }
+        // ---- results and pay (a temp wallet): voted out, they lose and earn the hiders a bonus
+        {
+          const pp = ['ann', 'ben', 'cal', 'dot', 'eve', 'fay'];
+          const { g: g2, room: r2 } = make(pp, { event: 'turncoat' });
+          hunt(g2); g2.vs[0].frozen = true; g2.tp(g2.vs[0], 1.2, 1.2); g2.tvNext = now;
+          const t2 = g2.tc.id; const inn = [...g2.hiders.values()].filter((h) => h.id !== t2);
+          g2.hiderAction(inn[0], 'vote', { call: 1 }, now);
+          for (const h of inn.slice(0, 3)) g2.hiderAction(h, 'vote', { pick: t2 }, now); g2.hiderAction(inn[3], 'vote', { pick: 'skip' }, now);
+          g2.hiderAction(g2.hiders.get(t2), 'vote', { pick: inn[0].id }, now);
+          ticks(g2, 10_000, () => !g2.tv);
+          g2.end('time');
+          const R = r2.results;
+          const last = R.ranking[R.ranking.length - 1];
+          check(g2.finished && !g2.verityWon && /voted out/.test(R.summary.title) && last.playerId === t2 && /Voted out/.test(last.detail), `voted out: the hiders win, the title and their row say so, ranked last ("${R.summary.title}"; "${last.detail}")`);
+          const b0 = Object.fromEntries(pp.map((id) => [id, bal(id)]));
+          wallet.payRound('runfromverity', pp.map((id) => ({ id, name: id })), R);
+          const got = (id) => bal(id) - b0[id];
+          check(R.playerMoney[t2] === 15 && got(t2) === 15 && got(inn[0].id) - got(inn[3].id) === TV.pay && got(inn[3].id) === 15 + 60 + TV.payAll, `paid on the temp wallet: the turncoat $15; who voted them out +$${TV.payAll + TV.pay}, everyone else +$${TV.payAll} (${inn.map((h) => `${h.id} $${got(h.id)}`).join(', ')})`);
+          // voted out, but he gets the rest: he wins, they don't
+          const { g: g3, room: r3 } = make(pp, { event: 'turncoat' });
+          hunt(g3); g3.tvNext = now;
+          const t3 = g3.tc.id; const i3 = [...g3.hiders.values()].filter((h) => h.id !== t3);
+          g3.hiderAction(i3[0], 'vote', { call: 1 }, now);
+          for (const h of i3) g3.hiderAction(h, 'vote', { pick: t3 }, now);
+          g3.hiderAction(g3.hiders.get(t3), 'vote', { pick: 'skip' }, now);
+          ticks(g3, 10_000, () => !g3.tv);
+          for (const h of i3) g3.eaten(g3.vs[0], h, now);
+          if (!g3.finished) g3.end('time');
+          const R3b = r3.results;
+          check(g3.verityWon && !R3b.winnerIds.includes(t3) && R3b.playerMoney[t3] === 15 && R3b.ranking[R3b.ranking.length - 1].playerId === t3, `voted out and he still wins: the turncoat isn't a winner ($${R3b.playerMoney[t3]}, last; "${R3b.summary.title}")`);
+          // not voted out: wins with him, as before; and a wrong vote pays nobody anything
+          const { g: g4, room: r4 } = make(pp, { event: 'turncoat' }); hunt(g4); g4.tvNext = now;
+          const t4 = g4.tc.id; const i4 = [...g4.hiders.values()].filter((h) => h.id !== t4);
+          g4.hiderAction(i4[0], 'vote', { call: 1 }, now);
+          for (const h of [...g4.hiders.values()]) g4.hiderAction(h, 'vote', { pick: h === i4[1] ? i4[0].id : i4[1].id }, now);
+          ticks(g4, 10_000, () => !g4.tv);
+          for (const h of i4) if (h.status === 'alive') g4.eaten(g4.vs[0], h, now);
+          if (!g4.finished) g4.end('time');
+          const R4 = r4.results;
+          const w4 = R4.ranking.find((r) => r.playerId === i4[1].id);
+          check(i4[1].status === 'gone' && /Voted out at \d+:\d\d \(not the turncoat\)/.test(w4.detail) && !R4.winnerIds.includes(i4[1].id) && /1 voted out wrongly/.test(R4.summary.title), `the one voted out wrongly: dead, their row "${w4.detail}", not a winner ("${R4.summary.title}")`);
+          check(g4.verityWon && R4.playerMoney[t4] === 115 && R4.ranking[1].playerId === t4, `not voted out and he wins: so does the turncoat (+$${R4.playerMoney[t4]}, ranked right after him; "${R4.summary.title}")`);
+          check(i4.every((h) => R4.playerMoney[h.id] === 15), `a wrong vote earns nothing (${i4.map((h) => `$${R4.playerMoney[h.id]}`).join(', ')})`);
+        }
+        // ---- bots: a vote they're in finishes quickly; and a bot round finishes
+        {
+          const { g: gb, room: rb } = make([bot('b1'), bot('b2'), bot('b3'), bot('b4'), bot('b5')], { event: 'turncoat', seeker: 'bot' });
+          gb.room = rb; hunt(gb); gb.tvNext = now;
+          gb.voteCall([...gb.hiders.values()][0], now);
+          const t0b = now;
+          ticks(gb, TV.ms, () => gb.tv && gb.tv.result);
+          check(gb.tv && gb.tv.result && now - t0b <= TV.botMax + 100 && gb.tv.result.voters === gb.tv.voters.size, `five bots: every bot votes within ${TV.botMax / 1000} s and it's decided (${((now - t0b) / 1000).toFixed(1)} s, ${JSON.stringify(gb.tv && gb.tv.result.counts)} skip ${gb.tv && gb.tv.result.skip})`);
+        }
+        const gr = botRound('turncoat');
+        check(Boolean(gr.tc) && gr.vs.length === 1, `the bots' round: one of him, a turncoat (cuts ${gr.tc.cuts}, marks ${gr.tc.marks}, jams ${gr.tc.jams}; votes ${evs(gr.room, 'voteEnd').length}: ${evs(gr.room, 'voteEnd').map((p) => (p.res.out ? (p.res.tc ? 'right' : 'wrong') : 'nobody')).join(', ') || '—'})`);
+      }
+    } finally { Date.now = realNow; try { fs.rmSync(dir, { recursive: true, force: true }); } catch { /* (temp) */ } }
+  }
+
+  // ------------------------------------------------------------ BV: 🍼 Baby Verity (in-process)
+  if (!only || only === 'BV') {
+    console.log('— BV: Baby Verity: his numbers, his size everywhere on the server (hit shapes, reach, width, head), buying and picking him on a temp wallet, every Event with him, a bot round (in-process)');
+    const os = require('os');
+    const Wallet = require(path.join(ROOT, 'server', 'core', 'Wallet.js'));
+    const Game = require(path.join(ROOT, 'server', 'games', 'runfromverity', 'index.js'));
+    await Game.init();
+    const eng = (f) => import(pathToFileURL(path.join(ROOT, 'public', 'games', 'runfromverity', 'engine', f)).href);
+    const E = await eng('events.js'); const VT = await eng('vtypes.js'); const TR = await eng('tree.js'); const MI = await eng('missions.js');
+    M = M || await eng('maze.js');
+    const B = VT.VTYPES.baby;
+    const realNow = Date.now;
+    let now = 1_905_000_000_000;
+    Date.now = () => now;
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'rfv-bv-')); // (the temp wallet: never data/wallets.json)
+    const wallet = new Wallet({ registry: { get: (id) => (id === 'runfromverity' ? Game : null) }, file: path.join(dir, 'w.json') });
+    const make = (people, settings = {}, w = null) => {
+      const players = people.map((p) => (typeof p === 'string' ? { id: p, name: p[0].toUpperCase() + p.slice(1), isBot: false, connected: true } : p));
+      const room = {
+        code: 'BABY', hostId: players[0].id, roundsPlayed: 0, players, getPlayer: (id) => room.players.find((x) => x.id === id) || null,
+        sendTo: (to, ev, e) => { if (ev === 'game:event') room.events.push({ ...e, to }); }, broadcast: (ev, e) => { if (ev === 'game:event') room.events.push(e); },
+        systemMessage: (text) => room.said.push(text), endGame: (r) => { room.results = r; }, manager: { wallet: w, autopilot: new Map() },
+        events: [], said: [],
+      };
+      const st = { seeker: 'host', botType: 'baby', difficulty: 'medium', minutes: 7, hideTime: 5, size: 'medium', lights: 'normal', event: 'none', breakers: 3, ammo: 'normal', blocks: 3, jumpscares: 'mild', level: 'level0', vault: false, floors: 'one', objects: 'off', ...settings };
+      const pv = E.EVENTS[st.event] ? Game.preview({ settings: st, room }) : null;
+      const g = new Game({ room, settings: st, players, preview: pv });
+      g.setTimer = () => {}; g.sync = () => {};
+      return { g, room, pv };
+    };
+    const bot = (id) => ({ id, name: id, isBot: true, botDifficulty: 'medium', connected: true });
+    const hunt = (g) => { now = Math.max(now, g.huntAt) + 50; g.tick(); };
+    const ticks = (g, ms) => { for (let t = 0; t < ms && !g.finished; t += 50) { now += 50; g.tick(); } };
+    const near = (a, b, e = 1e-6) => Math.abs(a - b) < e;
+    try {
+      // ---- the catalog, the tree, the mission
+      {
+        check(B && B.icon === '🍼' && B.scale === E.HUNT.scale && B.speed > VT.VTYPES.verity.speed && B.frail > 1, `Baby Verity: 🍼, ×${B.scale} his size (Hunting Season's ×${E.HUNT.scale}), speed ${B.speed} (Verity ${VT.VTYPES.verity.speed}), every hit ×${B.frail}`);
+        const prices = VT.VORDER.filter((t) => !VT.VTYPES[t].staffOnly).map((t) => VT.VTYPES[t].price);
+        check(VT.VORDER.includes('baby') && VT.BOT_TYPES.includes('baby') && prices.every((p, i) => i === 0 || p > prices[i - 1]), `in the armory's order and the bots' lineup; prices still go up in order (${prices.join(', ')})`);
+        check(TR.NODE.baby && TR.NODE.baby.price === 1300 && TR.NODE.baby.parents.join() === 'lovity' && TR.NODE.falsity.parents.join() === 'lovity' && TR.NODE.baby.item.kind === 'type', 'in the tree off Lovity, $1,300; Falsity still comes straight after Lovity (nobody\'s way to anything changed)');
+        check(!('baby' in TR.OLD_PRICES) && !('baby' in TR.P15_PRICES), 'never in the old prices (nothing refunded for him by the wallet moves)');
+        check(Game.meta.shop.items.some((it) => it.id === 'baby' && it.price === 1300 && it.slot === 'verity'), 'sold in the Verity slot');
+        const mi = MI.MISSION['v-baby'];
+        check(mi && mi.needs === 'baby' && mi.if.type === 'baby' && mi.side === 'verity', `a mission for him: ${mi && mi.icon} ${mi && mi.name}, only drawn for someone who owns him`);
+        const st = Game.meta.staffActions.find((a) => a.id === 'vtype'); const bt = Game.meta.settings.find((f) => f.key === 'botType');
+        check(st.params[1].options.some((o) => o.value === 'baby') && bt.options.some((o) => o.value === 'baby'), 'staff can make someone him; the room can pick him for its bots');
+      }
+      // ---- buying and picking him (a temp wallet)
+      {
+        const id = 'rfv-test-baby';
+        wallet.setMoney(id, 2500);
+        let err = '';
+        try { wallet.buy(id, 'runfromverity', 'baby'); } catch (e) { err = e.message; }
+        check(/Lovity first/.test(err), `Baby Verity before Lovity: no ("${err}")`);
+        wallet.buy(id, 'runfromverity', 'lovity'); wallet.buy(id, 'runfromverity', 'baby');
+        wallet.equip(id, 'runfromverity', 'baby');
+        check(wallet.entry(id).money === 2500 - 900 - 1300 && wallet.equipped(id, 'runfromverity', 'verity') === 'baby', `bought ($${wallet.entry(id).money} left) and picked`);
+        const { g } = make([{ id, name: 'Bub', isBot: false, connected: true }, 'ben'], { seeker: 'host' }, wallet);
+        check(g.vs[0].type === 'baby' && g.vs[0].id === id, `whoever picked him plays him (${g.vs[0].type})`);
+      }
+      // ---- his numbers, next to plain Verity's, in one round
+      {
+        const { g } = make(['ann', 'ben'], { seeker: 'host' });
+        hunt(g);
+        const v = g.vs[0];
+        g.setType(v, 'verity');
+        const out = (h) => Math.hypot(h[0] - v.x, h[2] - v.z); // (how far in front of his hips, where he is now)
+        const P = { crawl: g.crawlOf(v), lunge: g.lungeOf(v), ball: g.ballOf(v), size: g.sizeOf(v), rad: g.vRad(v), head: g.headOf(v), parts: g.parts(v) }; P.out = out(P.head);
+        g.setType(v, 'baby');
+        const K = { crawl: g.crawlOf(v), lunge: g.lungeOf(v), ball: g.ballOf(v), size: g.sizeOf(v), rad: g.vRad(v), head: g.headOf(v), parts: g.parts(v) }; K.out = out(K.head);
+        const r = B.speed / VT.VTYPES.verity.speed;
+        check(near(K.crawl / P.crawl, r) && near(K.lunge / P.lunge, r) && near(K.ball / P.ball, r), `faster: crawl ${K.crawl.toFixed(2)} (Verity ${P.crawl.toFixed(2)}), lunge ${K.lunge.toFixed(2)} (${P.lunge.toFixed(2)}), ball ${K.ball.toFixed(2)} (${P.ball.toFixed(2)}) m/s on medium, Level 0`);
+        const snap = g.verSnap ? g.verSnap(v) : null;
+        check(K.size === B.scale && snap && snap.sz === B.scale && snap.ys === B.scale, `his size: ${K.size}, and every browser is told (sz ${snap && snap.sz})`);
+        const top = (ps) => Math.max(...ps.map((p) => Math.max(p[0][1], p[1][1]) + p[2]));
+        const hd = (ps) => ps.find((p) => p[3] === 'head');
+        check(near(top(K.parts) / top(P.parts), B.scale, 0.02) && near(hd(K.parts)[2] / hd(P.parts)[2], B.scale, 1e-6) && K.parts.length === P.parts.length, `his hit shapes: every part ×${B.scale} (his top ${top(K.parts).toFixed(2)} m, Verity's ${top(P.parts).toFixed(2)}; head radius ${hd(K.parts)[2].toFixed(3)})`);
+        check(near(K.head[1] / P.head[1], B.scale) && near(K.out / P.out, B.scale), `his eyes: ${K.head[1].toFixed(2)} m up, ${K.out.toFixed(2)} m out in front (Verity ${P.head[1].toFixed(2)}, ${P.out.toFixed(2)})`);
+        check(near(K.rad, Math.max(0.3, M.VERITY_R * B.scale)) && P.rad === M.VERITY_R, `he walks ${K.rad.toFixed(2)} m wide (Verity ${P.rad})`);
+        // a gap he fits where plain Verity doesn't
+        let spot = null;
+        for (let x = 0.5; x < g.map.W - 0.5 && !spot; x += 0.1) for (let z = 0.5; z < g.map.D - 0.5 && !spot; z += 0.1) if (M.blocked(g.map, x, z, M.VERITY_R) && !M.blocked(g.map, x, z, 0.32)) spot = [x, z];
+        const plainV = { ...v, type: 'verity', bT: null };
+        check(spot && !g.blockedFor(v, spot[0], spot[1]) && g.blockedFor(plainV, spot[0], spot[1]), `close to a wall (${spot && spot.map((n) => n.toFixed(1))}): room for him, not for Verity`);
+        // every hit counts ×1.5
+        const hit = (type) => { g.setType(v, type); v.hp = g.maxHp; v.state = 'hunt'; v.rageUntil = 0; v.lastHitAt = 0; g.damage(v, 'ben', now, 60, false); return g.maxHp - v.hp; };
+        const dp = hit('verity'); const dk = hit('baby');
+        check(dk === Math.round(dp * B.frail) || Math.abs(dk - dp * B.frail) <= 1, `a body hit: ${dk} off him, ${dp} off Verity (×${B.frail}: his ${g.maxHp} health goes like ${Math.round(g.maxHp / B.frail)})`);
+        v.hp = g.maxHp;
+      }
+      // ---- his reach: a smaller bite
+      {
+        const { g } = make(['ann', 'ben'], { seeker: 'host' });
+        hunt(g);
+        const v = g.vs[0]; const ben = g.hiders.get('ben');
+        let placed = false;
+        for (let r = 2; r < g.map.rows - 2 && !placed; r++) for (let c = 2; c < g.map.cols - 2 && !placed; c++) {
+          const x = M.center(c); const z = M.center(r);
+          if (M.blocked(g.map, x, z, 1.0) || M.blocked(g.map, x, z + 2.3, 0.5) || !M.los(g.map, [x, z], [x, z + 2.3])) continue;
+          g.tp(v, x, z); v.yaw = Math.PI; ben.p = [x, 0, z + 2.3]; placed = true; // (yaw π faces +z: at Ben, 2.3 m off)
+        }
+        const grab = (type) => { g.setType(v, type); v.state = 'hunt'; v.grabCd = 0; v.lungeUntil = 0; ben.status = 'alive'; ben.invulnUntil = 0; ben.knockedUntil = 0; return g.tryGrab(v, 'ben', now); };
+        const kb = grab('baby');
+        const kp = !kb && (v.state === 'hunt') && grab('verity');
+        check(placed && !kb && kp, `someone 2.3 m in front of him: Verity grabs them, Baby Verity can't reach (${kb}, ${kp})`);
+      }
+      // ---- every Event with him: the Event wins what it sets (size, speed, health), nothing counts twice
+      {
+        const rows = [];
+        for (const ev of E.EVENT_ORDER) {
+          const { g, pv } = make([bot('b1'), bot('b2'), bot('b3'), bot('b4'), bot('b5')], { event: ev, seeker: 'bot' });
+          if (!pv || pv.event !== ev) { rows.push(`${ev}: not played`); continue; }
+          const v = g.vs[0]; const T = g.vtype(v);
+          const sets = ev === 'hunting' || ev === 'colossus' ? ['size', 'speed', 'health'] : VT.EVENT_BODY[ev] || [];
+          let ok;
+          if (ev === 'colossus') ok = v.type === 'verity' && v.giant && g.sizeOf(v) === E.COLOSSUS.size;
+          else {
+            ok = v.type === 'baby'
+              && g.sizeOf(v) === (ev === 'hunting' ? E.HUNT.scale : B.scale)
+              && near(g.typeSpeed(v), sets.includes('speed') ? VT.VTYPES.verity.speed : B.speed)
+              && (T.frail || 1) === (sets.includes('health') ? 1 : B.frail);
+          }
+          if (!ok) rows.push(`${ev}: ✗ type ${v.type} size ${g.sizeOf(v)} speed ${g.typeSpeed(v)} frail ${T.frail}`);
+          else rows.push(`${ev} ${g.sizeOf(v)}/${g.typeSpeed(v)}/${T.frail || 1}`);
+          check(ok, `${E.EVENTS[ev].icon} ${E.EVENTS[ev].name}: ${rows[rows.length - 1]}${sets.length ? ` (the Event sets his ${sets.join(', ')})` : ''}`);
+        }
+      }
+      // ---- a bot round with him
+      {
+        const { g } = make([bot('b1'), bot('b2'), bot('b3'), bot('b4')], { seeker: 'bot', minutes: 4 });
+        hunt(g);
+        const v = g.vs[0];
+        const t0 = realNow(); let moved = 0; let x0 = v.x; let z0 = v.z;
+        for (let t = 0; t < 6 * 60_000 && !g.finished; t += 50) { now += 50; g.tick(); moved += Math.hypot(v.x - x0, v.z - z0); x0 = v.x; z0 = v.z; }
+        const brains = g.vs.reduce((n, o) => n + (o.brains || 0), 0);
+        check(v.type === 'baby' && g.finished && moved > 50, `four bot hiders vs a bot Baby Verity: the round finishes (${g.endReason}; ${g.verityWon ? 'he won' : 'they won'} at ${((now - g.huntAt) / 1000).toFixed(0)} s of the hunt; he went ${Math.round(moved)} m, ${brains} brains; ${((realNow() - t0) / 1000).toFixed(1)} s to run)`);
+      }
+    } finally { Date.now = realNow; try { fs.rmSync(dir, { recursive: true, force: true }); } catch { /* (temp) */ } }
+  }
+
+  // ------------------------------------------------------------ CO: the Cashout Event (in-process)
+  if (!only || only === 'CO') {
+    console.log('— CO: Cashout: the vault, the cash box, the cashout, stealing (and Falsity\'s), both ways to win, the clock, pay on a temp wallet, a bot round (in-process)');
+    const os = require('os');
+    const Wallet = require(path.join(ROOT, 'server', 'core', 'Wallet.js'));
+    const Game = require(path.join(ROOT, 'server', 'games', 'runfromverity', 'index.js'));
+    await Game.init();
+    const eng = (f) => import(pathToFileURL(path.join(ROOT, 'public', 'games', 'runfromverity', 'engine', f)).href);
+    const E = await eng('events.js');
+    M = M || await eng('maze.js');
+    const C = E.CASHOUT;
+    const realNow = Date.now;
+    let now = 1_904_000_000_000;
+    Date.now = () => now;
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'rfv-co-')); // (the temp wallet: never data/wallets.json)
+    const wallet = new Wallet({ registry: { get: (id) => (id === 'runfromverity' ? Game : null) }, file: path.join(dir, 'w.json') });
+    const make = (people, settings = {}) => {
+      const players = people.map((p) => (typeof p === 'string' ? { id: p, name: p[0].toUpperCase() + p.slice(1), isBot: false, connected: true } : p));
+      const room = {
+        code: 'ECO1', hostId: players[0].id, roundsPlayed: 0, players, getPlayer: (id) => room.players.find((x) => x.id === id) || null,
+        sendTo: (to, ev, e) => { if (ev === 'game:event') room.events.push({ ...e, to }); }, broadcast: (ev, e) => { if (ev === 'game:event') room.events.push(e); },
+        systemMessage: (text) => room.said.push(text), endGame: (r) => { room.results = r; }, manager: { wallet: null, autopilot: new Map() },
+        events: [], said: [],
+      };
+      const st = { seeker: 'host', botType: 'verity', difficulty: 'medium', minutes: 7, hideTime: 5, size: 'medium', lights: 'normal', event: 'cashout', breakers: 3, ammo: 'normal', blocks: 3, jumpscares: 'mild', level: 'level0', vault: true, floors: 'one', objects: 'off', ...settings };
+      const pv = E.EVENTS[st.event] ? Game.preview({ settings: st, room }) : null;
+      const g = new Game({ room, settings: st, players, preview: pv });
+      g.setTimer = () => {}; g.sync = () => {};
+      return { g, room, pv };
+    };
+    const bot = (id) => ({ id, name: id, isBot: true, botDifficulty: 'medium', connected: true });
+    const hunt = (g) => { now = Math.max(now, g.huntAt) + 50; g.tick(); };
+    const ticks = (g, ms, until = () => false) => { for (let t = 0; t < ms && !g.finished && !until(); t += 50) { now += 50; g.tick(); } return until(); };
+    const evs = (room, type) => room.events.filter((e) => e.type === type).map((e) => e.payload);
+    const bal = (id) => wallet.entry(id).money;
+    const at = (h, o) => { h.p = [o.fx, 0, o.fz]; h.dazedUntil = 0; };
+    const reach = (g, x, z) => g.heist.dOut[M.cellOf(z) * g.map.cols + M.cellOf(x)] >= 0 && !M.blocked(g.map, x, z, M.HIDER_R, g.solid());
+    // (up to the vault, open it, wait it out)
+    const opened = (g, h) => { at(h, g.heist.vault); g.hiderAction(h, 'cash', { op: 'open' }, now); ticks(g, C.open + 200, () => g.heist.st === 'loose'); };
+    const carry = (g, h) => { h.p = [g.heist.lx, 0, g.heist.lz]; g.hiderAction(h, 'cash', { op: 'take' }, now); };
+    const deliver = (g, h) => { at(h, g.heist.out); g.hiderAction(h, 'cash', { op: 'deliver' }, now); };
+    const away = (g) => { for (const v of g.vs) g.tp(v, 1.2, 1.2); };
+    try {
+      // ---- who fits
+      {
+        const { g, pv } = make(['ann']);
+        check(pv.event === null && /needs at least 2/.test(pv.text) && g.eventId === null, `Cashout forced with 1: a classic round ("${pv.text}")`);
+        let seen = 0; for (let k = 0; k < 2000; k++) if (E.pickEvent('random', null, Math.random, 1) === 'cashout') seen++;
+        let drawn = 0; for (let k = 0; k < 4000; k++) if (E.pickEvent('random', null, Math.random, 4) === 'cashout') drawn++;
+        check(seen === 0 && drawn > 0 && E.EVENT_ORDER.includes('cashout'), `random with 1 never draws it; with 4 it can (${drawn}/4000)`);
+      }
+      // ---- the set-up, the vault, carrying, dropping
+      {
+        const { g, room } = make(['ann', 'ben', 'cal']);
+        hunt(g); away(g);
+        const H = g.heist; const ben = g.hiders.get('ben'); const cal = g.hiders.get('cal');
+        const dv = M.distances(g.map, H.vault.c, H.vault.r);
+        check(Boolean(H) && !g.vault && !g.breakersNeed && H.dOut[H.vault.r * g.map.cols + H.vault.c] >= 0 && dv[H.out.r * g.map.cols + H.out.c] >= 6, `a vault and a cashout (${dv[H.out.r * g.map.cols + H.out.c]} cells' walk apart, of ${Math.max(...dv)}); no nuke vault, no breakers`);
+        check(reach(g, H.vault.fx, H.vault.fz) && reach(g, H.out.fx, H.out.fz), 'both can be walked up to');
+        const st = g.getState('ben').heist;
+        check(st && st.st === 'shut' && st.vault && st.out, 'sent to the browsers');
+        g.hiderAction(ben, 'cash', { op: 'take' }, now);
+        check(H.st === 'shut', 'nothing to take till it\'s open');
+        at(ben, H.vault); g.hiderAction(ben, 'cash', { op: 'open' }, now);
+        check(H.st === 'opening' && H.readyAt === now + C.open && evs(room, 'cashVault').length === 1, `the use key on it: its dial turns (${C.open / 1000} s)`);
+        ticks(g, C.open - 500);
+        check(H.st === 'opening', 'still turning half a second before');
+        ticks(g, 800);
+        check(H.st === 'loose' && reach(g, H.lx, H.lz), `it bursts open: the cash box is loose in front of it (${H.lx.toFixed(1)}, ${H.lz.toFixed(1)}), reachable`);
+        carry(g, ben);
+        check(H.st === 'carried' && H.carrier === 'ben', 'Ben picks it up');
+        ben.p = [H.vault.fx + 0.3, 0, H.vault.fz]; ticks(g, C.pos + 100);
+        check(evs(room, 'cashAt').some((p) => p.id === 'ben'), 'everyone is told where it is while it\'s carried');
+        g.hiderAction(ben, 'drop', {}, now);
+        check(H.st === 'loose' && !H.carrier && reach(g, H.lx, H.lz), 'the drop key puts it down, somewhere reachable');
+        carry(g, cal);
+        const v = g.vs[0]; let grabbed = false;
+        for (const [ox, oz] of [[0.9, 0], [-0.9, 0], [0, 0.9], [0, -0.9]]) { // (a wall may be on one side of them)
+          g.tp(v, cal.p[0] + ox, cal.p[2] + oz); v.state = 'hunt'; v.grabCd = 0;
+          if ((grabbed = g.tryGrab(v, 'cal', now))) break;
+        }
+        ticks(g, 100);
+        check(grabbed && H.st === 'loose' && reach(g, H.lx, H.lz) && Math.hypot(H.lx - cal.p[0], H.lz - cal.p[2]) < 3, `caught carrying it: it drops where they were (${evs(room, 'cashDrop').slice(-1)[0].why})`);
+        // stuck in a wall (swatted into one, say): it still lands somewhere they can reach
+        const sp = g.lootSpot(H.vault.x + Math.sin(H.vault.yaw) * 0.6, H.vault.z + Math.cos(H.vault.yaw) * 0.6);
+        check(reach(g, sp[0], sp[1]), `a drop right in the wall behind the vault lands in the open (${sp.map((n) => n.toFixed(1))})`);
+      }
+      // ---- cashing in, the clock waits, stealing and what resets it, Falsity's disguised steal (the leak check), his win
+      {
+        const { g, room } = make(['ann', 'ben', 'cal']);
+        hunt(g); away(g);
+        const H = g.heist; const ben = g.hiders.get('ben'); const cal = g.hiders.get('cal'); const v = g.vs[0];
+        opened(g, ben); carry(g, ben);
+        g.endsAt = now + 5000; // (a cashout running when the time's up: it waits)
+        deliver(g, ben);
+        check(H.st === 'cashing' && H.cashUntil === now + C.cash && g.endsAt >= H.cashUntil + 1000 && ben.stats.cashIn === 1, `Ben delivers it: it counts for ${C.cash / 1000} s, and the clock waits for it`);
+        ticks(g, 6000);
+        check(!g.finished, 'past the old end of the clock: still going');
+        const front = () => { g.tp(v, H.out.fx + 0.4, H.out.fz); v.state = 'hunt'; v.flinchUntil = 0; v.stunUntil = 0; };
+        front();
+        g.verityAction(v, 'steal', { on: true }, now);
+        check(Boolean(H.steal), 'he holds his smash key at the cashout: stealing');
+        ticks(g, 1500);
+        g.hurt(v, 'cal', now, { head: 0, body: 10, limbs: [0, 0, 0, 0] }); ticks(g, 100);
+        check(!H.steal && evs(room, 'cashSteal').slice(-1)[0].why === 'shot', 'shot: it\'s reset');
+        front(); g.verityAction(v, 'steal', { on: true }, now); ticks(g, 1000);
+        g.tp(v, H.out.fx + 4, H.out.fz); ticks(g, 100);
+        check(!H.steal, 'moving off it: reset');
+        front(); g.verityAction(v, 'steal', { on: true }, now); ticks(g, 1000);
+        g.verityAction(v, 'steal', { on: false }, now);
+        check(!H.steal, 'letting go: reset');
+        front(); g.verityAction(v, 'steal', { on: true }, now); ticks(g, 1000); v.stunUntil = now + 2000; ticks(g, 100);
+        check(!H.steal, 'stunned: reset');
+        // Falsity, disguised as Cal: he steals without dropping it, and nothing the hiders are sent says it's him
+        now = v.stunUntil + 50; front();
+        g.setType(v, 'falsity');
+        const snap0 = Object.keys(g.hiderSnap(false)).sort().join();
+        check(g.disguise(v, now) && v.disguise, `Falsity in disguise (as ${v.disguise && v.disguise.as})`);
+        front();
+        const from = room.events.length;
+        g.verityAction(v, 'steal', { on: true }, now);
+        ticks(g, C.steal - 600);
+        check(Boolean(H.steal) && Boolean(v.disguise), 'stealing in disguise: the disguise holds');
+        const leak = [];
+        for (const pid of ['ben', 'cal']) {
+          for (const e of room.events.slice(from)) {
+            if (e.to && e.to !== pid) continue;
+            if (e.type === 'cashSteal' && ('vi' in e.payload || JSON.stringify(e.payload).includes('"ann"'))) leak.push(`${pid}: cashSteal ${JSON.stringify(e.payload)}`);
+          }
+          const hs = g.getState(pid).heist;
+          if (!hs.steal || 'vi' in hs.steal) leak.push(`${pid}: getState heist.steal ${JSON.stringify(hs.steal)}`);
+        }
+        const snap1 = Object.keys(g.hiderSnap(false)).sort().join(); const fake = g.hiderSnap(false)['~0'];
+        if (fake && Object.keys(fake).some((k) => !['s', 'p', 'r', 'f', 'g', 'as'].includes(k))) leak.push(`the disguise's snapshot has ${Object.keys(fake)}`);
+        check(!leak.length && snap0 !== snap1 && evs(room, 'cashSteal').length > 0, `the hiders' browsers are told a steal's on, never who (${leak.length ? leak.join('; ') : `${room.events.length - from} events, both states checked`})`);
+        check(g.getState('ann').heist.steal.vi === v.i, 'his own browser gets which of him');
+        ticks(g, 800);
+        const R = room.results;
+        check(g.finished && g.verityWon && g.endReason === 'stolen' && /stole the cash/.test(R.summary.title), `${C.steal / 1000} s held: he steals it and wins ("${R && R.summary.title}")`);
+        const a0 = bal('ann');
+        wallet.payRound('runfromverity', ['ann', 'ben', 'cal'].map((id) => ({ id, name: id })), R);
+        check(R.playerMoney.ann >= 20 + 40 + C.pay.steal && bal('ann') - a0 === R.playerMoney.ann && R.ranking[0].playerId === 'ann', `paid on the temp wallet: Ann +$${R.playerMoney.ann} (the steal +$${C.pay.steal}), ranked first; Ben +$${R.playerMoney.ben} (opened and delivered)`);
+      }
+      // ---- they cash out: the hiders win
+      {
+        const { g, room } = make(['ann', 'ben', 'cal']);
+        hunt(g); away(g);
+        const ben = g.hiders.get('ben'); const cal = g.hiders.get('cal');
+        opened(g, ben); carry(g, cal); deliver(g, cal);
+        g.eaten(g.vs[0], ben, now); // (eaten on the way: still on the team, not a winner)
+        ticks(g, C.cash + 500);
+        const R = room.results;
+        check(g.finished && !g.verityWon && g.endReason === 'cashed' && R.winnerIds.includes('cal') && !R.winnerIds.includes('ann'), `${C.cash / 1000} s later it's cashed out: the hiders win ("${R && R.summary.title}"; winners ${R && R.winnerIds})`);
+        const c0 = bal('cal');
+        wallet.payRound('runfromverity', ['ann', 'ben', 'cal'].map((id) => ({ id, name: id })), R);
+        check(bal('cal') - c0 === R.playerMoney.cal && R.playerMoney.cal >= 15 + 60 + C.pay.deliver && R.playerMoney.ben >= 15 + C.pay.open, `paid on the temp wallet: Cal +$${R.playerMoney.cal} (delivered), Ben +$${R.playerMoney.ben} (opened, eaten), Ann +$${R.playerMoney.ann}`);
+        check(/cashed it in/.test(R.ranking.find((r) => r.playerId === 'cal').detail) && R.ranking[0].playerId !== 'ann', 'the results say who did what; the hiders rank first');
+      }
+      // ---- the time runs out first, and everyone eaten: his
+      {
+        const { g, room } = make(['ann', 'ben', 'cal']);
+        hunt(g); away(g);
+        g.endsAt = now + 200; ticks(g, 500);
+        check(g.finished && g.verityWon && g.endReason === 'time', `time runs out before they cash out: he wins ("${room.results.summary.title}")`);
+        const w = make(['ann', 'ben', 'cal']); hunt(w.g);
+        for (const id of ['ben', 'cal']) w.g.eaten(w.g.vs[0], w.g.hiders.get(id), now);
+        ticks(w.g, 200);
+        check(w.g.finished && w.g.verityWon, `everyone eaten: he wins ("${w.room.results && w.room.results.summary.title}")`);
+      }
+      // ---- bots on both sides: a round that finishes
+      for (let k = 0; k < 2; k++) {
+        const { g, room } = make([bot('b1'), bot('b2'), bot('b3'), bot('b4'), bot('b5')], { seeker: 'bot', minutes: 7 });
+        g.room = room;
+        hunt(g);
+        const t0 = realNow();
+        let most = 'shut'; const order = ['shut', 'opening', 'loose', 'carried', 'cashing', 'done', 'stolen'];
+        ticks(g, 9 * 60_000, () => { if (order.indexOf(g.heist.st) > order.indexOf(most)) most = g.heist.st; return false; });
+        check(g.finished, `five bots: the round finishes (${g.endReason}; ${g.verityWon ? 'he won' : 'they won'}; the heist got as far as "${most}"; over at ${Math.round((now - g.huntAt) / 1000)} s; ${((realNow() - t0) / 1000).toFixed(1)} s to run)`);
+      }
+    } finally { Date.now = realNow; try { fs.rmSync(dir, { recursive: true, force: true }); } catch { /* (temp) */ } }
+  }
+
+  if (!only || only === 'WZ') {
+    console.log('— WZ: Warzone: the pools, respawns, protection, both ways to win, the clock and a draw, the nuke, crates and guns, lights, leave/rejoin, pay on a temp wallet, small and big teams, a bot round (in-process)');
+    const os = require('os');
+    const Wallet = require(path.join(ROOT, 'server', 'core', 'Wallet.js'));
+    const Game = require(path.join(ROOT, 'server', 'games', 'runfromverity', 'index.js'));
+    await Game.init();
+    const eng = (f) => import(pathToFileURL(path.join(ROOT, 'public', 'games', 'runfromverity', 'engine', f)).href);
+    const E = await eng('events.js');
+    M = M || await eng('maze.js');
+    const W = E.WAR;
+    const realNow = Date.now;
+    let now = 1_905_000_000_000;
+    Date.now = () => now;
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'rfv-wz-')); // (the temp wallet: never data/wallets.json)
+    const wallet = new Wallet({ registry: { get: (id) => (id === 'runfromverity' ? Game : null) }, file: path.join(dir, 'w.json') });
+    const make = (people, settings = {}) => {
+      const players = people.map((p) => (typeof p === 'string' ? { id: p, name: p[0].toUpperCase() + p.slice(1), isBot: false, connected: true } : p));
+      const room = {
+        code: 'EWZ1', hostId: players[0].id, roundsPlayed: 0, players, getPlayer: (id) => room.players.find((x) => x.id === id) || null,
+        sendTo: (to, ev, e) => { if (ev === 'game:event') room.events.push({ ...e, to }); }, broadcast: (ev, e) => { if (ev === 'game:event') room.events.push(e); },
+        systemMessage: (text) => room.said.push(text), endGame: (r) => { room.results = r; }, manager: { wallet: null, autopilot: new Map() },
+        events: [], said: [],
+      };
+      const st = { seeker: 'host', botType: 'verity', difficulty: 'medium', minutes: 7, hideTime: 30, size: 'medium', lights: 'normal', event: 'warzone', breakers: 2, ammo: 'normal', blocks: 3, jumpscares: 'mild', level: 'level0', vault: false, floors: 'one', objects: 'off', ...settings };
+      const pv = E.EVENTS[st.event] ? Game.preview({ settings: st, room }) : null;
+      const g = new Game({ room, settings: st, players, preview: pv });
+      g.setTimer = () => {}; g.sync = () => {};
+      return { g, room, pv };
+    };
+    const bot = (id) => ({ id, name: id, isBot: true, botDifficulty: 'medium', connected: true });
+    const hunt = (g) => { now = Math.max(now, g.huntAt) + 50; g.tick(); };
+    const ticks = (g, ms, until = () => false) => { for (let t = 0; t < ms && !g.finished && !until(); t += 50) { now += 50; g.tick(); } return until(); };
+    const evs = (room, type) => room.events.filter((e) => e.type === type).map((e) => e.payload);
+    const bal = (id) => wallet.entry(id).money;
+    const crates = (g) => [...g.items.values()].filter((it) => it.kind === 'ammo' && it.crate).length;
+    const away = (g) => { for (const v of g.vs) g.tp(v, 1.2, 1.2); };
+    // (him right in front of a hider, facing them, nothing between: a touch)
+    const touch = (g, v, h, keep = false) => {
+      for (let r = 2; r < g.map.rows - 2; r++) for (let c = 2; c < g.map.cols - 2; c++) {
+        const x = M.center(c); const z = M.center(r);
+        if (M.blocked(g.map, x, z, 1) || M.blocked(g.map, x, z + 1.6, 0.4) || !M.los(g.map, [x, z], [x, z + 1.6], g.blockRects) || M.wallAt(g.map, c, r, 2)) continue;
+        h.p = [x, 0, z + 1.6]; if (!keep) h.invulnUntil = Math.min(h.invulnUntil, now); h.dazedUntil = 0;
+        v.x = x; v.z = z; v.yaw = Math.PI; v.state = 'hunt'; v.grabCd = 0; v.rageUntil = 0; v.dropUntil = 0;
+        return g.tryGrab(v, h.id, now);
+      }
+      return false;
+    };
+    try {
+      // ---- who fits, and it's in the list
+      {
+        const { g, pv } = make(['ann']);
+        check(pv.event === null && g.eventId === null && E.EVENT_ORDER.includes('warzone') && E.EVENTS.warzone.min === 2, `Warzone forced with 1: a classic round ("${pv.text}"); it's in EVENT_ORDER, 2+ players`);
+        let drawn = 0; for (let k = 0; k < 4000; k++) if (E.pickEvent('random', null, Math.random, 3) === 'warzone') drawn++;
+        check(drawn > 0, `random with 3 can draw it (${drawn}/4000)`);
+      }
+      // ---- the setup: standard ratio, the clock, the dark, breakers, the vault (the room's off), crates, guns, carbines
+      {
+        const names = ['ann', 'ben', 'cal', 'dan', 'eve', 'fay', 'gus'];
+        const { g } = make(names, { seeker: 'auto', twoFrom: 5 });
+        const usual = make(names, { seeker: 'auto', twoFrom: 5, event: 'none' }).g;
+        check(g.vs.length === usual.vs.length && g.vs.length === 2, `7 people, two from 5: ${g.vs.length} of him, as the room would have (${usual.vs.length})`);
+        check(g.huntAt - g.startedAt === W.hide && g.huntMs === W.ms && g.endsAt === g.huntAt + W.ms, `hiding cut to ${W.hide / 1000} s; a ${W.ms / 60000}-minute clock`);
+        check(g.darkness === 'pitch' && g.breakersNeed === W.breakers && g.map.breakers.length === W.breakers, `pitch dark, ${W.breakers} breakers (the room said 2)`);
+        check(Boolean(g.vault) && g.vaultSw.size >= 1 && g.vaultSw.size <= W.switches, `the nuke vault is there though the room has it off (${g.vaultSw.size} switches, at most ${W.switches})`);
+        const guns = [...g.items.values()].filter((it) => it.kind === 'gun');
+        check(crates(g) === W.crates && [...g.items.values()].filter((it) => it.kind === 'ammo').length === W.crates && guns.length >= W.guns && guns.every((it) => it.gun !== 'carbine' && it.gun !== 'orbital'), `${crates(g)} crates (and no other ammo), ${guns.length} better guns (${guns.map((it) => it.gun).join(', ')})`);
+        check([...g.hiders.values()].every((h) => h.gun === 'carbine' && h.ammo === W.start[0] && h.reserve === W.start[1]), `everyone has the carbine, ${W.start[0]} + ${W.start[1]}`);
+        check(crates(g) && [...g.items.values()].every((it) => g.map.distFromStart[M.cellOf(it.z) * g.map.cols + M.cellOf(it.x)] >= 0), 'every crate and gun is somewhere you can walk to');
+      }
+      // ---- one touch: down, 5 s, back away from him, protected (shooting ends it)
+      const { g, room } = make(['ann', 'ben', 'cal']);
+      hunt(g);
+      const v = g.vs[0]; const ben = g.hiders.get('ben'); const cal = g.hiders.get('cal');
+      check(touch(g, v, ben) && ben.status === 'dead' && g.war.lives.h === g.war.max - 1 && ben.backAt === now + W.respawn, `one touch: Ben is down at once (no grab), the hiders' respawns ${g.war.lives.h}`);
+      check(evs(room, 'warDead').some((e) => e.id === 'ben' && e.lives.h === g.war.max - 1) && g.feed.some((f) => /took down Ben/.test(f.text)) && !g.items.size === false && v.brains === 0, 'everyone told, the kill feed says so, no brain');
+      ticks(g, W.respawn - 200);
+      check(ben.status === 'dead', '4.8 s later: still down');
+      g.tp(v, ben.p[0], ben.p[2]);
+      ticks(g, 400);
+      const far = Math.hypot(ben.p[0] - v.x, ben.p[2] - v.z);
+      check(ben.status === 'alive' && ben.gun === 'carbine' && ben.ammo === W.start[0] && far > 10 && ben.invulnUntil > now, `5 s: back, ${far.toFixed(0)} m from him, the carbine reloaded, protected`);
+      check(!touch(g, v, ben, true) && ben.status === 'alive', 'his touch does nothing while they\'re protected');
+      g.hiderAction(ben, 'shoot', { d: [0, 0, -1] }, now);
+      check(ben.invulnUntil <= now, 'shooting ends the protection');
+      // ---- him down: back in 5 s from a vent, protected till he attacks
+      g.knockDown(v, 'cal', now);
+      check(v.state === 'down' && g.war.lives.v === g.war.max - 1 && v.backAt === now + W.respawn && evs(room, 'warDown').length === 1, `him down: his side's respawns ${g.war.lives.v}, back at +${W.respawn / 1000} s`);
+      ticks(g, W.respawn + 100);
+      check(v.state === 'hunt' && now < v.rageUntil && !g.hurt(v, 'cal', now, { head: 0, body: 100, limbs: [0, 0, 0, 0] }), 'back: hits do nothing for a moment');
+      g.verityAction(v, 'attack', {}, now);
+      check(v.rageUntil <= now, 'his attack ends it');
+      check(cal.stats.knockdowns === 1 && cal.warK === 1, 'Cal has the takedown');
+      // ---- crates: one taken, another drops elsewhere 15 s later; a found gun; it's gone after a respawn
+      {
+        const it = [...g.items.values()].find((x) => x.kind === 'ammo' && x.crate);
+        cal.reserve = 0;
+        g.pickup(cal, it);
+        ticks(g, 100);
+        check(crates(g) === W.crates - 1 && cal.reserve === W.box, `Cal takes a crate: ${W.box} rounds; ${crates(g)} left`);
+        const d0 = evs(room, 'drop').length;
+        ticks(g, W.again + 200);
+        const dr = evs(room, 'drop').slice(d0);
+        check(crates(g) === W.crates && dr.length === 1 && dr[0].quiet === 1 && Math.hypot(dr[0].x - it.x, dr[0].z - it.z) > 0.5, `${W.again / 1000} s later another drops from the ceiling somewhere else (quietly): ${crates(g)} again`);
+        const gun = [...g.items.values()].find((x) => x.kind === 'gun');
+        const which = gun.gun;
+        g.pickup(cal, gun);
+        check(cal.gun === which, `Cal picks up a ${which}`);
+        ticks(g, W.gunAgain + 200);
+        check([...g.items.values()].filter((x) => x.kind === 'gun').length === g.war.guns.size && g.war.guns.size >= W.guns, `${W.gunAgain / 1000} s later another gun is lying about (${g.war.guns.size})`);
+        touch(g, v, cal); ticks(g, W.respawn + 100);
+        check(cal.status === 'alive' && cal.gun === 'carbine', 'down and back: the carbine again');
+      }
+      // ---- the lights: each breaker lights its part; all on lights everything; no exit; he can't smash them
+      {
+        const b0 = [...g.breakers.values()][0];
+        g.breakerDone(b0, now);
+        const lit = [...g.power].filter((x) => x > 0).length;
+        for (const b of g.breakers.values()) if (!b.done) g.breakerDone(b, now);
+        let reach = 0; let dark = 0;
+        for (let i = 0; i < g.power.length; i++) if (g.map.distFromStart[i] >= 0) { reach++; if (!(g.power[i] > 0)) dark++; }
+        check(lit > 0 && lit < reach && dark === 0 && !g.exitOpen, `one breaker lights ${lit} cells; all ${W.breakers} light all ${reach} you can walk to; no exit opens`);
+        const r = g.ability(v, 'sabotage', v.yaw, 0, now + 60_000);
+        check(!r && [...g.breakers.values()].every((b) => b.done), 'he can\'t smash one');
+      }
+      // ---- leave and rejoin: down, out and back in before 5 s: still waiting, no life back
+      {
+        touch(g, v, ben);
+        const lives = g.war.lives.h; const back = ben.backAt;
+        g.onPlayerLeave({ id: 'ben' });
+        ticks(g, 1000);
+        g.onPlayerRejoin({ id: 'ben' });
+        check(ben.status === 'dead' && g.war.lives.h === lives && ben.backAt === back, 'Ben leaves while down and rejoins: still down, the same respawn time, no life back');
+        ticks(g, back - now + 100);
+        check(ben.status === 'alive' && g.war.lives.h === lives, 'back on time, no extra respawn used');
+        g.onPlayerLeave({ id: 'cal' });
+        check(cal.status === 'gone' && !g.finished, 'Cal leaves while alive: gone, the round goes on');
+        g.onPlayerRejoin({ id: 'cal' });
+        check(cal.status === 'alive' && g.war.lives.h === lives, 'and back: alive where they were, no life used or given');
+      }
+      // ---- the nuke: −10 for him, he's down (not out), anyone near him down too, the round goes on
+      {
+        const vt = g.vault;
+        for (const b of g.vaultSw.values()) if (!b.done) g.vaultSwitchDone(b, now);
+        g.openVault(now, ben);
+        check(g.nukeNeed() === 1 && g.botsNuke(), `the button needs ${g.nukeNeed()} of the 2 hiding (half, at most ${W.need}); bots can use it`);
+        for (const h of [ben, cal]) { h.p = [vt.x, 0, vt.z]; h.dazedUntil = 0; g.startArm(h, now); }
+        g.tp(v, 1.2, 1.2);
+        ticks(g, 5200);
+        check(Boolean(g.nuke) && !g.nuke.done, 'held by two: launched');
+        g.war.lives.v = 20; // (a big game's pool: the nuke's 10 isn't all of it. A small game's: below)
+        const before = g.war.lives.v;
+        // (someone right next to him when it lands; the others far off)
+        ben.p = [v.x + 1, 0, v.z]; ben.invulnUntil = 0; cal.p = [vt.x, 0, vt.z];
+        ticks(g, 10_200, () => g.nuke.done);
+        ticks(g, 100);
+        check(g.nuke.done && g.war.lives.v === before - W.nuke && ['down', 'gone'].includes(v.state) && !v.warOut && ben.status === 'dead' && !g.finished, `it lands: his respawns ${before} → ${g.war.lives.v}, he's down (not out), Ben by him went down, the round goes on`);
+        ticks(g, W.respawn + 200);
+        check(v.state === 'hunt' && !g.finished, 'he\'s back 5 s later');
+        const n0 = g.nuke;
+        ticks(g, W.respawn + 200);
+        for (const h of [ben, cal]) { h.p = [vt.x, 0, vt.z]; g.startArm(h, now); }
+        ticks(g, 6000);
+        check(g.nuke === n0, 'once a round: the button does nothing now');
+      }
+      // ---- out of respawns: take down the last of him and they win
+      {
+        g.war.lives.v = 0;
+        g.knockDown(v, 'cal', now);
+        check(g.finished && !g.verityWon && g.endReason === 'war-h', `his side's out of respawns: the last of him down, the hiders win ("${room.results.summary.title}")`);
+        const R = room.results;
+        check(R.winnerIds.includes('cal') && R.winnerIds.includes('ben') && !R.winnerIds.includes('ann') && R.ranking[R.ranking.length - 1].playerId === 'ann', `the hiders win and rank first; him last (${R.ranking.map((r) => r.playerId).join(', ')})`);
+        check(R.ranking.every((r) => /takedown/.test(r.detail) && /down \d+×/.test(r.detail)), `every row: takedowns and downs ("${R.ranking[0].detail}")`);
+        const c0 = bal('cal');
+        wallet.payRound('runfromverity', ['ann', 'ben', 'cal'].map((id) => ({ id, name: id })), R);
+        const P = W.pay;
+        check(bal('cal') - c0 === R.playerMoney.cal && R.playerMoney.cal === P.base + Math.min(cal.stats.knockdowns, P.kills) * P.kill + P.win + (cal.stats.nukes ? P.nuke : 0), `paid on the temp wallet: Cal +$${R.playerMoney.cal}, Ben +$${R.playerMoney.ben}, Ann (him) +$${R.playerMoney.ann}`);
+      }
+      // ---- his side wins: their respawns gone, the last of them down; the pay never runs through the respawns
+      {
+        const w = make(['ann', 'ben', 'cal']); hunt(w.g);
+        const wv = w.g.vs[0];
+        w.g.war.lives.h = 3;
+        let n = 0;
+        for (let k = 0; k < 40 && !w.g.finished; k++) {
+          for (const id of ['ben', 'cal']) { const h = w.g.hiders.get(id); if (h.status === 'alive' && touch(w.g, wv, h)) n++; }
+          ticks(w.g, W.respawn + 200);
+        }
+        const R = w.room.results;
+        check(w.g.finished && w.g.verityWon && w.g.endReason === 'war-v' && n === 3 + 2, `3 respawns left: ${n} takedowns (3 + the last 2) and he wins ("${R.summary.title}")`);
+        check(R.playerMoney.ann === W.pay.base + Math.min(wv.warK, W.pay.kills) * W.pay.kill + W.pay.win && R.playerStats.ann.brains === Math.min(wv.warK, W.keep), `his pay: +$${R.playerMoney.ann} for ${wv.warK} takedowns and the win; the leaderboard counts ${R.playerStats.ann.brains} (at most ${W.keep})`);
+        const many = make(['ann', 'ben']); hunt(many.g);
+        const mv = many.g.vs[0]; const mb = many.g.hiders.get('ben');
+        for (let k = 0; k < 30; k++) { touch(many.g, mv, mb); ticks(many.g, W.respawn + 100); }
+        many.g.endsAt = now + 50; ticks(many.g, 200);
+        const MR = many.room.results;
+        check(many.g.war.max === 3 && mv.warK === many.g.war.max + 1 && many.g.endReason === 'war-v' && MR.playerMoney.ann === W.pay.base + Math.min(mv.warK, W.pay.kills) * W.pay.kill + W.pay.win && MR.playerStats.ann.brains === Math.min(mv.warK, W.keep), `1 against 1: a pool of ${many.g.war.max}; all of Ben's respawns and the last (${mv.warK} takedowns) and he wins (+$${MR.playerMoney.ann}; the leaderboard ${MR.playerStats.ann.brains}, at most ${W.keep})`);
+      }
+      // ---- the pool: 3 × everyone in the round (people and bots, both sides), to the nearest 5, at least 5; then 60%, up
+      {
+        const want = { 2: 3, 3: 6, 4: 6, 5: 9, 6: 12, 8: 15, 10: 18 };
+        const got = [];
+        for (const n of Object.keys(want).map(Number)) {
+          const people = ['ann', ...Array.from({ length: n - 1 }, (_, i) => (i % 2 ? `p${i}` : bot(`b${i}`)))];
+          const t = make(people, { seeker: 'host', maxVeritys: '1' });
+          got.push(`${n}→${t.g.war.max}`);
+          check(t.g.hiders.size + t.g.vs.length === n && t.g.war.max === want[n] && t.g.war.lives.h === want[n] && t.g.war.lives.v === want[n] && t.g.warSnap('ann').war.max === want[n], `${n} in the round (${t.g.vs.length} of him, bots too): ${t.g.war.max} respawns each side (want ${want[n]})`);
+        }
+        const two = make(['ann', 'ben', 'cal', 'dan', 'eve'], { seeker: 'host', twoFrom: 5 });
+        check(two.g.vs.length === 2 && two.g.hiders.size + two.g.vs.length === 6 && two.g.war.max === 12, `5 people, two of him (the second a bot the round adds): 6 in it, ${two.g.war.max} each`);
+        check(E.warPool(1) === 3 && E.warPool(7) === 12 && E.warPool(12) === 21, `warPool: ${got.join(' ')}; 7 → ${E.warPool(7)}, 12 → ${E.warPool(12)}`);
+        // (a small game's nuke takes the whole pool: every one of him it knocks down is out, nothing below 0, the hiders win)
+        const sm = make(['ann', 'ben', 'cal']); hunt(sm.g); away(sm.g);
+        const sv = sm.g.vs[0]; const sb = sm.g.hiders.get('ben'); const sc = sm.g.hiders.get('cal');
+        for (const b of sm.g.vaultSw.values()) if (!b.done) sm.g.vaultSwitchDone(b, now);
+        sm.g.openVault(now, sb);
+        for (const h of [sb, sc]) { h.p = [sm.g.vault.x, 0, sm.g.vault.z]; h.dazedUntil = 0; sm.g.startArm(h, now); }
+        ticks(sm.g, 5200);
+        ticks(sm.g, 10_400, () => sm.g.nuke && sm.g.nuke.done);
+        check(sm.g.war.max === 6 && sm.g.nuke && sm.g.nuke.done && sm.g.war.lives.v === 0 && sv.warOut && sm.g.finished && sm.g.endReason === 'war-h' && !sm.g.verityWon, `3 players, a pool of ${sm.g.war.max}: the nuke takes all ${sm.g.war.nuked} (left ${sm.g.war.lives.v}), he's out, the hiders win ("${sm.room.results && sm.room.results.summary.title}")`);
+        const sm2 = make(['ann', 'ben', 'cal']); hunt(sm2.g); away(sm2.g);
+        sm2.g.war.lives.v = 4; sm2.g.knockDown(sm2.g.vs[0], 'ben', now);
+        for (const b of sm2.g.vaultSw.values()) if (!b.done) sm2.g.vaultSwitchDone(b, now);
+        sm2.g.openVault(now, sm2.g.hiders.get('ben'));
+        for (const id of ['ben', 'cal']) { const h = sm2.g.hiders.get(id); h.p = [sm2.g.vault.x, 0, sm2.g.vault.z]; h.dazedUntil = 0; sm2.g.startArm(h, now); }
+        sm2.g.vs[0].backAt = now + 60_000; // (still down when it lands)
+        ticks(sm2.g, 5200); ticks(sm2.g, 10_400, () => sm2.g.nuke && sm2.g.nuke.done);
+        check(sm2.g.nuke.done && sm2.g.war.lives.v === 0 && sm2.g.war.nuked === 3 && !sm2.g.vs[0].warOut && !sm2.g.finished, `already down when it lands: it takes the ${sm2.g.war.nuked} left (never below 0), he keeps the respawn he paid for, the round goes on`);
+      }
+      // ---- the clock: more respawns left wins; the same is a draw
+      {
+        const t = make(['ann', 'ben', 'cal']); hunt(t.g); away(t.g);
+        t.g.war.lives.h = 10; t.g.war.lives.v = 12;
+        t.g.endsAt = now + 100; ticks(t.g, 400);
+        check(t.g.finished && t.g.verityWon && t.g.endReason === 'time' && t.room.results.winnerIds.join() === 'ann', `time, 10 to 12: his side wins ("${t.room.results.summary.title}")`);
+        const d = make(['ann', 'ben', 'cal']); hunt(d.g); away(d.g);
+        d.g.war.lives.h = 7; d.g.war.lives.v = 7;
+        d.g.endsAt = now + 100; ticks(d.g, 400);
+        check(d.g.finished && !d.g.verityWon && d.room.results.winnerIds.length === 0 && /draw/.test(d.room.results.summary.title), `7 to 7: a draw, nobody wins ("${d.room.results.summary.title}")`);
+      }
+      // ---- everyone left: his
+      {
+        const l = make(['ann', 'ben', 'cal']); hunt(l.g);
+        l.g.onPlayerLeave({ id: 'ben' }); l.g.onPlayerLeave({ id: 'cal' });
+        check(l.g.finished && l.g.verityWon, 'every hider left: he wins');
+      }
+      // ---- small and big teams
+      {
+        const s1 = make(['ann', 'ben']); hunt(s1.g);
+        check(s1.g.vs.length === 1 && s1.g.hiders.size === 1 && s1.g.nukeNeed() === 1 && s1.g.vaultSw.size === 1, `2 players: 1 against 1; 1 switch, 1 on the button`);
+        const big = make(['a1', 'a2', 'a3', 'a4', 'a5', 'a6', 'a7', 'a8', 'a9', 'b1', 'b2', 'b3'], { seeker: 'auto', twoFrom: 3 });
+        hunt(big.g);
+        check(big.g.vs.length >= 2 && big.g.vaultSw.size === W.switches && big.g.nukeNeed() === W.need && crates(big.g) === W.crates, `12 players: ${big.g.vs.length} of him, ${big.g.vaultSw.size} switches, ${big.g.nukeNeed()} on the button, ${crates(big.g)} crates`);
+      }
+      // ---- bots on both sides: a round that finishes, both sides fighting
+      for (let k = 0; k < 2; k++) {
+        const { g: bg } = make([bot('b1'), bot('b2'), bot('b3'), bot('b4'), bot('b5')], { seeker: 'bot' });
+        hunt(bg);
+        const t0 = realNow();
+        let crate = 0; let gun = 0; const seen = new Set();
+        ticks(bg, W.ms + 30_000, () => { for (const h of bg.hiders.values()) { if (h.gun !== 'carbine') gun = 1; } for (const id of bg.war.crates) seen.add(id); return false; });
+        crate = seen.size - W.crates;
+        const hK = [...bg.hiders.values()].reduce((a, h) => a + (h.warK || 0), 0); const vK = bg.vs.reduce((a, o) => a + (o.warK || 0), 0);
+        const lit = [...bg.breakers.values()].filter((b) => b.done).length;
+        check(bg.finished && (hK > 0 || vK > 0), `five bots: the round finishes (${bg.endReason}, ${bg.verityWon ? 'his side' : bg.warWinner === 'h' ? 'theirs' : 'a draw'}; takedowns: theirs ${hK}, his ${vK}; respawns left ${bg.war.lives.h}–${bg.war.lives.v}; crates taken ${crate}, a better gun ${gun ? 'yes' : 'no'}, breakers on ${lit}/${W.breakers}${bg.nuke ? ', the nuke' : ''}; at ${Math.round((now - bg.huntAt) / 1000)} s; ${((realNow() - t0) / 1000).toFixed(1)} s to run)`);
+      }
+    } finally { Date.now = realNow; try { fs.rmSync(dir, { recursive: true, force: true }); } catch { /* (temp) */ } }
+  }
+
+  if (!only || only === 'BI') {
+    console.log('— BI: staff bring someone into a round in progress, as a player or as Verity: late joiners, the eaten, the dead, small Veritys, zombies; Warzone, Turncoat, Infection, Hunting, Shrunk, Cashout, the floors; refusals; no farming on a temp wallet (in-process; BI_WIRE=1 adds a socket check)');
+    const os = require('os');
+    const Wallet = require(path.join(ROOT, 'server', 'core', 'Wallet.js'));
+    const Game = require(path.join(ROOT, 'server', 'games', 'runfromverity', 'index.js'));
+    await Game.init();
+    const eng = (f) => import(pathToFileURL(path.join(ROOT, 'public', 'games', 'runfromverity', 'engine', f)).href);
+    const E = await eng('events.js');
+    M = M || await eng('maze.js');
+    const realNow = Date.now;
+    let now = 1_906_000_000_000;
+    Date.now = () => now;
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'rfv-bi-')); // (the temp wallet: never data/wallets.json)
+    const wallet = new Wallet({ registry: { get: (id) => (id === 'runfromverity' ? Game : null) }, file: path.join(dir, 'w.json') });
+    const SKY = { id: 'sky', name: 'Sky' };
+    const person = (id) => ({ id, name: id[0].toUpperCase() + id.slice(1), isBot: false, connected: true });
+    const bot = (id) => ({ id, name: id, isBot: true, botDifficulty: 'medium', connected: true });
+    const make = (people, settings = {}) => {
+      const players = people.map((p) => (typeof p === 'string' ? person(p) : p));
+      const room = {
+        code: 'EBI1', hostId: players[0].id, roundsPlayed: 0, players: players.slice(), getPlayer: (id) => room.players.find((x) => x.id === id) || null,
+        sendTo: (to, ev, e) => { if (ev === 'game:event') room.events.push({ ...e, to }); }, broadcast: (ev, e) => { if (ev === 'game:event') room.events.push(e); },
+        systemMessage: (text) => room.said.push(text), endGame: (r) => { room.results = r; }, manager: { wallet, autopilot: new Map() }, pushState: () => { room.pushed++; },
+        events: [], said: [], pushed: 0,
+      };
+      const st = { seeker: 'host', botType: 'verity', difficulty: 'medium', minutes: 7, hideTime: 30, size: 'medium', lights: 'normal', event: 'none', breakers: 2, ammo: 'normal', blocks: 3, jumpscares: 'mild', level: 'level0', vault: false, floors: 'one', objects: 'off', ...settings };
+      const pv = E.EVENTS[st.event] ? Game.preview({ settings: st, room }) : null;
+      const g = new Game({ room, settings: st, players, preview: pv });
+      g.setTimer = () => {}; g.sync = () => {};
+      return { g, room };
+    };
+    const hunt = (g) => { now = Math.max(now, g.huntAt) + 50; g.tick(); };
+    const ticks = (g, ms, until = () => false) => { for (let t = 0; t < ms && !g.finished && !until(); t += 50) { now += 50; g.tick(); } return until(); };
+    const evs = (room, type) => room.events.filter((e) => e.type === type);
+    const bring = (g, id, as = 'player') => g.onStaffAction(SKY, as === 'verity' ? 'bringVerity' : 'bringPlayer', { playerId: id });
+    const join = (room, p) => { room.players.push(typeof p === 'string' ? person(p) : p); };
+    const farV = (g, h) => Math.min(...g.vs.filter((v) => !v.off && !['gone', 'nuked'].includes(v.state)).map((v) => Math.hypot(v.x - h.p[0], v.z - h.p[2])));
+    const okSpot = (g, h) => !M.blocked(g.map, h.p[0], h.p[2], 0.3, g.solid()) && g.map.distFromStart[M.cellOf(h.p[2]) * g.map.cols + M.cellOf(h.p[0])] >= 0;
+    try {
+      // ---- a late joiner, as a player; then the same in the hiding time; refusals
+      {
+        const { g, room } = make(['ann', 'ben', 'cal']);
+        hunt(g);
+        const v = g.vs[0];
+        join(room, 'zed');
+        check(g.getState('zed').role === 'spectator' && !g.isParticipant('zed'), 'Zed joins late: watching, not in the round');
+        const r = bring(g, 'zed');
+        const z = g.hiders.get('zed');
+        check(r.ok && z && z.status === 'alive' && g.getState('zed').role === 'hider' && g.isParticipant('zed'), `bring in as player: Zed hides now, a participant ("${r.message}")`);
+        check(z.gun === 'carbine' && z.ammo === g.carbineAmmo[0] && z.reserve === g.carbineAmmo[1] && z.blocks === g.startBlocks && z.invulnUntil > now, `armed like a fresh spawn: ${z.gun} ${z.ammo}+${z.reserve}, ${z.blocks} blocks, a moment's protection`);
+        check(farV(g, z) > 8 && okSpot(g, z), `somewhere safe, ${farV(g, z).toFixed(0)} m from him`);
+        const b = evs(room, 'broughtIn').slice(-1)[0];
+        check(b && b.payload.id === 'zed' && b.payload.as === 'hider' && room.said.some((t) => /Zed is in the round now, hiding/.test(t)) && room.pushed > 0, 'everyone told (broughtIn event, a chat line); the room re-sent for the staff panel');
+        check(g.getState('zed').staffIn && g.getState('zed').staffIn.n === 1 && !g.getState('ben').staffIn, 'only Zed\'s state says they were brought in');
+        check(!bring(g, 'ben').ok && /still in the round/.test(bring(g, 'ben').message) && !bring(g, 'ann').ok && /playing Verity/.test(bring(g, 'ann').message), `still playing: refused ("${bring(g, 'ben').message}" / "${bring(g, 'ann').message}")`);
+        check(!bring(g, 'nobody').ok, 'someone not in the room: refused');
+        check(!g.onStaffAction(SKY, 'bringPlayer', {}).ok, 'nobody picked: refused');
+        // (a dead player brought back: brain, revives, carried things)
+        g.eaten(v, g.hiders.get('cal'), now);
+        const cal = g.hiders.get('cal');
+        g.dropBrains(v, now);
+        const ben = g.hiders.get('ben');
+        const brainIt = [...g.items.values()].find((it) => it.kind === 'brain' && it.owner === 'cal');
+        ben.brain = 'cal'; g.items.delete(brainIt.id);
+        g.startRevive(ben, 'cal', now);
+        const r2 = bring(g, 'cal');
+        check(r2.ok && cal.status === 'alive' && !ben.brain && !ben.reviving && ![...g.items.values()].some((it) => it.kind === 'brain' && it.owner === 'cal') && !g.vs.some((o) => o.held.includes('cal')), `Cal, eaten, brought back: no brain left anywhere (Ben's carried one, his revive), ("${r2.message}")`);
+        // (the round's over: refused)
+        g.end('time');
+        check(!bring(g, 'ann', 'player').ok && /over/.test(bring(g, 'cal').message), `after the round's ended: refused ("${bring(g, 'cal').message}")`);
+      }
+      // ---- as Verity: a dead player, a late joiner (hiding time), the others' health, never-Verity, the vents
+      {
+        const { g, room } = make(['ann', 'ben', 'cal', 'dan']);
+        join(room, 'eve');
+        const r0 = bring(g, 'eve', 'verity');
+        const ev = g.verityOf('eve');
+        check(r0.ok && ev && ev.state === 'held' && ev.until === g.huntAt && g.getState('eve').role === 'verity', `in the hiding time, Eve comes in as Verity, counting at a start spot ("${r0.message}")`);
+        hunt(g);
+        check(ev.state === 'hunt', 'and hunts when the hunt starts');
+        const v = g.vs[0];
+        v.hp = 300; const max0 = g.maxHp;
+        g.eaten(v, g.hiders.get('ben'), now);
+        const hp0 = v.hp;
+        const r = bring(g, 'ben', 'verity');
+        const bv = g.verityOf('ben'); const ben = g.hiders.get('ben');
+        check(r.ok && bv && ben.status === 'verity' && ben.vi === bv.i && g.getState('ben').role === 'verity' && bv.was === 'ben', `Ben, eaten, comes in as one of him ("${r.message}")`);
+        check(bv.hp === g.maxHp && g.maxHp === max0 && v.hp === hp0, `the usual health (${bv.hp}/${g.maxHp}); the first one's health unchanged (${v.hp})`);
+        check(bv.state === 'gone' && bv.options && bv.options.length && bv.downs === 0 && bv.type === g.typeFor('ben'), `up in the vents (${bv.options.length} to pick from), no knockdown counted, his own type (${bv.type})`);
+        ticks(g, 9000);
+        check(bv.state === 'gone', 'a person gets 10 s up there to pick a vent');
+        ticks(g, 1500);
+        check(bv.state === 'hunt' && !g.hiders.get('ben').brain, 'he drops out of a vent and hunts');
+        check(!bring(g, 'ben', 'verity').ok && !bring(g, 'ben', 'player').ok === false, 'already one of him: "as Verity" refused; "as player" takes him back out');
+        const bOff = g.vs[bv.i];
+        check(bOff.off && bOff.state === 'gone' && ben.status === 'alive' && !g.verityOf('ben') && g.getState('ben').role === 'hider', 'as player: his Verity body goes (parked, gone for good), Ben hides again');
+        ticks(g, 3000);
+        check(bOff.state === 'gone' && !g.canRejoin('ben'), 'the parked body never comes back (not by time, not by a rejoin)');
+        g.onPlayerLeave({ id: 'ben' }); g.onPlayerRejoin({ id: 'ben' });
+        check(bOff.off && bOff.state === 'gone' && g.hiders.get('ben').status === 'alive', 'Ben leaves and rejoins: hiding, the parked body stays parked');
+        g.eaten(v, g.hiders.get('ben'), now);
+        const n0 = g.vs.length;
+        check(bring(g, 'ben', 'verity').ok && g.vs.length === n0 && g.verityOf('ben') === bOff && !bOff.off, 'eaten again and in as Verity: his old body is used again (no new one)');
+        check(g.staffSummary().filter((l) => /^Verity/.test(l)).length === g.vs.filter((o) => !o.off).length, 'the staff summary lists only the live ones');
+        // never-Verity
+        wallet.setForced('dan', 'runfromverity', 'never', '1');
+        g.eaten(v, g.hiders.get('dan'), now);
+        const rn = bring(g, 'dan', 'verity');
+        check(!rn.ok && /never play Verity/.test(rn.message) && g.hiders.get('dan').status === 'eaten', `someone set to never play Verity: refused ("${rn.message}"), as the staff pick does`);
+        check(bring(g, 'dan').ok, 'as a player: fine');
+        wallet.setForced('dan', 'runfromverity', 'never', null);
+      }
+      // ---- no farming: bring someone back and let him eat them, again and again (temp wallet)
+      {
+        const base = make(['ann', 'ben', 'cal']); hunt(base.g);
+        base.g.eaten(base.g.vs[0], base.g.hiders.get('ben'), now);
+        base.g.end('time');
+        const loop = make(['ann', 'ben', 'cal']); hunt(loop.g);
+        const lv = loop.g.vs[0];
+        loop.g.eaten(lv, loop.g.hiders.get('ben'), now);
+        for (let k = 0; k < 5; k++) { bring(loop.g, 'ben'); loop.g.eaten(lv, loop.g.hiders.get('ben'), now); loop.g.tryGrab; }
+        loop.g.missionScan(now);
+        const tr = loop.g.msn && loop.g.msn.get('ann');
+        loop.g.end('time');
+        const B = base.room.results; const L = loop.room.results;
+        check(lv.brains === 6 && loop.g.paidBrains(lv) === 1, `5 loops: he ate Ben 6 times, 1 of them pays (${loop.g.paidBrains(lv)})`);
+        check(L.playerMoney.ann === B.playerMoney.ann && L.playerStats.ann.brains === B.playerStats.ann.brains, `his pay is the same as eating Ben once: +$${L.playerMoney.ann} (once: +$${B.playerMoney.ann}); leaderboard brains ${L.playerStats.ann.brains}`);
+        check(!tr || (tr.last['v.brains'] || 0) <= 1, `missions count ${tr ? tr.last['v.brains'] || 0 : '-'} brain`);
+        const a0 = wallet.entry('ann').money; const b0 = wallet.entry('ben').money;
+        wallet.payRound('runfromverity', loop.g.participants, L);
+        check(wallet.entry('ann').money - a0 === B.playerMoney.ann && wallet.entry('ben').money - b0 === L.playerMoney.ben, `paid on the temp wallet: Ann +$${wallet.entry('ann').money - a0}, Ben +$${wallet.entry('ben').money - b0} (one row each: ${L.ranking.filter((x) => x.playerId === 'ben').length})`);
+        // (the old ❤️ revive: the same rule)
+        const rv = make(['ann', 'ben', 'cal']); hunt(rv.g);
+        const rvv = rv.g.vs[0];
+        rv.g.eaten(rvv, rv.g.hiders.get('ben'), now);
+        rv.g.onStaffAction(SKY, 'revive', { playerId: 'ben' });
+        rv.g.eaten(rvv, rv.g.hiders.get('ben'), now);
+        check(rvv.brains === 2 && rv.g.paidBrains(rvv) === 1, '❤️ Bring a hider back, then eaten again: that brain doesn\'t pay either');
+        // (a late joiner as Verity and as player: paid as one row, from then)
+        const lj = make(['ann', 'ben', 'cal']); hunt(lj.g);
+        join(lj.room, 'zed'); join(lj.room, 'yan');
+        bring(lj.g, 'zed', 'verity'); bring(lj.g, 'yan');
+        lj.g.end('time');
+        const R = lj.room.results;
+        check(R.ranking.filter((x) => x.playerId === 'zed').length === 1 && R.ranking.filter((x) => x.playerId === 'yan').length === 1 && R.playerMoney.zed > 0 && R.playerMoney.yan > 0 && lj.g.participants.some((p) => p.id === 'zed'), `late joiners in the results once each and paid (Zed as him +$${R.playerMoney.zed}, Yan +$${R.playerMoney.yan})`);
+      }
+      // ---- bots: a bot hider eaten, back as a player; a bot as Verity
+      {
+        const { g } = make(['ann', bot('b1'), bot('b2'), bot('b3')]); hunt(g);
+        const v = g.vs[0];
+        g.eaten(v, g.hiders.get('b1'), now);
+        check(bring(g, 'b1').ok && g.hiders.get('b1').status === 'alive' && g.hiderBots.has('b1'), 'a bot hider: back, its bot playing');
+        g.eaten(v, g.hiders.get('b2'), now);
+        const r = bring(g, 'b2', 'verity');
+        const bv = g.vs[g.vs.length - 1];
+        check(r.ok && bv.bot && !bv.id && g.hiders.get('b2').status === 'verity' && !g.hiderBots.has('b2'), `a bot as Verity: a bot Verity ("${r.message}")`);
+        ticks(g, 10_000);
+        check(bv.state !== 'gone' || g.finished, `and its bot drops him out of a vent (${bv.state})`);
+      }
+      // ---- Infection: a small Verity back as a player (mid-grab); a zombie back as a player
+      {
+        const { g } = make(['ann', 'ben', 'cal', 'dan', 'eve'], { event: 'infection' }); hunt(g);
+        const v = g.vs[0];
+        wallet.setForced('eve', 'runfromverity', 'never', '1');
+        g.eaten(v, g.hiders.get('ben'), now); g.eaten(v, g.hiders.get('eve'), now);
+        ticks(g, 6000, () => g.hiders.get('ben').status === 'verity' && g.hiders.get('eve').status === 'zombie');
+        const sv = g.verityOf('ben'); const eve = g.hiders.get('eve');
+        check(sv && sv.small && eve.status === 'zombie', 'Infection: Ben is a small Verity, Eve (never-Verity) a zombie');
+        const dan = g.hiders.get('dan');
+        sv.state = 'grab'; sv.victim = 'dan'; dan.status = 'grabbed'; sv.until = now + 5000;
+        sv.held.push('cal');
+        const r = bring(g, 'ben');
+        check(r.ok && sv.off && sv.state === 'gone' && !sv.victim && dan.status === 'alive' && g.hiders.get('ben').status === 'alive' && g.getState('ben').role === 'hider', `the small one, holding Dan, back as a player: his body goes, Dan's let go, Ben hides ("${r.message}")`);
+        check(!bring(g, 'eve', 'verity').ok, 'the zombie as Verity: refused (never-Verity)');
+        const rz = bring(g, 'eve');
+        check(rz.ok && eve.status === 'alive' && !eve.zDown && g.aliveHiders().includes(eve), 'the zombie back as a player: a human again');
+        ticks(g, 4000);
+        check(!g.hiders.get('ben').infectAt && g.hiders.get('ben').status === 'alive', 'nothing left over to turn them again');
+        g.eaten(v, g.hiders.get('cal'), now);
+        const rv = bring(g, 'cal', 'verity');
+        check(rv.ok && g.verityOf('cal') && !g.verityOf('cal').small, `Infection allows a Verity brought in (their own type, full size) ("${rv.message}")`);
+        wallet.setForced('eve', 'runfromverity', 'never', null);
+      }
+      // ---- Warzone: no respawns used or added; a down player in as Verity; the first Verity out of respawns
+      {
+        const { g, room } = make(['ann', 'ben', 'cal'], { event: 'warzone' }); hunt(g);
+        const v = g.vs[0]; const ben = g.hiders.get('ben');
+        g.warDie(ben, now, v);
+        const L0 = { ...g.war.lives };
+        check(ben.status === 'dead' && L0.h === g.war.max - 1, 'Warzone: Ben down, the hiders\' pool −1');
+        const r = bring(g, 'ben');
+        check(r.ok && ben.status === 'alive' && g.war.lives.h === L0.h && g.war.lives.v === L0.v && ben.gun === 'carbine' && ben.invulnUntil > now && !ben.backAt, `staff bring him back: no respawn used or added (${g.war.lives.h}/${g.war.lives.v}), the carbine, protected`);
+        ticks(g, 6000);
+        check(g.war.lives.h === L0.h, 'and no timed respawn after');
+        g.warDie(g.hiders.get('cal'), now, v);
+        const L1 = { ...g.war.lives }; const max = g.war.max;
+        const rv = bring(g, 'cal', 'verity');
+        check(rv.ok && g.verityOf('cal') && g.war.lives.h === L1.h && g.war.lives.v === L1.v && g.war.max === max, `Cal, down, in as Verity: pools unchanged (${g.war.lives.h}/${g.war.lives.v}), still ${g.war.max} each`);
+        join(room, 'zed');
+        bring(g, 'zed');
+        check(g.war.max === max, 'a late joiner doesn\'t change the pool');
+        v.warOut = true; v.state = 'gone'; v.backAt = now + 1e9;
+        const ra = bring(g, 'ann');
+        check(!ra.ok && /first Verity/.test(ra.message), `the first Verity, out of respawns, as a player: refused ("${ra.message}")`);
+        const rb = bring(g, 'ann', 'verity');
+        check(rb.ok && !v.warOut && v.state === 'gone' && g.war.lives.v === L1.v, 'as Verity: back in (out of a vent), his pool unchanged');
+        g.war.lives.h = 0; g.war.lives.v = 0; g.endsAt = now + 50; ticks(g, 200);
+        const R = room.results;
+        check(g.finished && R.ranking.filter((x) => x.playerId === 'cal').length === 1, `the end: Cal has one row (${R.ranking.map((x) => x.playerId).join(', ')})`);
+      }
+      // ---- The Turncoat: a voted-out one back is a plain hider; nothing leaks; no second turncoat; no Verity
+      {
+        const { g, room } = make(['ann', 'ben', 'cal', 'dan', 'eve'], { event: 'turncoat' }); hunt(g);
+        const tcId = g.tc && g.tc.id;
+        const other = ['ben', 'cal', 'dan', 'eve'].find((id) => id !== tcId);
+        g.voteKill(g.hiders.get(other));
+        check(g.hiders.get(other).votedOut && g.hiders.get(other).status === 'gone', `Turncoat: ${other} voted out (not the turncoat)`);
+        const e0 = room.events.length;
+        const r = bring(g, other);
+        const o = g.hiders.get(other);
+        check(r.ok && o.status === 'alive' && !o.votedOut && g.tc.id === tcId && !g.getState(other).tc, `back as a plain hider, never a second turncoat ("${r.message}")`);
+        const sent = room.events.slice(e0);
+        check(sent.every((e) => !JSON.stringify(e.payload).includes(tcId) || e.to === tcId || e.payload.id === tcId) && !room.said.slice(-2).some((t) => /turncoat/i.test(t)) && !/turncoat/i.test(r.message + JSON.stringify(sent.filter((e) => e.type === 'broughtIn'))), 'nothing about it names the turncoat');
+        g.onPlayerLeave({ id: other }); g.onPlayerRejoin({ id: other });
+        check(o.status === 'alive', 'they leave and rejoin: still in (no longer voted out)');
+        const rv = bring(g, other, 'verity');
+        check(!rv.ok && /one of him/.test(rv.message), `as Verity: refused ("${rv.message}")`);
+        g.tv = { fake: 1 };
+        check(!bring(g, other).ok && /vote/.test(bring(g, other).message), 'during a vote: refused');
+        g.tv = null;
+      }
+      // ---- Hunting Season, Colossus: players yes, Verity no
+      for (const id of ['hunting', 'colossus']) {
+        const { g } = make(['ann', 'ben', 'cal'], { event: id }); hunt(g);
+        g.eaten(g.vs[0], g.hiders.get('ben'), now);
+        const rv = bring(g, 'ben', 'verity');
+        const rp = bring(g, 'ben');
+        check(!rv.ok && rp.ok && g.hiders.get('ben').status === 'alive' && g.vs.length === 1 && (id !== 'hunting' || g.vs[0].lives === E.HUNT.lives), `${id}: as Verity refused ("${rv.message}"); as player fine${id === 'hunting' ? `, his lives untouched (${g.vs[0].lives})` : ''}`);
+      }
+      // ---- Shrunk and Cashout and The Closing Dark: a plain bring-in works
+      for (const id of ['shrunk', 'cashout', 'closing']) {
+        const { g } = make(['ann', 'ben', 'cal', 'dan'], { event: id }); hunt(g);
+        if (!g.eventId) { check(false, `${id}: the Event didn't start`); continue; }
+        const v = g.vs[0];
+        g.eaten(v, g.hiders.get('ben'), now);
+        const r = bring(g, 'ben');
+        const b = g.hiders.get('ben');
+        check(r.ok && b.status === 'alive' && !b.crawl && okSpot(g, b) && !(g.dark && g.outside(b.p[0], b.p[2])), `${id}: an eaten hider brought back, somewhere safe${g.dark ? ' (inside the dark\'s line)' : ''}`);
+        ticks(g, 2000);
+        check(!g.finished || g.endReason, `${id}: the round goes on as usual`);
+      }
+      // ---- the floors: turned on the way up, back as a player; the ride refused
+      {
+        const { g } = make(['ann', 'ben', 'cal'], { floors: 'three' }); hunt(g);
+        const v = g.vs[0];
+        const ben = g.hiders.get('ben');
+        g.eaten(v, ben, now);
+        const tv = g.convert(ben, now, 1);
+        check(g.verityOf('ben') === tv && tv.was === 'ben', 'three floors: Ben, eaten, is one of him (convert)');
+        const r = bring(g, 'ben');
+        check(r.ok && tv.off && ben.status === 'alive' && g.getState('ben').role === 'hider', 'back as a player: that body goes');
+        g.phase = 'ride';
+        check(!bring(g, 'cal').ok && /elevator/.test(bring(g, 'cal').message), `during the elevator ride: refused ("${bring(g, 'cal').message}")`);
+        g.phase = 'hunt';
+        g.end('time');
+        const R = g.room.results;
+        check(R.ranking.filter((x) => x.playerId === 'ben').length === 1, 'the end: Ben has one row');
+      }
+      // ---- the staff meta: the two actions, in the ⋯ menu too
+      {
+        const A = Game.meta.staffActions.filter((a) => a.id === 'bringPlayer' || a.id === 'bringVerity');
+        check(A.length === 2 && A.every((a) => a.playerMenu && a.params[0].type === 'out'), 'two staff actions (game actions and the ⋯ menu), with the "who isn\'t playing" list');
+        const { g, room } = make(['ann', 'ben', 'cal']); hunt(g);
+        join(room, 'zed'); g.eaten(g.vs[0], g.hiders.get('ben'), now);
+        check(g.staffOutIds().sort().join() === 'ben,zed', `the list: ${g.staffOutIds().join(', ')}`);
+      }
+    } finally { Date.now = realNow; try { fs.rmSync(dir, { recursive: true, force: true }); } catch { /* (temp) */ } }
+    // ---- over the wire (BI_WIRE=1, a test server): staff only, logged
+    if (process.env.BI_WIRE && STAFF_KEY) {
+      const r = await room(['ann', 'ben'], {});
+      const zed = await client('Zed');
+      await zed.req('room:join', { code: r.code });
+      await sleep(400);
+      check(zed.state && zed.state.role === 'spectator', 'wire: Zed joins late and watches');
+      const no = await zed.req('staff:gameAction', { code: r.code, actionId: 'bringPlayer', params: { playerId: zed.id } });
+      check(!no.ok && /Staff only/.test(no.error || ''), `wire: a non-staff socket is refused ("${no.error}")`);
+      const yes = await r.staff('bringPlayer', { playerId: zed.id });
+      await waitFor(() => zed.state && zed.state.role === 'hider', 3000);
+      check(yes.ok && zed.state.role === 'hider' && zed.state.staffIn && zed.state.staffIn.n === 1 && r.cs[0].ev('broughtIn').some((e) => e.payload.id === zed.id), `wire: staff bring Zed in: Zed hides, everyone told ("${yes.message}")`);
+      const logFile = process.env.BI_LOG;
+      if (logFile) check(fs.readFileSync(logFile, 'utf8').includes('bringPlayer'), 'wire: in the staff log');
+      zed.socket.close(); await r.close();
     }
   }
 

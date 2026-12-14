@@ -327,7 +327,7 @@ export const GearFxMixin = {
       if (!p.crushed) this.dazedUntil = Math.max(this.dazedUntil || 0, this.ctx.serverNow() + GEAR.shield.jolt); // (winded: the server holds you still a moment)
       this.shake = Math.max(this.shake, 0.6);
       this.flash = Math.max(this.flash, 0.25);
-      this.message(p.crushed ? '🛡️ Your shield took the landing! It\'s broken. Get away!' : '🛡️ Your shield broke and threw him back! Catch your breath… RUN!', 2800, 'good');
+      this.message(p.crushed ? '🛡️ Your shield took the landing! It\'s broken. Get away!' : p.zi ? `🛡️ Your shield broke and knocked ${this.fun ? 'the tagger' : 'the zombie'} down! RUN!` : '🛡️ Your shield broke and threw him back! Catch your breath… RUN!', 2800, 'good'); // (zi: Infection's zombie: zombiefx.js)
     } else if (this.isMine(H)) {
       this.shake = Math.max(this.shake, 0.8); this.glitch = Math.max(this.glitch, 0.6); this.red = Math.max(this.red, 0.4);
       this.message(`🛡️ ${this.nameOf(p.id)}'s riot shield broke and threw you back: stunned!`, 2200, 'bad');

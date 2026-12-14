@@ -5,6 +5,7 @@ let master = null;
 let muted = false;
 try { muted = localStorage.getItem('bullis.muted') === '1'; } catch { /* ignore */ }
 let volume = 0.5;
+const muteFns = new Set();
 
 function ctx() {
   if (!ac) {
@@ -126,7 +127,14 @@ export const sound = {
   setMuted(v) {
     muted = v;
     try { localStorage.setItem('bullis.muted', v ? '1' : '0'); } catch { /* ignore */ }
+    for (const fn of muteFns) { try { fn(muted); } catch { /* ignore */ } }
   },
+  /** The mute button changed (core/music.js follows it). */
+  onMute(fn) { muteFns.add(fn); return () => muteFns.delete(fn); },
+  /** The site's audio context and its master volume (null till the first click or key: browsers' rule). */
+  context() { const a = ac && ac.state !== 'closed' ? ctx() : null; return a ? { ac: a, master } : null; },
+  /** Make the audio context now (from a click or key). */
+  wake() { const a = ctx(); return a ? { ac: a, master } : null; },
   toggle() {
     this.setMuted(!muted);
     return muted;

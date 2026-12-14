@@ -84,7 +84,7 @@ function roomIndex(map) {
 function outerSide(map, rm) {
   const s = [[rm.r0 === 0, rm.w], [rm.c0 + rm.w === map.cols, rm.h], [rm.r0 + rm.h === map.rows, rm.w], [rm.c0 === 0, rm.h]];
   let best = -1; let bl = 0;
-  s.forEach(([on, len], d) => { if (on && len > bl) { bl = len; best = d; } });
+  s.forEach(([on, len], d) => { if (on && len > bl && M.outsideOk(map, d)) { bl = len; best = d; } }); // (a Glitch piece: only the whole map's outside)
   return best;
 }
 
@@ -207,6 +207,9 @@ function buildZone(map, X) {
       if (rm.kind === 'dock' && d === rm.out) return false;
       if (!cells.every(([c, r]) => wallAt(map, c, r, d) && edgeKind(map, c, r, d) === M.KIND.wall)) return false;
       const a = cells[0]; const b = cells[cells.length - 1]; const along = d % 2 ? 2 : 1;
+      // (and, in The Glitch, the boxes don't ride out through a hatch in a side that's another piece's wall: maze.js outsideOk)
+      const shut = (c, r, e) => !inside(map, c + DIRS[e][0], r + DIRS[e][1]) && !M.outsideOk(map, e);
+      if (shut(a[0], a[1], (along + 2) % 4) || shut(b[0], b[1], along)) return false;
       return wallAt(map, a[0], a[1], (along + 2) % 4) && wallAt(map, b[0], b[1], along) && edgeKind(map, a[0], a[1], (along + 2) % 4) === M.KIND.wall && edgeKind(map, b[0], b[1], along) === M.KIND.wall;
     });
     if (!sides.length || (rm.kind === 'racks' && rnd() < 0.35)) continue;
@@ -491,6 +494,12 @@ export default {
       if (hz.ramp && hz.ramp.cells.some(([bc, br]) => bc === c && br === r)) return false;
       const rm = roomAt(map, c, r);
       return !rm || rm.kind !== 'carpark' || Math.min(c - rm.c0, rm.c0 + rm.w - 1 - c, r - rm.r0, rm.r0 + rm.h - 1 - r) === 0;
+    },
+    // (The Glitch: no doorway knocked through a wall with a roller door, the ramp or a conveyor along it)
+    seamOk(map, c, r) {
+      const hz = map.hz; if (!hz) return true;
+      const at = (cells) => cells.some(([bc, br]) => bc === c && br === r);
+      return !hz.docks.some((k) => k.c === c && k.r === r) && !hz.belts.some((b) => at(b.cells)) && !(hz.ramp && at(hz.ramp.cells));
     },
   },
   props: (K) => hzProps(K),

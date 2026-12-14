@@ -5,7 +5,10 @@ import { resumeSession, getAccountToken, signOutAccount, dropAccount, ACCOUNT_KE
 import { openSignIn } from './views/account.js';
 import { runFx } from './core/fx.js';
 import './core/power.js'; // (this computer's power score, measured quietly and sent to the server)
+import './core/lag.js'; // (a high ping: asks to check why, and eases things for that player only)
 import './core/helping.js'; // (helper computers: fast ones draw slow ones' 3D view and stream it: prompt 26)
+import './core/season.js'; // (the site's season: winter's colours, decorations and music; a staff switch: server/core/Season.js)
+import { initAdvent } from './core/advent.js'; // (🎄 December 14–31: the advent calendar, its buttons and daily pop-up)
 import { HomeView } from './views/home.js';
 import { RoomView } from './views/room.js';
 
@@ -67,7 +70,8 @@ async function route() {
   app.append(view.el);
 }
 
-window.addEventListener('popstate', route);
+// (🧗 parkour practice, open over the page, has its own history entry: back closes it, nothing else)
+window.addEventListener('popstate', (e) => { if (window.bullisPopGuard && window.bullisPopGuard(e)) return; route(); });
 
 function banScreen({ reason, until }) {
   return h('div.ban-screen', h('div.card',
@@ -169,6 +173,8 @@ async function reidentify() {
   return true;
 }
 
+initAdvent({ reidentify });
+
 net.on('server:hello', async (hello) => {
   store.set({
     games: hello.games,
@@ -179,6 +185,7 @@ net.on('server:hello', async (hello) => {
     network: hello.network || {},
     authConfig: hello.auth,
     commands: hello.commands,
+    season: hello.season || { id: null },
   });
   if (!store.state.profile) store.set({ profile: loadProfile(hello.avatars, hello.colors) });
   // Identify before any view sends room requests.
@@ -207,6 +214,8 @@ net.on('wallet', ({ wallet, earned, why, title, quiet } = {}) => {
   if (earned > 0 && !quiet) toast(why === 'mission' ? `🎯 Mission complete${title ? `: ${title}` : ''} · +$${earned.toLocaleString()}` : `💵 +$${earned.toLocaleString()} for that round`, 'success', why === 'mission' ? 5000 : 3500);
 });
 net.on('server:stats', (stats) => store.set({ stats }));
+// the season flipped by staff (core/season.js changes the look and the music at once, no refresh)
+net.on('season', (season) => store.set({ season: season || { id: null } }));
 // staff renamed you (name), or gave you your own name back (own)
 net.on('profile:named', ({ name, own } = {}) => {
   adoptName(name, Boolean(name), own);
@@ -245,9 +254,9 @@ net.on('account:signedOut', ({ reason } = {}) => {
   toast(reason || 'You were signed out of your account.', 'warn', 6000);
   reidentify();
 });
-net.on('account:renamed', ({ name } = {}) => {
+net.on('account:renamed', ({ name, reason } = {}) => {
   reidentify();
-  toast(`✨ A staff member changed your username to ${name}.`, 'info', 5000);
+  toast(reason || `✨ A staff member changed your username to ${name}.`, 'info', 5000);
 });
 // signed in or out in another tab of this browser: this one follows
 window.addEventListener('storage', (e) => {

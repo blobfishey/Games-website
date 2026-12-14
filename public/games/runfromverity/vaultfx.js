@@ -7,6 +7,7 @@
 
 import * as M from './engine/maze.js';
 import { NukeFx } from './nukefx.js';
+import { WAR } from './engine/events.js';
 
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 
@@ -81,7 +82,7 @@ export const VaultFxMixin = {
     if (this.audio) this.audio.vaultOpens(at, this.muffle(at));
     this.shakeNear([vt.x, 1, vt.z], 0.35, 16);
     const need = this.press.need;
-    if (this.role === 'verity') this.message(`☢️ They've opened the nuke vault. Guard the button: if ${need} of them hold it down, you're gone for good.`, 4500, 'bad');
+    if (this.role === 'verity') this.message(this.eventId === 'warzone' ? `☢️ They've opened the nuke vault. Guard the button: if ${need} of them hold it down, your side loses ${WAR.nuke} respawns.` : `☢️ They've opened the nuke vault. Guard the button: if ${need} of them hold it down, you're gone for good.`, 4500, 'bad');
     else this.message(`☢️ The nuke vault is open! The button needs ${need === 1 ? 'one of you' : `${need} of you`} holding ${this.keyHint('hider', 'use')} on it at once. Then get away from him.`, 5000, 'good');
   },
 
@@ -217,6 +218,7 @@ export const VaultFxMixin = {
     if (this.fun) for (const o of [p, ...(p.more || [])]) this.funConfetti([o.x, 1.5, o.z], 160, 3.5, true); // (🌈 Fun mode: a giant firework)
     if (n) { M.breakWalls(this.map, w); this.brokenN = (this.brokenN || 0) + n; this.wallsDirty = true; }
     const dead = p.dead || [];
+    if (p.war) { this.warNukeFx(p); return; } // (Warzone: respawns off his side, and the round goes on: warzonefx.js)
     const gone = this.vs.length > 1 ? `☢️ Every one of him is gone for good.` : "☢️ He's gone for good.";
     if (this.role === 'verity') { this.red = 1; this.nukeDead = { kind: 'vnuked', at: this.time + 2.6 }; } else if (this.role === 'hider' && !dead.includes(this.ctx.me) && this.status === 'alive') {
       this.message(dead.length ? `${gone} ${dead.map((id) => this.nameOf(id)).join(' and ')} didn't make it.` : `${gone} Everyone made it!`, 5000, 'good');

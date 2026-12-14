@@ -224,6 +224,7 @@ export const MISSIONS = [
   m('v-tricks20', '🌀', 'Bag of Tricks', 'Use your abilities 20 times (Sense, the blackout, a ghost, noclip…)', 'verity', 1, 'tricks', 20),
   m('v-lovity', '💗', 'Heartbreaker', 'Eat 3 brains as Lovity', 'verity', 2, 'brains', 3, 'total', { if: { type: 'lovity' }, needs: 'lovity' }),
   m('v-falsity', '🎭', 'Wolf in Sheep\'s Clothing', 'Grab someone while you\'re disguised as Falsity', 'verity', 2, 'disguised', 1, 'total', { needs: 'falsity' }),
+  m('v-baby', '🍼', 'Little Terror', 'Pin 5 hiders as Baby Verity', 'verity', 2, 'grabs', 5, 'total', { if: { type: 'baby' }, needs: 'baby' }),
   m('v-cruelty', '😈', 'Cruel Victory', 'Win a run as Cruelty', 'verity', 2, 'vWin', 1, 'total', { if: { type: 'cruelty' }, needs: 'cruelty' }),
   m('v-warehouse', '🏭', 'Night Shift', 'Eat a brain in the dark warehouse (floor 2)', 'verity', 2, 'brains', 1, 'total', { if: { floor: 'parts' } }),
   m('v-floor3', '🏢', 'Top Floor Service', 'Eat a brain on floor 3', 'verity', 2, 'brains', 1, 'total', { if: { floor: 'vault' } }),

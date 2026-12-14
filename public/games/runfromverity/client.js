@@ -22,11 +22,13 @@
 
 import * as M from './engine/maze.js';
 import { RoomsLib } from './engine/textures.js';
-import { preload as preloadTextures, saveSoon as saveTextures, loadSculpt, saveSculpt } from './engine/texcache.js';
+import { preload as preloadTextures, saveSoon as saveTextures, loadSculpt, saveSculpt, setLazy } from './engine/texcache.js';
 import { themeOf } from './engine/themes.js';
 import { levelFlicker } from './engine/levels.js';
 import { buildLevel, cellLit, rebuildWalls } from './engine/world.js';
 import { HP, gunOf, LIMB, bodyParts, partName, weak } from './engine/guns.js';
+import { INFECT } from './engine/events.js';
+import { glitchLevels, glitchTheme, buildPieces } from './engine/glitchworld.js';
 import { LASERS, mulOf } from './engine/tree.js';
 import { kitFromCode } from './engine/attachments.js';
 import { OrbitalFx } from './orbital.js';
@@ -36,6 +38,7 @@ import { clipBody, makeClip, setClip } from './engine/wallclip.js';
 import { RoomsAudio, Voice } from './engine/audio.js';
 import { HuntPost } from './engine/post.js';
 import { HudMixin, loadPrefs } from './hud.js';
+import { SnowFxMixin } from './snowfx.js'; // (winter: snow in every level, looks only)
 import { HiderMixin } from './hider.js';
 import { SeekerMixin } from './seeker.js';
 import { EventFxMixin } from './eventfx.js';
@@ -57,6 +60,12 @@ import { VentFxMixin } from './ventfx.js';
 import { HelpFxMixin } from './helpfx.js';
 import { TouchMixin } from './touch.js';
 import { FlameFxMixin } from './flamefx.js';
+import { SkinFxMixin } from './skinfx.js'; // (holiday gun skins' effects: looks only)
+import { GlitchFxMixin } from './glitchfx.js';
+import { CashFxMixin } from './cashoutfx.js';
+import { ZombieFxMixin } from './zombiefx.js'; // (Infection's zombies)
+import { TurncoatFxMixin } from './turncoatfx.js'; // (The Turncoat: the role cards, the ability bar, the vote)
+import { WarzoneFxMixin } from './warzonefx.js'; // (Warzone: the respawns, the scoreboard, the rules card)
 import { disposeObjGeometries } from './engine/objmodels.js';
 import { typeOf } from './engine/vtypes.js';
 import { blinkTags, makePart } from './engine/partmodels.js';
@@ -64,8 +73,10 @@ import { PART, PARTS } from './engine/parts.js';
 import { closeTree } from './upgrades.js';
 import { closeGunsmith } from './gunsmith.js';
 import { current as powerNow, report as reportPower } from '/js/core/power.js';
+import { music } from '/js/core/music.js'; // (winter's music: pushed right down in a round, gone when he's close)
 
 
+const RUSH_MS = 10_000; // (loading longer than this: in now, and the rest fills in as you play: rush)
 const THREE_URL = '/vendor/three/three.module.js';
 const SEND_HZ = 20;
 const PANEL_POOL = 4;
@@ -124,11 +135,14 @@ export default {
     let game = new RunGame(root, ctx);
     return {
       onState: (s) => {
-        // (you were eaten before the elevator left, and you're one of him now: start again, as him)
-        if (game.state && s && s.role !== game.state.role && s.role === 'verity') {
+        // (you were eaten before the elevator left, and you're one of him now: start again, as him. Staff brought you in
+        // (server bringin.js): from watching to hiding, from one of him to hiding, from hiding to him: start again too)
+        if (game.state && s && s.role !== game.state.role && (s.role === 'verity' || s.role === 'hider')) {
+          const brought = Boolean(s.staffIn && (!game.state.staffIn || game.state.staffIn.n !== s.staffIn.n));
+          const rushed = game.rushed;
           game.destroy();
           if (game.wrap) game.wrap.remove();
-          game = new RunGame(root, ctx, { turned: true });
+          game = new RunGame(root, ctx, { turned: s.role === 'verity' && !brought, brought, rushNow: rushed });
         }
         game.onState(s);
       },
@@ -144,6 +158,8 @@ class RunGame {
     this.root = root;
     this.ctx = ctx;
     this.turned = Boolean(opts.turned); // (eaten before the elevator left: one of him now)
+    this.brought = Boolean(opts.brought); // (staff brought you in: server bringin.js)
+    this.rushNow = Boolean(opts.rushNow); // (the last load here was slow: the light start straight away, rushWatch)
     this.h = ctx.ui.h;
     this.prefs = loadPrefs();
     this.binds = loadKeys(); // (which key does what: keys.js, changed on the start screen)
@@ -211,11 +227,35 @@ class RunGame {
     this.touchStart(); // (a touch-only screen starts with the buttons up: touch.js)
     if (!this.drawFor && this.ctx.onChat) this.ctx.onChat((m) => this.onChatLine(m)); // (the room's chat, for the in-game 💬)
     this.bindInput();
+    this.rushWatch();
     this.ready = this.loadEngine().catch((err) => {
       console.error(err);
       this.fatal('Something went wrong loading the Backrooms.');
     });
   }
+
+  /** Watch the loading: past RUSH_MS and not in yet, jump them in (rush). */
+  rushWatch() {
+    if (this.drawFor) return; // (a helper computer's hidden frame: nobody's waiting at it)
+    let ms = RUSH_MS;
+    try { ms = Number(localStorage.getItem('bullis.rushMs')) || RUSH_MS; } catch { /* ignore */ } // (a shorter one, for trying it)
+    this.rushMs = ms;
+    this.rushT = setTimeout(() => this.rush(), this.rushNow ? 0 : ms); // (rushNow: the last load here was slow too)
+  }
+
+  /**
+   * Loading too long: the textures still to paint become plain stand-ins, his body is the lighter sculpt and the
+   * shaders' warm-up is left out (a helper computer's light start does the same: helpfx.js), and they're filled in
+   * once playing. No word from the server yet: ask again.
+   */
+  rush() {
+    if (this.destroyed || this.built) return;
+    if (!this.light) { this.light = true; this.rushed = true; setLazy(true); }
+    if (!this.state) { this.ctx.send('resync'); this.rushT = setTimeout(() => this.rush(), 3000); }
+  }
+
+  /** The same, from inside a long step the timer can't break into. */
+  rushCheck() { if (!this.built && !this.light && this.rushMs && performance.now() - this.loadAt > this.rushMs) this.rush(); }
 
   /** The one of him you play; otherwise the one in focus (the last you hit, or the nearest: updateMonster). */
   him() {
@@ -245,10 +285,11 @@ class RunGame {
    */
   async addHim(i, mine, progress = () => {}, lit = true) {
     const T = this.T;
-    const m = await makeMonster(T, this.lib, progress);
+    const m = await makeMonster(T, this.lib, progress, { quick: this.rushed });
     if (this.destroyed) return null;
     if (mine) m.headPivot.traverse((o) => o.layers.set(1)); // (yours: hidden when you look out through his face)
     this.markHim(m); // (each type's markings, there to show or hide)
+    if (mine) m.headPivot.traverse((o) => o.layers.set(1)); // (and the ones on his head too: Baby Verity's bonnet would be round your eyes)
     clipBody(T, m); // (the bits of him that poke through a wall aren't there: engine/wallclip.js)
     this.scene.add(m.root);
     const H = { i, v: null, vr: null, m, ball: null, light: null, type: null, bs: { roll: 0, yaw: 0, pitch: 0, rollT: 0, giggleT: 6, blinkT: 2 } };
@@ -279,11 +320,12 @@ class RunGame {
   bindInput() {
     if (this.drawFor) return; // (a helper's frame: their keys stay on their computer)
     this.onKeyDown = (e) => {
-      if (!this.built) return;
+      if (!this.built || window.bullisPractice) return; // (🧗 parkour practice open over it: its keys, not ours)
       const tag = e.target && e.target.tagName;
       if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
       if (this.taskOpen) { this.taskKey(e, true); return; } // (a breaker's job on the screen: tasks.js)
       if (this.hackOpen) { this.hackKey(e, true); return; } // (the laptop's screen: hacker.js)
+      if (this.voteKeyDown(e)) return; // (The Turncoat's vote: number keys pick, nothing else: turncoatfx.js)
       if (!this.locked && !this.touchPlaying) { if (this.inVent()) this.ventKey(e); return; } // (up in the vents, the mouse free: his three vents' keys still work: ventfx.js)
       this.keys.add(e.code);
       const side = this.role === 'verity' ? 'verity' : 'hider';
@@ -307,8 +349,9 @@ class RunGame {
       this.p.pitch = clamp(this.p.pitch - e.movementY * s, -1.45, 1.45);
     };
     this.onMouseDown = (e) => {
+      if (window.bullisPractice) return;
       if (!this.locked) { this.ventMouse(e, 'down'); return; }
-      if (this.role !== 'verity' && this.status !== 'alive' && !this.dying) { this.spec++; return; }
+      if (this.role !== 'verity' && this.status !== 'alive' && this.status !== 'zombie' && !this.dying) { this.spec++; return; } // (a zombie plays on: zombiefx.js)
       if (e.button !== 0) { this.onKeyDown({ code: `Mouse${e.button}`, target: null, repeat: false, preventDefault() {} }); return; } // (the other buttons are keys you can bind: keys.js)
       if (this.role === 'hider') this.hiderMouse(e.button, true);
       else if (this.role === 'verity') this.seekerMouse(e.button, true);
@@ -328,6 +371,7 @@ class RunGame {
         this.placing = false;
         if (!this.touchPlaying) this.flameStopMine('lock'); // (the flamethrower: never left going: flamefx.js)
         if (this.taskOpen) return; // (a breaker's job has the mouse: no pausing for that)
+        if (this.voteOn) return; // (The Turncoat's vote has the mouse: turncoatfx.js)
         if (this.inVent()) return; // (up in the vents: the mouse is let go on purpose, to click a vent: ventfx.js)
         if (this.touchPlaying) return; // (they've gone on by touch: no pause for a lost mouse lock)
         if (this.role === 'hider') this.releaseBreaker();
@@ -338,6 +382,8 @@ class RunGame {
     this.onVisibility = () => { if (document.hidden) this.flameStopMine('hidden'); this.lastSent = ''; this.network(0, true); if (!document.hidden && this.started && this.audio) this.audio.start(); }; // (sound back after the tab or the iPad was away; Safari may want a touch for it: touch.js)
     window.addEventListener('keydown', this.onKeyDown, true);
     window.addEventListener('keyup', this.onKeyUp, true);
+    this.onLagGraphics = () => { if (this.built && this.post) this.applyQuality(); };
+    window.addEventListener('bullis:graphics', this.onLagGraphics);
     document.addEventListener('mousemove', this.onMouseMove);
     document.addEventListener('mousedown', this.onMouseDown);
     document.addEventListener('mouseup', this.onMouseUp);
@@ -346,7 +392,7 @@ class RunGame {
     document.addEventListener('webkitfullscreenchange', this.onResize); // (Safari)
     document.addEventListener('visibilitychange', this.onVisibility);
     this.canvas.addEventListener('contextmenu', (e) => e.preventDefault());
-    this.canvas.addEventListener('click', () => { if (!this.touch && this.built && !this.locked && !this.ventDragged()) this.begin(); }); // (not the end of a drag, looking round from a vent: ventfx.js)
+    this.canvas.addEventListener('click', () => { if (!this.touch && this.built && !this.locked && !this.ventDragged() && !this.tvOpen) this.begin(); }); // (tvOpen: The Turncoat's vote screen has the mouse) // (not the end of a drag, looking round from a vent: ventfx.js)
     this.ro = new ResizeObserver(() => this.resize());
     this.ro.observe(this.wrap);
   }
@@ -362,7 +408,7 @@ class RunGame {
     } catch { /* ignore */ }
   }
 
-  get active() { return (this.locked || this.touchPlaying) && !this.dying; } // (touchPlaying: by touch, or a mouse that couldn't be locked: touch.js)
+  get active() { return (this.locked || this.touchPlaying) && !this.dying && !this.voteOn; } // (voteOn: The Turncoat's vote, the round stopped: turncoatfx.js) // (touchPlaying: by touch, or a mouse that couldn't be locked: touch.js)
 
   nameOf(id) {
     if (id === 'verity' || id == null) return 'Verity';
@@ -424,8 +470,10 @@ class RunGame {
     this.lib = new RoomsLib(T, renderer, this.levelId);
     // (the warehouse's textures too, if the run's still to get there: painted now, behind the loading screen, not
     // during the ride)
-    const libs = [this.lib];
-    if (this.floorLevel !== this.levelId) libs.push(this.lib.forLevel(this.floorLevel));
+    // (the Glitch: the map now, for which levels its pieces are: only their textures, not Level 0's: engine/glitchworld.js)
+    if (this.floorLevel === 'glitch' && first) this.map0 = M.generate(first.seed, first.mapOpts);
+    const libs = this.map0 && this.map0.tiles ? glitchLevels(this.map0).map((lv) => this.lib.forLevel(lv)) : [this.lib];
+    if (this.floorLevel !== this.levelId && !this.map0) libs.push(this.lib.forLevel(this.floorLevel));
     else if (first && first.plan && first.plan.includes('parts') && first.floorId === 'lift') libs.push(this.lib.forLevel('warehouse'));
     // (painted before, in this tab or on an earlier visit: from memory or this browser's disk, not painted again)
     // (and his sculpted head and body, the same)
@@ -454,7 +502,7 @@ class RunGame {
     this.myI = first.myV ?? null;
     const ghostClip = makeClip(T);
     this.ghostMat = ghostMaterial(T, null, ghostClip);
-    this.ghost = await makeMonster(T, this.lib, () => {}, { material: this.ghostMat, eyeMaterial: new T.MeshBasicMaterial({ color: 0x000000 }) });
+    this.ghost = await makeMonster(T, this.lib, () => {}, { material: this.ghostMat, eyeMaterial: new T.MeshBasicMaterial({ color: 0x000000 }), quick: this.rushed });
     clipBody(T, this.ghost, ghostClip);
     this.scene.add(this.ghost.root);
     if (snaps.some((v) => v.type === 'lord')) await this.decoyPool(); // (the Lord's copies: typefx.js)
@@ -473,11 +521,15 @@ class RunGame {
   setupLevel(s) {
     const T = this.T;
     this.lap('wait'); // (for the round's first state, if it wasn't here yet)
-    this.map = M.generate(s.seed, s.mapOpts);
+    this.rushCheck();
+    this.map = this.map0 && this.map0.seed === s.seed ? this.map0 : M.generate(s.seed, s.mapOpts);
+    this.map0 = null;
+    if (this.map.tiles) this.theme = glitchTheme(this.map); // (the Glitch: every piece's light colours in one)
     this.lap('map');
     this.applyBroken(s.broken, false); // (walls orbital strikes have already taken out)
     if (s.lift && s.lift.open) M.openLift(this.map); // (the elevator's doors: the breakers powered it, or it's arrived)
     this.level = buildLevel(T, this.floorLib(), this.map, this.theme);
+    if (this.map.tiles) buildPieces(T, this.lib, this.map, this.level); // (the Glitch: every piece its own walls, lights, props)
     this.lap('level');
     // (past the fog there's nothing to see: don't draw it)
     if (this.theme.far) { this.camera.far = this.theme.far; this.camera.updateProjectionMatrix(); }
@@ -497,11 +549,12 @@ class RunGame {
     this.parcelFx = new ParcelFx(this);
     this.eventLevel(s); // (what the round's Event changes about how it looks)
     this.levelFxSetup(); // (the level's own goings-on: drips, steam, sparks, doors: levelfx.js)
+    this.snowBuild(s); // (winter: drifts and flakes, before the warm-up compile: snowfx.js)
     this.itemGroup = new T.Group();
     this.scene.add(this.itemGroup);
     this.role = s.role;
     if (this.role === 'hider') {
-      this.gunView = makeGunView(T, this.Ufig, (s.me && s.me.gun) || 'carbine');
+      this.gunView = makeGunView(T, this.Ufig, (s.me && s.me.gun) || 'carbine', null, (gid) => this.holidaySkin(gid));
       this.camera.add(this.gunView.root);
       this.gunId = this.gunView.id;
     }
@@ -510,23 +563,26 @@ class RunGame {
     for (const [id, br] of this.level.breakers) { br.root.userData = { kind: 'breaker', id }; } // (the vault's switches too)
     if (this.level.vault) this.level.vault.button.userData = { kind: 'nuke' }; // (its door: 'vaultDoor', engine/vault.js)
     this.lap('extras');
+    this.rushCheck();
     if (!this.light) this.compileHidden(); // (the vault's insides, the vent duct: ventfx.js. A light start: later, helpfx.js)
     this.lap('compile');
     if (!this.light) this.warmFigures();
     this.lap('warm');
     this.built = true;
+    clearTimeout(this.rushT);
     this.applyState(s, true);
     this.applyQuality();
     this.resize();
     if (this.fun) this.funWorld(true);
     this.lap('start');
     this.loadT.total = Math.round(performance.now() - this.loadAt);
-    if (!this.light && !this.drawFor) reportPower({ load: this.loadT.total }); // (the power score's load time: core/power.js; not a light start's, or a helper frame's)
+    if ((!this.light || this.rushed) && !this.drawFor) reportPower({ load: this.loadT.total }); // (the power score's load time: core/power.js; not a light start's, or a helper frame's)
     saveTextures(); // (what was painted just now, for the next visit: in the background)
     saveSculpt(sculptData);
     this.el.loading.style.display = 'none';
     this.showStart(false);
     this.loop();
+    if (this.rushed) this.message('⚡ Loading was slow, so you\'re in already. The rest fills in as you play.', 5000, 'good');
     if ((s.veritys || []).length > this.vs.length) this.moreOfHim(s); // (more of him than when it started loading)
     this.helpBuilt(); // (a light start: the rest in the background, if this computer can spare it: helpfx.js)
   }
@@ -544,14 +600,17 @@ class RunGame {
     if (inside) inside.visible = true;
     if (duct) duct.visible = true;
     if (this.nukeFx) this.nukeFx.compiling = true;
+    const flakes = this.snow && this.snow.pts; // (winter's flakes, even if this preset shows none: snowfx.js)
+    if (flakes) flakes.visible = true;
     this.renderer.compile(this.scene, this.camera);
+    if (flakes) this.snowQuality();
     if (inside) inside.visible = false;
     if (duct) duct.visible = false;
     if (this.nukeFx) this.nukeFx.compiling = false;
   }
 
   /** The textures this floor's level is painted with (floor 2's warehouse has its own: RoomsLib.forLevel). */
-  floorLib() { return this.lib.forLevel(this.floorLevel || this.levelId); }
+  floorLib() { return this.lib.forLevel(this.map && this.map.tiles ? this.map.tiles[0].level : this.floorLevel || this.levelId); } // (the Glitch: its first piece's)
 
   // ================================================================ floors
   /**
@@ -614,7 +673,8 @@ class RunGame {
     if (this.level.vault) this.level.vault.button.userData = { kind: 'nuke' };
     this.buildNukeFx();
     this.levelFxSetup();
-    this.compileHidden();
+    this.snowBuild(s); // (winter: this floor's snow: snowfx.js)
+    if (!this.rushed) this.compileHidden(); // (a slow computer: straight to the floor)
     this.applyState(s, true);
     if (this.fun) this.funWorld(true); // (the new floor's light field and anything new)
     // (still looking the way you were, turned with the car)
@@ -622,7 +682,7 @@ class RunGame {
     this.p.vel = [0, 0];
     for (const H of this.vs) { if (H.v && H.vr && H.v.x != null) { H.vr.x = H.v.x; H.vr.z = H.v.z; H.vr.yaw = H.v.yaw; } H.m.resetFeet(); }
     for (const r of this.remotes.values()) r.cur = r.t.p.slice();
-    this.warmFigures();
+    if (!this.rushed) this.warmFigures();
     this.shake = Math.max(this.shake, 0.6); // (a jolt: the car lurching on its cables)
   }
 
@@ -714,7 +774,9 @@ class RunGame {
     // pixel, so one each made each more of him cost more everywhere; and the number never changes (no recompiles).
     for (const H of this.vs) H.light = { position: new T.Vector3(), color: new T.Color(0x9fd8ff), intensity: 0 };
     this.hisLights = [];
-    for (let i = 0; i < Math.min(2, this.vs.length); i++) { const L = new T.PointLight(0x9fd8ff, 0, 5, 2); this.scene.add(L); this.hisLights.push(L); }
+    // (Infection: two from the start, though there's one of him: a light added mid-round recompiles every lit shader)
+    const want = Math.min(2, Math.max(this.vs.length, this.state && this.state.event === 'infection' ? 2 : 0));
+    for (let i = 0; i < want; i++) { const L = new T.PointLight(0x9fd8ff, 0, 5, 2); this.scene.add(L); this.hisLights.push(L); }
     this.scareLight = new T.PointLight(0xff5040, 0, 5, 2);
     this.camera.add(this.scareLight);
     this.scareLight.position.set(0.05, -0.2, -0.15);
@@ -780,11 +842,17 @@ class RunGame {
     this.blackout = s.blackout || null;
     this.lightsUp = s.lightsUp || null; // (the laptop: every light on: gearfx.js)
     this.found = s.found || null;
+    if ('season' in s) this.season = s.season || null; // (winter: the round's own, kept to its end: season.js)
+    if ('hats' in s) this.setHats(s.hats);
     if ('missions' in s) this.setMissions(s.missions); // (yours, as they stand: missionfx.js)
+    this.staffInSay(s);
     this.setExit(s.exitOpen, full);
     this.applyLift(s);
     for (const [id, b] of Object.entries(s.breakers || {})) this.breakerState[id] = { ...(this.breakerState[id] || {}), p: b.p, done: b.done, task: b.task, broken: Boolean(b.broken) };
     this.applyVault(s);
+    if (s.heist && this.cashApply) this.cashApply(s.heist); // (Cashout: cashoutfx.js)
+    this.tcApply(s); // (The Turncoat: yours, if it's you, and the vote: turncoatfx.js)
+    this.warApply(s); // (Warzone: the respawns left, and yours: warzonefx.js)
     this.repower();
     this.syncItems(s.items || []);
     this.syncBlocks(s.blocks || []);
@@ -798,6 +866,8 @@ class RunGame {
     if (s.cds) this.setCds(s.cds);
     this.comeback = s.comeback || null;
     this.tpSeq = s.tpSeq || 0;
+    // (more of him mid-round: Infection's small ones, getting up)
+    if (!full && (s.veritys || []).length > this.vs.length && !this.addingHim) { this.addingHim = true; this.moreOfHim(s).finally(() => { this.addingHim = false; }); }
     this.applyVeritys(s.veritys || (s.verity ? [s.verity] : []));
     if (s.decoys) this.syncDecoys(s.decoys);
     this.applyHiders(s.hiders || {}, true);
@@ -814,6 +884,17 @@ class RunGame {
     } else this.status = 'spectating';
   }
 
+  /** Staff brought you in (server bringin.js: staffIn { n, as, at } in your state): said once, as it loads or now. */
+  staffInSay(s) {
+    const b = s.staffIn;
+    if (!b || b.n === this.staffInN) return;
+    this.staffInN = b.n; this.staffInBack = false;
+    if (this.ctx.serverNow() - b.at > 30_000) return; // (a while ago: a page reloaded later)
+    const say = (t) => (this.ft ? this.ft(t) : t);
+    if (b.as === 'verity') this.message(say(this.state && this.state.phase === 'hide' ? "↩ You're in the round now, as one of him. Count with him: then go and find them." : "↩ You're in the round now, as one of him. You're up in the vents: pick one to drop out of."), 9000, 'good');
+    else this.message(say("↩ You're in the round now, hiding: armed, and somewhere away from him. Don't waste it."), 5000, 'good');
+  }
+
   setStatus(st) {
     if (st === this.status) return;
     const was = this.status;
@@ -821,7 +902,7 @@ class RunGame {
     if (st === 'grabbed' && !this.dying) this.dying = { kind: 'grab', t: 0 };
     if (st === 'alive' && this.dying && this.dying.kind === 'grab') this.dying = null;
     if (st === 'eaten' && was !== 'eaten') { this.status = 'eaten'; }
-    if (st === 'nuked' && was !== 'nuked') { this.status = 'nuked'; this.dying = null; this.knock = null; this.nukeDead = { kind: 'nuked', at: this.time + 2.6 }; } // (once you've seen it go off)
+    if (st === 'nuked' && was !== 'nuked') { this.status = 'nuked'; this.dying = null; this.knock = null; this.nukeDead = { kind: this.voidedMe ? 'void' : 'nuked', at: this.time + (this.voidedMe ? 0.6 : 2.6) }; } // (voidedMe: the Closing Dark took you: eventfx.js) // (once you've seen it go off)
     if (st === 'escaped' && was !== 'escaped') { this.deadScreen('escaped'); this.flash = 1; }
     if (st !== 'alive' && st !== 'grabbed') { this.placing = false; this.releaseBreaker(); }
   }
@@ -847,6 +928,7 @@ class RunGame {
   /** The level's walls changed: new wall meshes, light through the gaps, his map drawn again. */
   wallsChanged() {
     rebuildWalls(this.T, this.floorLib(), this.level, this.map);
+    this.snowWalls(); // (the drifts, for the walls still standing: snowfx.js)
     this.mapBases = {};
     this.wallsDirty = false;
     this.wallsAt = this.time;
@@ -959,7 +1041,7 @@ class RunGame {
    */
   applyHiders(hs, all = false) {
     for (const [id, t] of Object.entries(hs)) {
-      if (id === this.ctx.me && this.role === 'hider') { this.setStatus(t.s); continue; }
+      if (id === this.ctx.me && this.role === 'hider') { this.mySide = t.sd | 0; this.setStatus(t.s); continue; } // (sd: The Other Side, eventfx.js)
       if (id[0] === '~' && this.role === 'verity') continue; // (you see him as he is)
       let r = this.remotes.get(id);
       if (t.hid) { if (r) r.t = { ...r.t, s: t.s, hid: 1, gf: 0 }; continue; } // (hidden from you: in a parcel, or invisible: the server sends nothing of where)
@@ -967,7 +1049,7 @@ class RunGame {
       if (!r) r = this.makeRemote(id, t);
       const was = r.t.s;
       r.t = t;
-      if (t.g && (r.fig.rifle.id !== t.g || (r.kc || '') !== (t.k || ''))) { r.kc = t.k || ''; const kit = t.k ? kitFromCode(t.g, t.k) : null; r.lightK = kit && kit.laser === 'combo' ? 1.35 : 1; r.fig.setGun(t.g, kit); } // (the parts on it: the Gunsmith's, cheap ones)
+      if (t.g && (r.fig.rifle.id !== t.g || (r.kc || '') !== (t.k || '') || Boolean(r.sk) !== Boolean(t.sk))) { r.kc = t.k || ''; r.sk = Boolean(t.sk); const kit = t.k ? kitFromCode(t.g, t.k) : null; r.lightK = kit && kit.laser === 'combo' ? 1.35 : 1; r.fig.setGun(t.g, kit, r.sk); } // (the parts on it: the Gunsmith's, cheap ones; sk: its holiday skin)
       if (was !== t.s && t.s === 'eaten') r.deadAt = this.time;
     }
     if (all) for (const id of [...this.remotes.keys()]) if (id[0] === '~' && !(id in hs)) this.dropRemote(id);
@@ -983,11 +1065,27 @@ class RunGame {
   /** Someone to draw (as: a stand-in, drawn as whoever it looks like: their name, their colour). */
   makeRemote(id, t) {
     const pl = this.ctx.player(t.as || id) || { name: 'Player', color: '#777' };
-    const fig = makeHider(this.T, this.Ufig || this.U, { name: pl.name, color: pl.color, gun: t.g || 'carbine' });
+    const fig = makeHider(this.T, this.Ufig || this.U, { name: pl.name, color: pl.color, gun: t.g || 'carbine', hat: this.hatOn(t.as || id), holiday: Boolean(t.sk) });
     this.scene.add(fig.root);
-    const r = { id, fig, t, cur: t.p.slice(), yaw: t.r[0], pitch: t.r[1], stepAcc: 0, printAcc: 0, printSide: 1, xrayUntil: 0, speed: 0, as: t.as || null };
+    const r = { id, fig, t, cur: t.p.slice(), yaw: t.r[0], pitch: t.r[1], stepAcc: 0, printAcc: 0, printSide: 1, xrayUntil: 0, speed: 0, as: t.as || null, sk: Boolean(t.sk) };
     this.remotes.set(id, r);
     return r;
+  }
+
+  /** A present opened (winter: season.js): yours gets a bell, a message and confetti where it was; anyone's, a little pop. */
+  presentFx(p, at) {
+    const mine = p.by === this.ctx.me;
+    if (mine && this.audio) this.audio.present();
+    if (mine) this.message(this.ft(`🎁 A present! +$${p.amount} (${p.n} this round)`), 2200, 'good');
+    if (at && this.funConfetti) this.funConfetti([at[0], 0.5, at[1]], mine ? 30 : 12, 1.2);
+  }
+
+  /** Winter's hat (season.js): who has one on, as the round has it (the season it started with). A stand-in wears whoever it looks like's. */
+  hatOn(id) { return this.season === 'winter' && Boolean(this.hats && this.hats.has(id)); }
+  setHats(list) {
+    this.hats = new Set(list || []);
+    for (const r of this.remotes.values()) r.fig.setHat(this.hatOn(r.as || r.id));
+    for (const H of this.vs || []) if (H && H.fig && H.figAs) H.fig.setHat(this.hatOn(H.figAs)); // (Falsity looking like one of them: typefx.js)
   }
 
   /** Every one of him, as the server has them (a tick, a state, or 'vt': the real thing while one's hidden). */
@@ -1000,9 +1098,16 @@ class RunGame {
       H.v = v;
       if (!H.vr && v.x != null) H.vr = { x: v.x, z: v.z, yaw: v.yaw, speed: 0 };
       if (v.type && v.type !== H.type) this.dressHim(H, v.type); // (typefx.js)
+      const k = v.sz || (v.sm ? INFECT.scale : 1); const ky = v.ys || k; // (Infection's small ones: smaller, the same shape; Colossus: huge, stooping; Hunting Season: small)
+      if (H.m.root.scale.x !== k || H.m.root.scale.y !== ky) H.m.root.scale.set(k, ky, k);
       if (prev && prev.st !== v.st) this.onVerityState(H, prev.st, v.st);
     }
   }
+
+  /** How big one of him is drawn (× his height: Baby Verity, Hunting Season's, Infection's small ones; Colossus over 1). */
+  hisSize(H) { return (H && H.m && H.m.root.scale.y) || 1; }
+  /** × his voice's pitch: a small one of him is higher. */
+  hisPitch(H) { const k = this.hisSize(H); return k < 1 ? 1 + (1 - k) * 0.8 : 1; }
 
   onVerityState(H, from, to) {
     if (to === 'noclip') this.glitch = Math.max(this.glitch, this.isMine(H) ? 1 : 0.2);
@@ -1014,6 +1119,9 @@ class RunGame {
     if (!this.built || !p) return;
     if (this.swapping) { this.swapEvents.push([type, p]); return; } // (the next floor's being built: after that)
     if (this.onLiftEvent(type, p)) return; // (the elevator, the floors)
+    if (this.onZombieFx(type, p)) return; // (Infection's zombies: zombiefx.js)
+    if (this.onTurncoatFx(type, p)) return; // (The Turncoat: turncoatfx.js)
+    if (this.onWarFx(type, p)) return; // (Warzone: warzonefx.js)
     if (this.onEventFx(type, p)) return; // (the round's Event: eventfx.js)
     if (this.onFormEvent(type, p)) return; // (his ball and his parcels: forms.js)
     if (this.onVaultEvent(type, p)) return; // (the nuke vault, the nuke, his swat: vaultfx.js)
@@ -1073,13 +1181,14 @@ class RunGame {
       case 'fear': this.mine = { ...this.mine, fear: p.v }; break;
       case 'dry': if (p.flame) { if (A) A.flameDry(); } else if (A) A.dryFire(); break;
       case 'flame': case 'burning': case 'flameHearts': this.onFlameEvent(type, p); break; // (the flamethrower: flamefx.js)
-      case 'nope': this.message(this.fillKeys(p.text), 1800); if (A) A.beep(false); break;
+      case 'nope': this.message(p.present ? this.ft(this.fillKeys(p.text)) : this.fillKeys(p.text), p.present ? 2600 : 1800); if (A) A.beep(false); break;
+      case 'hats': this.setHats(p.ids); break; // (winter's hat on or off: season.js)
       case 'reloading':
         if (p.id === me) this.reloadUntil = p.until;
         else { const r = this.remotes.get(p.id); if (r && A && this.camDist(r.cur) < 25) A.reloadGun(p.gun || 'carbine', [r.cur[0], 1.2, r.cur[2]]); }
         break;
       case 'armed':
-        if (p.id !== me) { const r = this.remotes.get(p.id); if (r) { r.kc = ''; r.fig.setGun(p.gun); } } // (its parts come with their next snap)
+        if (p.id !== me) { const r = this.remotes.get(p.id); if (r) { r.kc = ''; r.sk = false; r.fig.setGun(p.gun); } } // (its parts and skin come with their next snap)
         break;
       case 'orbital': if (this.orbital) this.orbital.add(p); break;
       case 'tnt': this.onTnt(p); break;
@@ -1169,7 +1278,9 @@ class RunGame {
         if (H && p.drop) this.ventDrop(H, p, mine); else if (H) H.backFx = { t: 0 }; // (out of a vent, falling: ventfx.js)
         if (A) { if (!p.drop) A.noclip([p.x, 1.4, p.z]); A.scream(true); }
         this.glitch = Math.max(this.glitch, mine ? 1 : 0.35);
-        this.message(mine ? "You're back. They don't know where." : this.role === 'verity' ? `${who} is back.` : this.vs.length > 1 ? `${who} is back. Somewhere.` : "He's back. Somewhere.", 2600, mine || this.role !== 'verity' ? 'bad' : '');
+        const firstIn = mine && this.state && this.state.staffIn && this.state.staffIn.as === 'verity' && this.ctx.serverNow() - this.state.staffIn.at < 20_000 && !this.staffInBack; // (staff just brought you in: your first drop)
+        if (firstIn) this.staffInBack = true;
+        this.message(firstIn ? (this.ft ? this.ft("↩ You're in, as one of him. They don't know where you came down.") : "↩ You're in, as one of him. They don't know where you came down.") : mine ? "You're back. They don't know where." : this.role === 'verity' ? `${who} is back.` : this.vs.length > 1 ? `${who} is back. Somewhere.` : "He's back. Somewhere.", 2600, mine || this.role !== 'verity' ? 'bad' : '');
         break;
       case 'heal':
         if (H && H.v) H.v.hp = p.hp;
@@ -1206,7 +1317,8 @@ class RunGame {
       case 'eaten':
         if (p.id === me) {
           this.status = 'eaten';
-          this.deadScreen(p.how === 'crushed' ? 'crushed' : 'eaten'); // (Obesity landed on you)
+          this.deadScreen(p.how === 'crushed' ? 'crushed' : p.how === 'zombie' ? 'zombie' : 'eaten'); // (Obesity landed on you; Infection: a zombie got you)
+          if (p.how === 'zombie') { this.red = Math.max(this.red, 0.6); this.shake = Math.max(this.shake, 0.6); }
           if (p.how === 'crushed') { this.dying = null; this.black = 1; this.shake = 2; this.red = 1; }
           setTimeout(() => { this.dying = null; this.black = 0; }, 2600);
         }
@@ -1220,9 +1332,11 @@ class RunGame {
         break;
       case 'feed': this.addFeed(p); break;
       case 'item': if (!this.items.has(p.id)) this.addItem(p); break;
-      case 'itemGone':
+      case 'itemGone': {
+        const was = this.items.get(p.id); const it0 = was ? [was.x, was.z] : null;
         this.removeItem(p.id);
         if (p.kind === 'brain') { this.brainGoneFx(p); break; }
+        if (p.kind === 'present') { this.presentFx(p, it0); break; } // (winter: season.js)
         if (p.by === me && A && p.kind === 'part' && PARTS[p.part]) {
           // (floor 2: one of the elevator's parts)
           A.partClank(null, Boolean(PARTS[p.part].heavy));
@@ -1235,6 +1349,7 @@ class RunGame {
           else if (p.kind === 'tnt') this.message(`🧨 TNT! ${this.touch ? 'The 🧨 button' : this.keyHint('hider', 'tnt')} throws it: it takes walls down and hurts him (and anyone too close).`, 3400, 'good');
         }
         break;
+      }
       case 'drank':
         if (p.id === me && A) { A.drink(); this.message('Almond water. It tastes like... calm.', 2000, 'good'); this.p.stamina = 1; }
         break;
@@ -1328,7 +1443,7 @@ class RunGame {
         if (A) A.sensed();
         this.tintAmt = 0.55; this.glitch = 0.35;
         this.warn('I see you. All of you.', 2500);
-        if (this.voice) this.voice.say(this.fun ? 'Peekaboo! I see you!' : 'I see you.', { kind: 'muffled', mood: this.fun ? 'happy' : 'creepy', volume: 0.7 });
+        if (this.voice && !window.bullisPractice) this.voice.say(this.fun ? 'Peekaboo! I see you!' : 'I see you.', { kind: 'muffled', mood: this.fun ? 'happy' : 'creepy', volume: 0.7 });
         break;
       case 'scared':
         this.terrorUntil = p.until;
@@ -1348,7 +1463,7 @@ class RunGame {
       case 'taunt': this.hearTaunt(p); break;
       case 'lunge':
         if (mine) this.lungeUntil = p.until;
-        if (A && R) { A.lunge([R.x, 1.6, R.z]); if (H.v && H.v.type === 'cruelty') A.snarl([R.x, 1.6, R.z]); }
+        if (A && R) { const k = this.hisSize(H); A.lunge([R.x, 1.6 * k, R.z], this.hisPitch(H), k < 1 ? 0.6 : 1); if (H.v && H.v.type === 'cruelty') A.snarl([R.x, 1.6, R.z]); } // (a small one of him: higher, quieter)
         break;
       case 'noclip':
         if (A) A.noclip([p.from[0], 1.5, p.from[1]]);
@@ -1364,6 +1479,12 @@ class RunGame {
         if (this.pings.length > 12) this.pings.shift();
         if (A) A.ping([p.x, p.y, p.z]);
         break;
+      case 'broughtIn': { // (staff brought someone in: server bringin.js. Yours is said by staffInSay)
+        if (p.id === me) {
+          if (this.role === 'hider' && p.as === 'hider') { this.status = 'alive'; this.dying = null; this.black = 0; this.red = 0; this.knock = null; this.nukeDead = null; this.el.dead.classList.remove('open'); this.flash = 0.4; if (A) A.revived(null); }
+        } else this.message(this.ft ? this.ft(`↩ ${this.nameOf(p.id)} is in the round now${p.as === 'verity' ? ', as one of him' : ''}.`) : `↩ ${this.nameOf(p.id)} is in the round now.`, 2600, p.as === 'verity' ? (this.role === 'verity' ? 'good' : 'bad') : (this.role === 'verity' ? 'bad' : 'good'));
+        break;
+      }
       case 'revived': {
         const r = this.remotes.get(p.id);
         const at = p.id === me ? null : r ? [r.cur[0], 1, r.cur[2]] : null;
@@ -1415,6 +1536,7 @@ class RunGame {
       const dir = [to[0] - p.from[0], to[1] - p.from[1], to[2] - p.from[2]];
       const l = Math.hypot(...dir) || 1;
       this.addImpact(to, dir.map((x) => x / l), hits[i]);
+      if (p.sk && p.gun === 'carbine') this.festiveSparkle(to, dir.map((x) => x / l)); // (a Candy Cane carbine: skinfx.js)
     });
     this.muzzleFlash(from, mine, p.gun, p.fl || 1);
     if (r) { r.fig.shot(); if (p.gun === 'minigun') r.spinUntil = this.time + 0.4; }
@@ -1430,9 +1552,10 @@ class RunGame {
     // (each of them sounds like itself: Lovity sweet, even saying that; Cruelty always furious; the Lord slow and low)
     const mood = this.fun ? (shout ? 'excited' : 'happy') : { lovity: shout ? 'excited' : 'happy', cruelty: 'furious', falsity: shout ? 'angry' : 'suspicious', lord: shout ? 'furious' : 'sad' }[p.type] || (shout ? 'furious' : 'creepy');
     const text = this.fun ? this.funTaunt(p) : p.text; // (Fun mode: his friendly lines, fun.js)
-    this.voice.say(text, { kind: shout || (p.type === 'cruelty' && !this.fun) ? 'shout' : 'talk', mood, volume: vol });
+    const sm = this.hisSize(this.hOf(p.vi)); // (a small one of him (Baby Verity, Hunting Season's): higher and quieter)
+    if (!window.bullisPractice) this.voice.say(text, { kind: shout || (p.type === 'cruelty' && !this.fun) ? 'shout' : 'talk', mood, volume: vol * (sm < 1 ? 0.75 : 1), pitch: this.hisPitch(this.hOf(p.vi)) });
     if (d < 30 || p.loud) this.showSub(this.vs.length > 1 || (p.type && p.type !== 'verity') ? this.vLabel(this.hOf(p.vi)) : 'Verity', text, 'him', 4200);
-    if (this.audio && shout) this.audio.bellow([p.x, 1.6, p.z], this.role === 'verity' ? 0 : this.muffle([p.x, 1.6, p.z]), 0.6);
+    if (this.audio && shout) this.audio.bellow([p.x, 1.6 * sm, p.z], this.role === 'verity' ? 0 : this.muffle([p.x, 1.6, p.z]), 0.6, this.hisPitch(this.hOf(p.vi)), sm < 1 ? 0.6 : 1);
   }
 
   // ================================================================== loop
@@ -1443,6 +1566,13 @@ class RunGame {
     const raw = now - (this.last || now); // (ms since the last frame: how fast frames really come, for Auto quality)
     const dt = Math.min(0.05, raw / 1000);
     this.last = now;
+    if (window.bullisPractice && this.built) { // (🧗 parkour practice covers the screen: nothing drawn under it, and the round's sound off: its
+      // beds and anything it plays meanwhile go through this master, which update() turns back up when practice closes)
+      const A = this.audio;
+      if (A && A.ctx && A.master && !this.pkHush) { this.pkHush = true; A.master.gain.setTargetAtTime(0, A.ctx.currentTime, 0.08); if (this.voice) this.voice.stop(); }
+      return;
+    }
+    this.pkHush = false;
     this.time += dt;
     if (!this.built) return;
     const pk = this.drawFor ? this.drawForPose() : null; // (a helper's frame: the helped player's newest camera: helpfx.js)
@@ -1479,9 +1609,14 @@ class RunGame {
     if (this.nukeFx) this.nukeFx.update(dt); // (after the flash light's had its say this frame: the blast takes it over)
     this.updateScare(dt);
     this.updateFun(dt); // (Fun mode's confetti: fun.js)
+    this.snowFrame(dt); // (winter's flakes: snowfx.js)
     if (!this.drawFor) { // (a helper's frame: no sound, no HUD, nothing sent)
       this.updateAudio(dt);
+      this.duckMusic();
       this.updateHud(dt);
+      this.zombieHud(); // (Infection: your banner as a zombie: zombiefx.js)
+      this.tcHud(); // (The Turncoat: the role card, the ability bar, the vote: turncoatfx.js)
+      this.warHud(); // (Warzone: the scoreboard, your respawn, the rules card: warzonefx.js)
       if (this.touchUi) this.touchUi.update();
       this.network(dt);
     }
@@ -1499,11 +1634,12 @@ class RunGame {
       tintAmt: Math.max(this.tintAmt, this.orbitTint || 0, this.nukeTint || 0),
       tint: (this.nukeTint || 0) > Math.max(this.tintAmt, this.orbitTint || 0) ? [1.25, 0.62, 0.26] : (this.orbitTint || 0) > this.tintAmt ? [0.55, 0.95, 1.1] : [1, 0.86, 0.25],
     };
+    this.zombiePost(post); // (Infection: you're a zombie: everything green: zombiefx.js)
     this.gearPost(post); // (night vision, a flashbang's white, invisible's shimmer: gearfx.js)
     const look = this.fun ? this.funPost(post) : post; // (Fun mode: no fear, red or glitch, fades to pastel)
     if (this.stream) this.sendView(look); // (helped: this frame's camera to the helper: helpfx.js)
     // (streamed, or a light start not loaded yet: nothing's drawn here. A helper's frame: at the frame rate it was given)
-    if (this.drawFor ? !this.drawForDue(now) : this.streamed() || this.light) return;
+    if (this.drawFor ? !this.drawForDue(now) : this.streamed() || (this.light && !this.rushed)) return; // (rushed in: drawn, stand-ins and all)
     this.cullFigures();
     this.post.render(this.scene, this.camera, this.drawFor && pk && pk.o ? pk.o : look);
     for (const root of this.culled) root.visible = true; // (back for everything else that looks at them: see cullFigures)
@@ -1626,7 +1762,7 @@ class RunGame {
     let view;
     this.watching = null;
     if (this.dying && this.role === 'hider') view = this.dyingView(dt);
-    else if (this.role === 'hider' && (this.status === 'alive' || (this.status === 'nuked' && this.nukeDead))) view = this.hiderCamera(dt);
+    else if (this.role === 'hider' && (this.status === 'alive' || this.status === 'zombie' || (this.status === 'nuked' && this.nukeDead))) view = this.hiderCamera(dt); // (zombie: Infection's, zombiefx.js)
     else if (this.role === 'verity') view = this.seekerCamera(dt);
     else view = this.spectateView(dt);
     if (this.gunView && this.role === 'hider' && (this.status !== 'alive' || this.dying)) this.gunView.root.visible = false;
@@ -1690,7 +1826,7 @@ class RunGame {
       return { eye: [pivot[0] - dir[0] * dist, clamp(pivot[1] - dir[1] * dist, 0.5, this.ceil - 0.12), pivot[2] - dir[2] * dist], yaw: R.yaw, pitch: -0.18, fov: this.prefs.fov };
     }
     const r = this.remotes.get(id);
-    return { eye: [r.cur[0], r.cur[1] + ((r.t.f & 2) ? M.CROUCH_EYE : M.EYE), r.cur[2]], yaw: r.yaw, pitch: r.pitch, fov: this.prefs.fov * ((r.t.f & 32) ? 0.5 : 1) };
+    return { eye: [r.cur[0], r.cur[1] + ((r.t.f & 2) ? M.CROUCH_EYE : M.EYE) * this.tinyK(), r.cur[2]], yaw: r.yaw, pitch: r.pitch, fov: this.prefs.fov * ((r.t.f & 32) ? 0.5 : 1) };
   }
 
   // =============================================================== people
@@ -1700,7 +1836,8 @@ class RunGame {
     const verity = this.role === 'verity';
     for (const [id, r] of this.remotes) {
       const t = r.t;
-      const shown = t.s === 'alive' || t.s === 'grabbed' || t.s === 'eaten';
+      const shown = t.s === 'alive' || t.s === 'grabbed' || t.s === 'eaten' || (t.s === 'zombie' && !t.hid); // (zombie: Infection's; hid: away)
+      this.zombieLook(r, t); // (green, or themselves: zombiefx.js)
       r.fig.root.visible = shown && !(this.watching === id);
       const px = r.cur[0]; const pz = r.cur[2];
       const by = t.s === 'grabbed' ? (this.vs.find((H) => H.v && H.v.victim === id) || this.him()) : null; // (which of him has them)
@@ -1717,8 +1854,9 @@ class RunGame {
       const sp = Math.hypot(r.cur[0] - px, r.cur[2] - pz) / Math.max(dt, 1e-3);
       r.speed += (sp - r.speed) * Math.min(1, dt * 10);
       r.fig.root.position.set(r.cur[0], r.cur[1], r.cur[2]);
+      if (this.eventId === 'shrunk') r.fig.root.scale.setScalar(this.tinyK()); // (Shrunk: everyone's tiny)
       r.fig.root.rotation.y = G ? Math.atan2(-(G.x - r.cur[0]), -(G.z - r.cur[2])) : r.yaw;
-      r.fig.pose(t.s === 'eaten' ? (this.fun ? 'sit' : 'dead') : t.s === 'grabbed' ? 'grabbed' : 'stand'); // (Fun mode: the tagged sit out)
+      r.fig.pose(t.s === 'eaten' || (t.s === 'zombie' && t.zd) ? (this.fun ? 'sit' : 'dead') : t.s === 'grabbed' ? 'grabbed' : 'stand'); // (a zombie knocked down: on the floor too) // (Fun mode: the tagged sit out)
       r.fig.motion.spinning(this.time < (r.spinUntil || 0));
       // carrying someone's brain back (under their arm)
       const carry = t.s === 'alive' && t.b;
@@ -1739,7 +1877,7 @@ class RunGame {
       }
       this.objOnRemote(r, t); // (an object in their arms: objectsfx.js)
       if (r.fig.rifle) r.fig.rifle.tint = (LASERS[t.lc] && LASERS[t.lc].rgb) || null; // (their laser's colour: engine/tree.js)
-      if (t.s === 'alive') r.fig.animate(dt, r.speed, r.pitch, t.f || 0);
+      if (t.s === 'alive' || (t.s === 'zombie' && !t.zd)) r.fig.animate(dt, r.speed, r.pitch, t.f || 0);
       if (!shown) continue;
       const d = Math.hypot(r.cur[0] - cam.x, r.cur[2] - cam.z);
       // their names (for the other hiders, close, in sight)
@@ -1752,7 +1890,7 @@ class RunGame {
       if (xr) r.fig.xrayPulse((0.45 + Math.sin(this.time * 8) * 0.2) * this.xrayFade(d));
       // footsteps
       r.stepAcc += sp * dt;
-      if (t.s === 'alive' && r.stepAcc > ((t.f & 4) ? 0.95 : (t.f & 2) ? 0.55 : 0.72)) {
+      if ((t.s === 'alive' || t.s === 'zombie') && r.stepAcc > ((t.f & 4) ? 0.95 : (t.f & 2) ? 0.55 : 0.72)) {
         r.stepAcc = 0;
         const pos = [r.cur[0], 0.05, r.cur[2]];
         if (d < 22 && this.audio) this.audio.step(pos, (t.f & 2) ? 0.12 : (t.f & 4) ? 0.95 : 0.45, this.dampAt(r.cur[0], r.cur[2]), this.muffle(pos), this.floorAt(r.cur[0], r.cur[2]));
@@ -1860,7 +1998,7 @@ class RunGame {
       if (H.ball) H.ball.root.visible = false;
       if (H.fig) H.fig.root.visible = false;
       m.root.visible = !this.fun && age < 1.1 && Math.random() < 0.55; // (Fun mode: he's gone in the confetti)
-      L.position.set(R.x, 1.3, R.z); L.color.setHex(this.fun ? 0xff9ad8 : 0xffa040);
+      L.position.set(R.x, 1.3 * this.hisSize(H), R.z); L.color.setHex(this.fun ? 0xff9ad8 : 0xffa040);
       L.intensity = age < 1.4 ? 9 * (1 - age / 1.4) : 0;
       if (m.root.visible) { m.setMode('down'); m.update(dt, { speed: 0, ceiling: this.ceil, gapeAdd: 0.8 }); }
       return;
@@ -1964,15 +2102,15 @@ class RunGame {
       const tNow = this.ctx.serverNow();
       const swats = this.swatFx.filter((sw) => (sw.vi | 0) === H.i);
       m.update(H.skip, {
-        speed: mode === 'crawl' ? R.speed : 0, look, burst: Boolean(sv.lunge), ceiling: this.ceil, lunge,
+        speed: (mode === 'crawl' ? R.speed : 0) / (sv.sz || 1), look, burst: Boolean(sv.lunge), ceiling: this.ceil / (sv.ys || sv.sz || 1), lunge, // (scaled: his rig's own units)
         limp: sv.limbs ? sv.limbs.map((u) => u > tNow) : null, // (limbs they've shot out: hanging limp)
         swats: swats.length ? swats.map((sw) => ({ i: sw.i, at: new T.Vector3(sw.at[0], sw.at[1], sw.at[2]), u: sw.t / sw.dur })) : null,
         gapeAdd: gape || (sv.st === 'grab' ? 0.35 : sv.rage ? 0.15 : 0),
         thick: this.funThick(m), air: Math.max(air, dropAir), swallow, calm: this.fun, wave: H.wave,
         onStep: (pos, hand) => {
-          if (!this.audio || near > 26) return;
+          if (!this.audio || near > 26 || (this.eventId === 'dontblink' && !mine)) return; // (Don't Blink: he makes no sound)
           const at = [pos.x, pos.y, pos.z];
-          this.audio.thump(at, hand, mine ? 0 : this.muffle([pos.x, 0.5, pos.z]), (sv.lunge ? 1.3 : 0.85) * (mine ? 0.5 : 1) * (H.type === 'lord' ? 1.4 : H.type === 'obesity' ? 1.6 : 1));
+          this.audio.thump(at, hand, mine ? 0 : this.muffle([pos.x, 0.5, pos.z]), (sv.lunge ? 1.3 : 0.85) * (mine ? 0.5 : 1) * (H.type === 'lord' ? 1.4 : H.type === 'obesity' ? 1.6 : 1) * (sv.sz > 1 ? 2 : sv.sz < 1 ? 0.45 : 1), this.hisPitch(H)); // (Colossus: thunderous; a small one (Hunting Season's, Baby Verity): light, pattering higher)
           if (M.wadeHim(this.map, pos.x, pos.z) < 1) this.audio.step(at, 1, 1, mine ? 0 : this.muffle([pos.x, 0.5, pos.z]), 'concrete'); // (wading the Poolrooms' water: a splash with every step)
         },
       });
@@ -1981,12 +2119,12 @@ class RunGame {
     if (this.fun) this.funRig(m, dt, sv.st); // (his friendly face: fun.js)
     // down: shorting out (blue sparks and crackles); up again: an angry red glow for a moment; and his type's own glow
     if (sv.st === 'down' && this.fun) {
-      L.position.set(R.x, 0.9, R.z); L.color.setHex(0xffc6f0); L.intensity = 0.6; // (Fun mode: a soft glow while he has a rest)
+      L.position.set(R.x, 0.9 * this.hisSize(H), R.z); L.color.setHex(0xffc6f0); L.intensity = 0.6; // (Fun mode: a soft glow while he has a rest)
       H.crackleT = (H.crackleT || 0) - dt;
       if (H.crackleT <= 0) { H.crackleT = 1.2 + Math.random(); if (near < 25 && this.audio) this.audio.crackle([R.x, 0.6, R.z]); }
     } else if (sv.st === 'down') {
-      const f = lookDir(R.yaw);
-      L.position.set(R.x + f[0] * 0.4, 0.7, R.z + f[2] * 0.4);
+      const f = lookDir(R.yaw); const hk = this.hisSize(H); // (× his size)
+      L.position.set(R.x + f[0] * 0.4 * hk, 0.7 * hk, R.z + f[2] * 0.4 * hk);
       L.color.setHex(0x9fd8ff);
       L.intensity = Math.random() < 0.3 ? 2 + Math.random() * 4 : 0.2;
       H.crackleT = (H.crackleT || 0) - dt;
@@ -2094,7 +2232,7 @@ class RunGame {
   /** The lights the breakers that are on keep going (the same on the server: M.powered). */
   repower() {
     if (!this.map) return;
-    this.power = M.powered(this.map, Object.entries(this.breakerState).filter(([, b]) => b.done).map(([id]) => id));
+    this.power = M.powered(this.map, Object.entries(this.breakerState).filter(([, b]) => b.done).map(([id]) => id), this.eventId === 'warzone'); // (Warzone: whole parts of the level: the same as the server)
     // (and its cable glows: world.js makeCables)
     if (this.level && this.level.cables) for (const [id, b] of Object.entries(this.breakerState)) this.level.cables.set(id, Boolean(b.done));
   }
@@ -2278,7 +2416,7 @@ class RunGame {
   updateLasers(dt) {
     const T = this.T;
     const seen = new Set();
-    const beam = (id, from, dir, cyan = false, tint = null, faint = false) => {
+    const beam = (id, from, dir, cyan = false, tint = null, faint = false, candy = false) => {
       let b = this.beams.get(id);
       if (!b) {
         b = { line: new T.Mesh(this.beamGeo, this.beamMat), dot: new T.Sprite(this.dotMat) };
@@ -2295,6 +2433,7 @@ class RunGame {
       b.line.position.set((from[0] + end[0]) / 2, (from[1] + end[1]) / 2, (from[2] + end[2]) / 2);
       b.line.quaternion.setFromUnitVectors(this.UP || (this.UP = new T.Vector3(0, 1, 0)), new T.Vector3(dir[0], dir[1], dir[2]));
       b.line.scale.set(1, Math.max(0.01, t), 1);
+      if (candy && !cyan && !faint) this.candyBeam(b, t); // (the Candy Cane carbine's laser: skinfx.js)
       b.line.visible = true;
       b.dot.position.set(end[0] - dir[0] * 0.03, end[1] - dir[1] * 0.03, end[2] - dir[2] * 0.03);
       const s = (0.05 + t * 0.003) * (faint ? 0.6 : 1);
@@ -2306,14 +2445,14 @@ class RunGame {
       const aim = this.myAim();
       const gun = this.gunView.rifle;
       const tint = this.myGun().laserTint; // (a green laser: the Gunsmith's, engine/attachments.js)
-      beam(this.ctx.me, aim.from, aim.dir, Boolean(gun.laserColor), tint, this.myGun().beam === 'faint');
+      beam(this.ctx.me, aim.from, aim.dir, Boolean(gun.laserColor), tint, this.myGun().beam === 'faint', gun.skin === 'candy');
       gun.laserMat.color.setRGB(...(gun.laserColor || (LASERS[tint] && LASERS[tint].rgb) || [4, 0.3, 0.2]));
     } else if (this.gunView) this.gunView.rifle.laserMat.color.setHex(this.gunView.rifle.laserColor ? 0x002830 : this.myGun().laserTint ? 0x003008 : 0x300000);
     if (this.gunView) this.gunView.rifle.lightMat.color.setScalar(this.flashLight.intensity > 0 ? 6 : 0.13);
     for (const r of this.remotes.values()) {
       if (r.t.s !== 'alive' || !(r.t.f & 16)) continue;
       r.fig.root.updateMatrixWorld();
-      beam(r.id, this.worldOf(r.fig.rifle.laserTip), this.barrelDir(r.fig.rifle), Boolean(r.fig.rifle.laserColor), r.t.lc);
+      beam(r.id, this.worldOf(r.fig.rifle.laserTip), this.barrelDir(r.fig.rifle), Boolean(r.fig.rifle.laserColor), r.t.lc, false, r.fig.rifle.skin === 'candy');
     }
     for (const [id, b] of this.beams) if (!seen.has(id)) { b.line.visible = false; b.dot.visible = false; }
   }
@@ -2384,6 +2523,7 @@ class RunGame {
       add(bodyParts({
         x: R.x, z: R.z, yaw: R.yaw, st: v.st, form: v.form === 'ball' && ['hunt', 'down', 'noclip'].includes(v.st) ? 'ball' : 'big', bulk: typeOf(v.type).bulk || 1,
         dead: v.limbs ? v.limbs.map((u) => u > tNow) : null, dis: Boolean(v.dis), pin: victim ? Math.hypot(victim[0] - R.x, victim[2] - R.z) : null,
+        scale: v.sz || (v.sm ? INFECT.scale : 1), ys: v.ys || v.sz || (v.sm ? INFECT.scale : 1), // (Infection's small ones: engine/events.js; sz/ys: Colossus, Hunting Season)
       }), R.x, R.z);
     }
     // (Falsity in disguise, to the hiders: just one more of them, '~' and his number. A bullet finds him all the same; a
@@ -2461,6 +2601,7 @@ class RunGame {
       if (f.t >= f.life) { this.scene.remove(f.m); if (f.kind === 'tracer' || f.kind === 'puff' || f.kind === 'ring') f.m.material.dispose(); f.dead = true; }
     }
     this.fx = this.fx.filter((f) => !f.dead);
+    if (this.holidayFx && this.holidayFx.length) this.updateHolidayFx(dt); // (holiday skins' sparkles: skinfx.js)
     this.flashPoint.intensity = Math.max(0, this.flashPoint.intensity - dt * 90);
     this.glitch = Math.max(0, this.glitch - dt * 1.6);
     this.flash = Math.max(0, this.flash - dt * 2.5);
@@ -2491,7 +2632,7 @@ class RunGame {
     const m = S.m || (S.kind === 'ghost' ? this.ghost : this.monster);
     const cam = this.camera.position;
     const f = lookDir(this.viewYaw, 0);
-    const dist = 2.0 - Math.min(1, S.t / S.dur) * 0.4;
+    const dist = (2.0 - Math.min(1, S.t / S.dur) * 0.4) * Math.min(1, 0.45 + 0.55 * (m.root.scale.x || 1)); // (a small one of him (Baby Verity): closer, his face at yours)
     m.root.visible = true;
     setClip(m.clip, null, 0, 0, null, true); // (all of him, wherever that puts him)
     m.root.position.set(cam.x + f[0] * dist, 0, cam.z + f[2] * dist);
@@ -2510,6 +2651,24 @@ class RunGame {
   }
 
   // ================================================================= sound
+  /**
+   * The site's music (winter: js/core/music.js) under the round: quiet all the time, quieter and muffled while you hide,
+   * gone when one of him is within 20 m (nothing over his cues). Only told when it changes.
+   */
+  duckMusic() {
+    let g = 0.3; let lp = 2600;
+    if (this.role === 'hider' && this.status === 'alive') {
+      g = 0.18; lp = 1800;
+      // (only the one his own sounds come from: updateAudio. Never one that's hidden, in a parcel or looking like one of
+      // them, or the music would say which one he is)
+      g *= clamp(((this.musicNear ?? Infinity) - 8) / 12, 0, 1); // (20 m out: as it is; 8 m: silent)
+    }
+    g = Math.round(g * 20) / 20;
+    if (this.musicDuck && this.musicDuck.gain === g) return;
+    this.musicDuck = { gain: g, lp };
+    music.duck('rfv', this.musicDuck);
+  }
+
   updateAudio(dt) {
     const A = this.audio;
     if (!A || !A.ctx) return;
@@ -2525,6 +2684,7 @@ class RunGame {
       }
     }
     const R = HN && HN.vr; const v = HN && HN.v;
+    this.musicNear = Infinity; // (how far the one you can hear is: duckMusic)
     const s = { hum: this.hereLight ?? 1, zone: this.zoneHere() };
     const role = this.role;
     const now = this.ctx.serverNow();
@@ -2532,6 +2692,7 @@ class RunGame {
       const ball = v.form === 'ball' && v.st !== 'shift';
       const head = ball ? { x: R.x, y: 0.3, z: R.z } : HN.m.headWorld(this.tmpHead5 || (this.tmpHead5 = new this.T.Vector3()));
       const d = Math.hypot(head.x - cam.x, head.z - cam.z);
+      this.musicNear = d;
       s.monsterPos = [head.x, head.y, head.z];
       s.monster = v.st === 'gone' ? 0 : (role === 'verity' ? 0.25 : clamp(1 - d / 18, 0, 1)) * (ball ? 0.35 : 1);
       s.panting = ball ? 0 : v.lunge ? 1 : v.st === 'grab' || v.st === 'eat' ? 0.8 : 0;
@@ -2568,7 +2729,7 @@ class RunGame {
     let msg = null;
     const r3 = (n) => Math.round(n * 1000) / 1000;
     const r2 = (n) => Math.round(n * 100) / 100;
-    if (this.role === 'hider' && this.status === 'alive' && !this.dying) {
+    if (this.role === 'hider' && (this.status === 'alive' || this.status === 'zombie') && !this.dying) { // (a zombie walks too: zombiefx.js)
       const at = this.knock ? [this.knock.to[0], 0, this.knock.to[1]] : this.p.pos; // (flying back: where you'll land)
       msg = { p: [r2(at[0]), 0, r2(at[2])], r: [r3(this.viewYaw ?? this.p.yaw), r3(this.viewPitch ?? this.p.pitch)], f: this.hiderFlags(), s: this.tpSeq };
     } else if (this.role === 'verity') {
@@ -2600,16 +2761,18 @@ class RunGame {
       [name, cap] = AUTO_STEPS[this.autoStep];
       try { sessionStorage.setItem('rfv.autoStep', String(this.autoStep)); } catch { /* (fine) */ }
     }
+    if (window.bullisLowGraphics) { name = 'low'; cap = 0.6; } // (the lag check found this computer struggling: core/lag.js; not saved)
     this.qualityNow = QUALITY[name] ? name : 'high';
     const Q = QUALITY[this.qualityNow];
     this.prMax = Math.min(Q.pr, cap);
     this.lightRigs = Boolean(Q.light); // (Low power: his lighter body even up close: cullFigures)
-    this.pxBudget = auto ? Q.px : Infinity; // (pick a preset yourself and you get all of it)
+    this.pxBudget = auto || window.bullisLowGraphics ? Q.px : Infinity; // (pick a preset yourself and you get all of it)
     if (this.flashLight && this.flashLight.shadow.mapSize.x !== Q.shadow) {
       this.flashLight.shadow.mapSize.set(Q.shadow, Q.shadow);
       if (this.flashLight.shadow.map) { this.flashLight.shadow.map.dispose(); this.flashLight.shadow.map = null; }
     }
     this.post.setQuality({ msaa: Q.msaa, ao: Q.ao, bloom: Q.bloom });
+    this.snowQuality(); // (fewer flakes, or none: snowfx.js)
     this.fpsSum = 0; this.fpsN = 0;
     this.resize();
   }
@@ -2639,7 +2802,7 @@ class RunGame {
    * so each settles lower.
    */
   watchFps(ms) {
-    if (this.prefs.quality !== 'auto' || document.hidden || this.time < 3) return;
+    if (this.prefs.quality !== 'auto' || document.hidden || this.time < 3 || window.bullisLowGraphics) return;
     if (!(ms > 0) || ms > 250) return; // (the tab was hidden, or a one-off hitch: not the pace)
     this.fpsSum = (this.fpsSum || 0) + ms; this.fpsN = (this.fpsN || 0) + 1;
     if (this.fpsSum < 1500) return;
@@ -2701,15 +2864,18 @@ class RunGame {
 
   // =============================================================== cleanup
   destroy() {
+    music.duck('rfv', null); // (the music back up, off the game)
     if (this.built && !this.destroyed && !this.drawFor) this.sendFrames(); // (the round's last frames, for the power score)
     this.destroyed = true;
     this.helpDestroy();
     this.flameClear();
     cancelAnimationFrame(this.raf);
+    clearTimeout(this.rushT);
     this.stopBind();
     if (this.offLoadout) { this.offLoadout(); this.offLoadout = null; } // (the start screen's "what you bring": hud.js)
     if (this.loadoutUi) { closeTree(); closeGunsmith(); } // (opened from this round's start screen, its buttons go to this round: not after it)
     window.removeEventListener('keydown', this.onKeyDown, true);
+    window.removeEventListener('bullis:graphics', this.onLagGraphics);
     window.removeEventListener('keyup', this.onKeyUp, true);
     document.removeEventListener('mousemove', this.onMouseMove);
     document.removeEventListener('mousedown', this.onMouseDown);
@@ -2746,4 +2912,4 @@ class RunGame {
   }
 }
 
-Object.assign(RunGame.prototype, HudMixin, HiderMixin, SeekerMixin, EventFxMixin, FormFxMixin, LevelFxMixin, TntFxMixin, TaskMixin, VaultFxMixin, KeysMixin, TypeFxMixin, LiftFxMixin, FunMixin, GearFxMixin, HackMixin, MissionFxMixin, ObjectsFxMixin, VentFxMixin, HelpFxMixin, TouchMixin, FlameFxMixin);
+Object.assign(RunGame.prototype, HudMixin, HiderMixin, SeekerMixin, EventFxMixin, FormFxMixin, LevelFxMixin, TntFxMixin, TaskMixin, VaultFxMixin, KeysMixin, TypeFxMixin, LiftFxMixin, FunMixin, GearFxMixin, HackMixin, MissionFxMixin, ObjectsFxMixin, VentFxMixin, HelpFxMixin, TouchMixin, FlameFxMixin, GlitchFxMixin, CashFxMixin, SnowFxMixin, ZombieFxMixin, TurncoatFxMixin, WarzoneFxMixin, SkinFxMixin);

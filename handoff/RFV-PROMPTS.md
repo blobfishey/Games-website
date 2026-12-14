@@ -1103,3 +1103,149 @@ Grep for `'rpg'` and `'minigun'` to find every place a gun is named, and make su
 - **A browser check on a test server:** screenshots of the stream from your own view and from another player's, starting, mid-spray, swinging and stopping, in a normal and a dark level, and in Fun mode. Also frame times with 4 sprayers and the shader-compile check.
 
 Update the README, Help and the handoff, and say what you couldn't check.
+
+---
+
+## Prompt 29: ten big new Events
+
+Suggested effort (Opus 5.5): **xhigh**, run as **three sessions**, one per batch. Start each by saying which batch, e.g. "Do batch 1 of Prompt 29". Do the batches in order: batch 1 builds the groundwork the others use.
+
+Read `handoff/RFV-HANDOFF.md` first, including every "What changed" note at the bottom, and follow its hard rules. Then read the current Events: `engine/events.js` (the catalog: name, icon, `text` for hiders, `him` for him) and `server/games/runfromverity/events.js` (what each does).
+
+The owner wants new Events that **change the round much more than the current ones do**: new rules and new ways to win, not just a tweak to speed or light. Pick the exact numbers yourself and say them in your report.
+
+### Rules for every new Event
+- **In the list:** added to `EVENTS` and `EVENT_ORDER`, so the host can pick it and "random" can draw it. The countdown reveals it, with clear text for hiders and for him.
+- **Player counts:** each Event states the fewest players it needs. Random never draws one that doesn't fit; if the host forces one that doesn't fit, say why and fill with bots or play a normal round.
+- **Winning:** say clearly how each side wins. Show the goal at the top of the screen, and show the right result and ranking at the end.
+- **Everything still works** or is switched off on purpose (and says so): every level, the three floors (say what carries up, or limit the Event to floor 1), every Verity type, every gun including the flamethrower, every ability, objects, parcels, the vents, the nuke, staff actions, Fun mode.
+- **Bots** play it properly on both sides.
+- **Fair money:** no farming. Where an Event gives unlimited ammo or extra targets, cap the damage and knockdown pay, and follow the missions' no-farming rules.
+- **Words:** Help, the guide, `howToPlay`, the README and Fun mode. Keep it school-safe. Verity is he/him.
+- **Performance:** no mid-round shader compiles, and it stays smooth on a slow computer.
+
+### Batch 1: the two the owner asked for, plus one
+1. **Double Trouble.** One extra Verity: another **player** is picked from the hiders to be him too (a bot if too few). **Everyone has unlimited ammo** (still reloading). Use the existing multi-Veritys rules (shared cooldowns, a pin each). Needs 3+.
+2. **The Glitch.** Pieces of **every level are glitched together into one big map**: a block of Level 0 runs into the sewers, then the poolrooms, the military complex, the mall and so on, a different mix each round.
+   - Each piece keeps its own look, sounds, decorations, objects and special features (gas, flowing sewage, doors, alarms), with the level rules applying only inside that piece.
+   - The seams glitch: walls flicker, textures tear, a doorway is half one level and half another.
+   - A few **glitch rifts** teleport you (or him) to another rift.
+   - The breakers are spread across different pieces, and the exit is in one of them.
+   - Check there's always a path from every spawn to every breaker and the exit, on many random seeds.
+   - This is the biggest one. Measure load time and memory, and only load the textures of the pieces that are used.
+3. **Infection.** No one is out: whoever he catches **gets up as a small, weaker Verity** a few seconds later (a weak grab, less health, no special abilities). Hiders win if anyone is still themselves when time runs out, or escapes. He wins when everyone's infected. Needs 3+.
+
+### Batch 2
+4. **Don't Blink.** He can only move while **no hider is looking at him**. Unseen, he is very fast and silent. Looked at, he freezes solid and shrugs off bullets. Hiders' eyes get tired: each has to blink every so often (a short black frame, with a warning), and a team has to take turns watching. The server decides who's looking (line of sight, in view, lit enough). Works with a player Verity.
+5. **Colossus.** One **giant Verity**, about three times the size, with a huge health bar that grows with the team. He smashes through walls as he walks, and can stomp. Hits to the back of his head count extra. Hiders get unlimited ammo and supply drops, and **win by bringing him down** before the level is flattened. Needs a size that doesn't clip ceilings: give him a stoop, or raise this round's ceiling.
+6. **Hunting Season.** Turned upside down: **the hiders hunt him**. He's small, quick and quiet, with three lives and his tricks. He wins by surviving the clock; hiders win by taking all three lives. A sensor pings them roughly where he is every so often.
+7. **The Closing Dark.** The level is **swallowed from the outside in**: a wall of void creeps inward in stages (a warning, then that ring is gone, along with anything in it). The breakers and exit move inward with it. The last stage leaves a small arena. He can't be hurt by it, but it pushes him inward too.
+
+### Batch 3
+8. **The Turncoat.** One hider is **secretly working for him**. They look like everyone else and can quietly:
+   - unpower a breaker (with a delay, so it isn't obvious who);
+   - mark a hider for him;
+   - jam a friend's gun for a moment.
+
+   They can't hurt anyone themselves. Hiders can **accuse** (hold a key on someone, needing half the team): right, the turncoat is revealed and stunned; wrong, the accusers are marked. Nothing in anyone else's browser data may give away who it is. Needs 4+.
+9. **The Other Side.** Two copies of the level on top of each other: the normal one and a rotted mirror version. **Mirrors** around the map swap you between them (use key). He's in one side at a time and has to use mirrors too (or has a shift ability). Some breakers only exist on one side, and a block or object moved on one side shows on the other.
+10. **Shrunk.** Hiders are **tiny** (a few inches), in a level that's now huge to them: they can slip through mouse holes and under furniture where he can't follow, but he hears them squeak and one stomp or swipe gets them. Breakers are big levers that need two tiny people. Their guns do little, but he can be tripped (shoot the same leg).
+
+### Tests (targeted, per the minimal-testing rule), for the batch you're doing
+- **In-process, for each Event:** its rule, both win conditions, the player-count rule, the results and pay (with a temp wallet), and a bot round that finishes.
+- **The Glitch also:** paths from spawns to breakers and exit over at least 200 seeds.
+- **The Turncoat also:** check what each browser is sent, so the secret doesn't leak.
+- **A browser check on a test server:** screenshots of each Event from a hider's and Verity's view.
+
+Update the README and the handoff, and say what you couldn't check (especially balance with real players).
+
+---
+
+# Winter update
+
+## Prompt 30: winter season (snow, presents, a Christmas hat, music, a festive site), with a staff switch
+
+**Effort: xhigh** (a suggestion for Opus 5.5).
+
+> **The owner's words:** "It will be a winter update, where all levels will now have snow around them, with presents
+> that can be found to get money. It also gives 1 branch in the upgrade center, with a christmas hat that can be equipped
+> to the player, as a cosmetic. also, this will play christmas music, using whatever audio editor you are using for the
+> music currently. Finally, The entire website will now be in festive colors, with red and green and white showing
+> everywhere, with christmas decorations everywhere" and: "please make this a toggleable thing, in the staff pannel, so
+> it can be toggled off once the season is over"
+
+Read `handoff/RFV-HANDOFF.md` first (hard rules and every "What changed" note). There is a lot of uncommitted work in the
+tree (eleven new Events, lag diagnostics, a flamethrower change): build on it, don't revert or rewrite it.
+
+### The switch (build this first; everything below hangs off it)
+- A "Winter season" on/off switch in the existing staff panel, **on** when first installed.
+- Saved on the server so it survives a restart (file path overridable with `BULLIS_SEASON_FILE`). Staff only, checked on
+  the server, and logged like other staff actions.
+- The site's look and music change for everyone connected as soon as it flips, with no refresh. A round in progress keeps
+  what it started with; the next round follows the switch.
+- **Off means the game and site are as they are today**: no snow, presents, music, decorations, winter colours, winter
+  branch or hats. Hat purchases are remembered and come back when it's switched on again.
+- Shape it so another season could be added later, without building one now.
+
+### Snow in every level
+- Snow around every level, on all floors, in every Event (including pieces of The Glitch, and The Other Side, Shrunk,
+  Colossus and so on): drifts along walls and in corners, snow on the floor, falling flakes, and whatever else suits each
+  level. Indoor levels get it too. Each level should still look like itself.
+- Looks only: no new collisions, nothing hiding items, breakers, vents, the exit, mouse holes or other objectives, no
+  change to sight lines or to how anyone moves or sounds in the rules.
+- Cheap: instanced or merged geometry, no mid-round shader compiles, no new lights. It must respect the lower graphics
+  settings the lag diagnostics apply, and slow computers must not get noticeably slower. Measure and report the cost.
+
+### Presents
+- Wrapped presents lying around each round, found and opened with the use key, paying money, with a small celebration.
+  Decide how many and how much (a nice bonus, well below what playing a round well earns). Hiders only; the server places
+  and pays them. Bots don't take them.
+- No farming: capped per player per round and per day, nothing for leaving early or restarting rounds. They must not
+  collide with the game's existing parcels, which are a different thing, or confuse players between the two.
+- Work with touch controls and the Fun-mode wording.
+
+### The hat
+- One new branch in the upgrade centre (Upgrade Development) holding a Christmas hat: bought with money (prices there
+  start at $250), then equipped or taken off. Cosmetic only.
+- Seen on that player's figure by everyone, and anywhere else their figure is shown (previews, the elevator, results). It
+  must not change hit shapes or block their own view.
+- Anything that copies a hider's look (Falsity's disguise, doppelgangers and the like) copies the hat too, so a missing
+  hat never gives the copy away.
+- Don't break the tree's refund or missions rules, or count the hat in a way that makes existing completion goals
+  impossible when the season is off.
+
+### Christmas music
+- There are no audio files or audio editor in this project: sounds are synthesized in code with Web Audio
+  (`public/js/core/sound.js` and the games' own audio). Make the music the same way.
+- Use public-domain carols (such as Jingle Bells, Deck the Halls, We Wish You a Merry Christmas) in your own
+  arrangements, or original tunes. No copyrighted songs.
+- A few pieces that loop without a harsh seam, across the whole site. It starts after the first click or key (browser
+  rule), follows the existing mute button, has its own volume or off setting for each player, stays quiet under gameplay
+  sounds in a round (especially anything that tells you where Verity is), and pauses when the tab is hidden.
+
+### A festive website
+- Red, green and white across the whole site: home page, lobby and rooms, every game, menus, panels (staff panel
+  included), buttons and the Run from Verity screens.
+- Decorations everywhere: for example string lights, snowfall, wreaths, candy canes, holly, ornaments, a snowy edge on
+  cards, all drawn with CSS or SVG made for this project.
+- Text stays easy to read (good contrast), colours that carry meaning in games stay tellable apart, decorations never
+  block clicks or cover game controls, work on phone and iPad sizes, and calm down for "reduced motion".
+
+### Hard rules
+- Never read, type, use, print or repeat the owner's staff key (`data/staff-key.txt`; also printed in the `npm start`
+  banner). Never read or print `data/anthropic-key.txt`, `data/openai-key.txt` or `data/secret.key`.
+- Don't kill or restart the owner's own server (port 3000, sometimes 80). Never `pkill -f "node server/index.js"`; stop
+  your own test servers only by port, PID or task id.
+- Test only against an isolated server on a free port, with BULLIS_MDNS=0 BULLIS_PORT80=0, a throwaway STAFF_KEY, and
+  BULLIS_STATS_FILE, BULLIS_WALLET_FILE, BULLIS_ACCOUNTS_FILE, BULLIS_STAFF_LOG, BULLIS_BANS_FILE, BULLIS_LAG_FILE and
+  BULLIS_SEASON_FILE all pointing at temp files. `data/wallets.json` is real players' money. Delete any `data/bans.json`
+  tests create.
+- No accounts, public tunnels, or anything sent to outside services. School-safe. Verity is he/him.
+- Small, exact edits. Append notes to `handoff/RFV-HANDOFF.md` and update the README.
+- Test only what you changed: in-process checks (switch on and off, presents and their limits, buying and wearing the
+  hat) and a short browser look with screenshots, season on and off. No whole suites or balance sims.
+- Don't commit or push with git.
+
+### Report
+In plain words: what was added, the numbers you chose, the choices you made where the owner didn't say, what you tested,
+and what's unfinished.

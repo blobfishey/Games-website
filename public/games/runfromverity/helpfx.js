@@ -110,7 +110,7 @@ export const HelpFxMixin = {
   helpBuilt() {
     if (!this.light) return;
     const sc = (powerNow() || {}).score || 0;
-    if (lazyLeft() === 0 || sc >= 25) this.finishLoad(true);
+    if (this.rushed || lazyLeft() === 0 || sc >= 25) this.finishLoad(true); // (rushed in: always, they're looking at the stand-ins)
   },
 
   /** A small note in the middle of the screen (connecting, loading), or '' for none. */
@@ -172,7 +172,7 @@ export const HelpFxMixin = {
   drawForGun(dt) {
     if (this.mine && this.mine.gun && this.mine.gun !== this.gunId) this.onMyGun(this.mine.gun);
     const g = this.myGun();
-    if (this.gunView && this.gunView.kitFor !== g && this.gunView.id === g.id) { this.gunView.kitFor = g; this.gunView.setGun(g.id, g.kit); }
+    if (this.gunView && (this.gunView.kitFor !== g || this.gunView.skinsFor !== (this.mine && this.mine.sk)) && this.gunView.id === g.id) { this.gunView.kitFor = g; this.gunView.skinsFor = this.mine && this.mine.sk; this.gunView.setGun(g.id, g.kit); }
     if (this.gunView) { this.gunView.motion.spinning((this.spinT || 0) > 0.05); this.gunView.update(dt); }
     if (this.placing && this.status === 'alive') this.updatePlace(); else if (this.placeMesh) this.placeMesh.visible = false;
   },

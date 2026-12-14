@@ -72,9 +72,9 @@ export const PARTS = {
     light: { name: 'Light polymer', icon: '🪶', price: 300, rounds: 'light', reload: 0.94, ads: 1.06, speed: 1.015, desc: 'A light polymer magazine: fewer rounds, but quicker in every way.' },
     saddle: { name: 'Side saddle', icon: '🧷', price: 600, reload: 0.85, ads: 0.96, speed: 0.99, desc: 'Spare shells on the side, right where your hand goes: each one goes in faster.' },
     moon: { name: 'Moon clips', icon: '🌙', price: 500, reload: 0.8, speed: 0.99, desc: 'All six on one ring: in at once.' },
-    tank: { name: 'Standard tank', icon: '🛢️', price: 0, desc: 'The tank it came with: thirteen seconds of fire.' },
-    bigtank: { name: 'Big tank', icon: '🛢️', price: 1100, rounds: 'bigtank', reload: 1.18, speed: 0.97, desc: 'Four more seconds of fire in a fatter tank: heavier to carry, and slower to swap.' },
-    lighttank: { name: 'Light tank', icon: '🪶', price: 500, rounds: 'lighttank', reload: 0.8, speed: 1.02, desc: 'A small aluminium tank: three and a half seconds less fire, but light, and quick to swap.' },
+    tank: { name: 'Standard tank', icon: '🛢️', price: 0, desc: 'The tank it came with: nearly ten seconds of fire.' },
+    bigtank: { name: 'Big tank', icon: '🛢️', price: 1100, rounds: 'bigtank', reload: 1.18, speed: 0.97, desc: 'Three more seconds of fire in a fatter tank: heavier to carry, and slower to swap.' },
+    lighttank: { name: 'Light tank', icon: '🪶', price: 500, rounds: 'lighttank', reload: 0.8, speed: 1.02, desc: 'A small aluminium tank: two and a half seconds less fire, but light, and quick to swap.' },
     seven: { name: 'Seven-shot cylinder', icon: '7️⃣', price: 900, rounds: 'seven', reload: 1.1, ads: 0.96, climb: 1.03, desc: 'One more round in a bigger cylinder: heavier, and slower to load.' },
     fluted: { name: 'Fluted cylinder', icon: '🌀', price: 400, ads: 1.06, speed: 1.01, climb: 1.06, desc: 'Grooves cut out of the cylinder: lighter and quicker, but it kicks more.' },
   },
@@ -133,7 +133,7 @@ export const ROUNDS = {
   rifle: { ext: 6, drum: 20, light: -5 },
   shotgun: { ext: 1 },
   minigun: { ext: 15, light: -25 },
-  flamer: { bigtank: 40, lighttank: -35 },
+  flamer: { bigtank: 30, lighttank: -26 },
   revolver: { seven: 1 },
 };
 

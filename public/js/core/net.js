@@ -1,7 +1,10 @@
 // Socket.IO wrapper + tiny global store shared by all views.
 
 /* global io */
-const socket = io({ transports: ['websocket', 'polling'] });
+// (tryAllTransports: where a network blocks WebSocket, fall back to polling instead of never connecting)
+const socket = io({ transports: ['websocket', 'polling'], tryAllTransports: true });
+// (a round's snapshots being paced for a slow connection: answered once everything before it has arrived: lag.js)
+socket.on('lag:mark', (_n, ack) => { if (typeof ack === 'function') ack(); });
 
 export const net = {
   socket,
@@ -57,8 +60,9 @@ export const store = {
     if (!socket.connected) { smooth = null; store.set({ ping: null }); return; }
     const t0 = performance.now();
     socket.timeout(4000).emit('net:ping', null, (err) => {
-      if (err) { store.set({ ping: null }); return; }
+      if (err) { store.set({ ping: null }); store.set({ pingSample: 4000 }); return; } // (no answer in 4 s: very slow, not unknown)
       const rtt = performance.now() - t0;
+      store.set({ pingSample: Math.round(rtt) });
       smooth = smooth == null ? rtt : smooth * 0.6 + rtt * 0.4;
       store.set({ ping: Math.round(smooth) });
     });

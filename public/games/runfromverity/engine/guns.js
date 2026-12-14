@@ -80,6 +80,12 @@ export const BALL_HIT = { y: 0.25, r: 0.3 };
  * them (a person's shape) }.
  */
 export function bodyParts(o) {
+  // (scale: a smaller one of him, Infection's: the same shape, shrunk toward his feet)
+  // (ys: his height, if it's scaled differently: Colossus stoops under the ceiling; the shapes as thick as the two between)
+  if ((o.scale && o.scale !== 1) || (o.ys && o.ys !== 1)) {
+    const k = o.scale || 1; const ky = o.ys || k; const sp = (p) => [o.x + (p[0] - o.x) * k, p[1] * ky, o.z + (p[2] - o.z) * k];
+    return bodyParts({ ...o, scale: 1, ys: 1 }).map((q) => [sp(q[0]), sp(q[1]), q[2] * Math.sqrt(k * ky), ...q.slice(3)]);
+  }
   const { x, z, yaw = 0, st = 'hunt', form = 'big', dead = null, bulk = 1, pin = null, dis = false } = o;
   if (form === 'ball' && !dis) return [[[x, BALL_HIT.y, z], [x, BALL_HIT.y + 0.001, z], BALL_HIT.r, 'head']];
   const f = [-Math.sin(yaw), -Math.cos(yaw)]; const s = [-f[1], f[0]]; // (forward, and his right)
@@ -189,7 +195,7 @@ export const GUNS = {
   flamer: {
     id: 'flamer', name: 'Flamethrower', short: 'FLAMER', icon: '🔥', price: 3200,
     blurb: 'It sprays, it doesn\'t shoot: hold the trigger for a stream of fire {fire}. Walls, blocks, doors and anything on the floor stop it. Heavy (no running while it\'s going, no aiming), and loud: nothing quiets that roar.',
-    mode: 'flame', dmg: 28, perRound: 14, ammo: 3, mag: 130, fullStart: true, reloadMs: 3400, fireMs: 100,
+    mode: 'flame', dmg: 23.8, perRound: 14, ammo: 2.25, mag: 98, fullStart: true, reloadMs: 3400, fireMs: 100, // (nerfed at the owner's ask, 2026-12-07: dmg 28 → 23.8, ×0.85; ammo 3 → 2.25 and the tank 130 → 98, ×0.75 of the fuel)
     reach: 7.5, cone: [0.12, 0.11], steer: 9, shake: 1, blue: 0, // (blue: the ★ blue flame's extra heat, engine/tree.js)
     flame: { tickMs: 100, near: 2, end: 0.35, limb: 0.6, burn: 0.43, burnMs: 3000, burnEvery: 500, ignite: 200, tail: 300, alert: 1500, hitEvery: 1000 },
     spread: [0, 0, 0], bloom: [0, 0, 0, 1], climb: [0.002, 0.002],

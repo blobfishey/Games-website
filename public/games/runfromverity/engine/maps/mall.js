@@ -179,6 +179,8 @@ function mallLight(map, X) {
 
 export const mallLayout = {
   build: (map, X) => buildMall(map, X),
+  // (Shrunk's mouse holes: never through a shop front's glass, from either side, the escalators' well or the toilets' cubicles)
+  holeOk: (map, c, r, d) => !map.ml || (!(map.rooms[map.ml.roomAt[r * map.cols + c]] && map.rooms[map.ml.roomAt[r * map.cols + c]].kind === 'toilets') && !(map.ml.well && r >= map.ml.well.r0 && r < map.ml.well.r0 + map.ml.well.h && c >= map.ml.well.c0 && c < map.ml.well.c0 + map.ml.well.w) && !map.ml.front.some((e) => (e.c === c && e.r === r && e.d === d) || (e.c + M.DIRS[e.d][0] === c && e.r + M.DIRS[e.d][1] === r && (e.d + 2) % 4 === d))),
   // (the mall's doors: the end of a concourse; the elevator and the vault at a corridor's end)
   exitOk: (map, c, r, d) => Boolean(map.ml) && map.ml.kind[r * map.cols + c] === map.ml.K.conc && M.edgeKind(map, c, r, d) === M.KIND.wall,
   // (breakers and the vault's switches: shops' back rooms, storerooms, the service corridors; not out in the atrium or

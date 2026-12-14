@@ -359,10 +359,10 @@ export class OfficeAudio {
   }
 
   /** The tall one's hand or foot coming down: a heavy, flat slap and a thud. */
-  thump(pos, hand, muffle = 0, heavy = 1) {
-    this.noise({ buf: 'brown', type: 'lowpass', freq: hand ? 300 : 220, gain: 0.55 * heavy, dur: 0.22, pos, muffle, ref: 2 });
-    this.tone({ freq: hand ? 70 : 55, toFreq: 38, gain: 0.32 * heavy, dur: 0.2, pos, muffle, ref: 2 });
-    if (hand) this.noise({ buf: 'pink', type: 'bandpass', freq: 1500, Q: 1.5, gain: 0.12 * heavy, dur: 0.05, pos, muffle, ref: 2 });
+  thump(pos, hand, muffle = 0, heavy = 1, pitch = 1) { // (pitch: × every frequency; a small one of him patters higher)
+    this.noise({ buf: 'brown', type: 'lowpass', freq: (hand ? 300 : 220) * pitch, gain: 0.55 * heavy, dur: 0.22 / Math.sqrt(pitch), pos, muffle, ref: 2 });
+    this.tone({ freq: (hand ? 70 : 55) * pitch, toFreq: 38 * pitch, gain: 0.32 * heavy, dur: 0.2 / Math.sqrt(pitch), pos, muffle, ref: 2 });
+    if (hand) this.noise({ buf: 'pink', type: 'bandpass', freq: 1500 * pitch, Q: 1.5, gain: 0.12 * heavy, dur: 0.05, pos, muffle, ref: 2 });
     if (Math.random() < 0.25) this.bones(pos, muffle);
   }
 
@@ -373,9 +373,9 @@ export class OfficeAudio {
   }
 
   /** A shout from the tall one: a low, distorted bellow under his words. */
-  bellow(pos, muffle = 0, len = 1) {
-    for (const f of [92, 138, 184]) this.tone({ type: 'sawtooth', freq: f, toFreq: f * 0.8, gain: 0.07, dur: 0.9 * len, attack: 0.04, vib: f * 0.05, vibRate: 9, pos, muffle, ref: 3 });
-    this.noise({ buf: 'pink', type: 'bandpass', freq: 700, Q: 1.2, gain: 0.25, dur: 0.9 * len, attack: 0.05, pos, muffle, ref: 3 });
+  bellow(pos, muffle = 0, len = 1, pitch = 1, gain = 1) { // (pitch: × every frequency; gain: × how loud)
+    for (const f0 of [92, 138, 184]) { const f = f0 * pitch; this.tone({ type: 'sawtooth', freq: f, toFreq: f * 0.8, gain: 0.07 * gain, dur: 0.9 * len, attack: 0.04, vib: f * 0.05, vibRate: 9, pos, muffle, ref: 3 }); }
+    this.noise({ buf: 'pink', type: 'bandpass', freq: 700 * pitch, Q: 1.2, gain: 0.25 * gain, dur: 0.9 * len, attack: 0.05, pos, muffle, ref: 3 });
   }
 
   /** A door torn off its hinges. */
@@ -718,7 +718,7 @@ export class Voice {
     return list[h % list.length];
   }
 
-  /** o: { mood, kind: 'talk' | 'shout' | 'muffled' | 'mimic', volume 0..1, as: name } */
+  /** o: { mood, kind: 'talk' | 'shout' | 'muffled' | 'mimic', volume 0..1, as: name, pitch: × his pitch (1) } */
   say(text, o = {}) {
     if (!this.ok || !this.enabled || !text) return;
     if (this.queue.length > 3) this.queue.shift();
@@ -739,7 +739,7 @@ export class Voice {
       u.rate = 0.95;
     } else {
       u.voice = this.his;
-      u.pitch = o.kind === 'shout' ? Math.min(pitch, 0.35) : o.kind === 'muffled' ? 1.15 : pitch;
+      u.pitch = Math.min(2, (o.kind === 'shout' ? Math.min(pitch, 0.35) : o.kind === 'muffled' ? 1.15 : pitch) * (o.pitch || 1)); // (o.pitch: × it, for a small one of him)
       u.rate = o.kind === 'shout' ? 1.05 : rate;
     }
     u.volume = Math.max(0, Math.min(1, (o.volume ?? 1) * (o.kind === 'muffled' ? 0.45 : 1)));

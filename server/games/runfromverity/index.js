@@ -11,6 +11,12 @@ const { GearMixin } = require('./gear');
 const { ObjectsMixin } = require('./objects'); // (the things lying about: boxes, chairs, crates…)
 const { RpgMixin } = require('./rpg'); // (the rocket launcher, and the quick melee)
 const { FlameMixin } = require('./flame'); // (the flamethrower)
+const { CashoutMixin } = require('./cashout'); // (the Cashout Event: the vault, the cash box, the cashout)
+const { WarzoneMixin } = require('./warzone'); // (Warzone: team against team, shared respawns)
+const { BringInMixin } = require('./bringin'); // (staff bring someone into a round in progress)
+const { TurncoatMixin } = require('./turncoat'); // (The Turncoat Event: the turncoat's tricks, and the vote)
+const { SeasonMixin } = require('./season'); // (the site's winter: presents, the Christmas hat)
+const { SkinsMixin, toggleSkin } = require('./skins'); // (holiday gun skins from the advent calendar: looks only)
 const MI = require('./missions'); // (missions: goals that pay a lot: ./missions.js, engine/missions.js)
 
 /**
@@ -59,6 +65,7 @@ let TR = null; // public/games/runfromverity/engine/tree.js: Upgrade Development
 let AT = null; // public/games/runfromverity/engine/attachments.js: the Gunsmith's gun parts (optics, lasers, magazines…)
 let MS = null; // public/games/runfromverity/engine/missions.js: the missions, their rewards, the draw (./missions.js)
 let OB = null; // public/games/runfromverity/engine/objects.js: the things lying about (./objects.js)
+let WN = null; // public/games/runfromverity/engine/winter.js: the winter season's presents (./season.js)
 
 const TICK_MS = 50;
 const KEEP_OFF = 8; // m: how close to anyone he can come into the hunt (keepOff)
@@ -208,7 +215,7 @@ class RunFromVerity extends BaseGame {
       'Asymmetric horror in the Backrooms (Level 0, the industrial complex of Level 1, the sewers of Level 2, '
       + 'the Electrical Station, the Terror Hotel, an underground military base, a containment site, the Poolrooms, an abandoned mall, a night subway). One of you is Verity, his true form, and he can lunge, smash the '
       + 'breakers you switched on, flicker the lights, send a ghost of himself, walk through walls, curl up into his '
-      + 'ball and hide in a parcel. A bigger room has two or three of him, and whoever plays him can be Lovity, Falsity '
+      + 'ball and hide in a parcel. A bigger room has two or three of him, and whoever plays him can be Lovity, Baby Verity, Falsity '
       + 'or Cruelty instead. Everyone else hides with guns and an ability (buy more with the money you earn: flashbangs, a riot shield, a motion tracker, a noisemaker, an adrenaline shot, invisibility…) and blocks. '
       + 'A round is three floors: power the elevator and get everyone into it, fix it when it breaks down in a dark '
       + 'warehouse on floor 2, and set off the nuke on floor 3 (anyone he eats on the way is one of him upstairs). If '
@@ -232,7 +239,7 @@ class RunFromVerity extends BaseGame {
       '🪑 Objects lie about every level (boxes, chairs, cones, crates, drums…). You can\'t walk through them; he walks right over them. V picks one up (one at a time: slower, and your hands are full, so no shooting, breakers or doors till you put it down), V again puts it down where its ghost shows, and T (or a click) throws it: it lands and stays, cracked, and its second throw breaks it; one that hits him makes him stumble. Bullets stop at them and break them. Pile them across a corridor or a doorway so nobody could squeeze through and it\'s a barricade: he has to smash his way through. Broken ones don\'t come back.',
       'Turn on every breaker and the exit opens (on floor 1 of three, the elevator gets power). Lost? Follow the cables from the exit door (or the elevator): pulses of light run along them toward the breakers that are still off (they mostly keep to the corridors, but cut through a wall here and there: find your way round). Once a minute (but not in the first 30 seconds of the hunt) he can smash a breaker that\'s on: it\'s off again till one of you holds E on it to fix it (that takes half as long as switching it on). Get out, or survive until time runs out. Don\'t stay in one place too long: he feels it.',
       'Every part of him takes damage, by where it lands: his head the most (five headshots with the carbine you start with put him down), his torso half as much (ten), an arm or a leg a little, but it goes limp: he\'s much slower till it grows back 15 s later. (More on a bigger team; each gun\'s card says how many.) Then he\'s gone for 15–30 s, up in the vents in the ceiling (the grates), and drops out of one somewhere else. A bullet goes through an arm, a leg or his torso into whatever of him is behind (his head, too). Under a third of his health he\'s too hurt for his tricks: only his ball and his kill work till he heals. His wounds heal if you leave him alone, and you don\'t have many rounds: sneak, and make them count. If he pins a friend, shoot him off them: put him down before he\'s finished eating and they\'re free (while he has someone he can\'t move or turn, so every shot counts).',
-      '🔥 The Flamethrower (in Upgrade Development, after the minigun) sprays instead of shooting: hold the trigger for a stream of fire about 7.5 m long that stops at walls, blocks, doors and anything on the floor. Up close it puts him down in under 2 s with his head in it (under 4 s on his torso), weaker further out; he burns for 3 s after and can\'t heal while he does. A 13 s tank, slow to swap; a roar he hears from far off (a silencer doesn\'t help); its light shows you the dark (and shows you to him). No running while it\'s going.',
+      '🔥 The Flamethrower (in Upgrade Development, after the minigun) sprays instead of shooting: hold the trigger for a stream of fire about 7.5 m long that stops at walls, blocks, doors and anything on the floor. Up close it puts him down in about 2 s with his head in it (about 4 s on his torso), weaker further out; he burns for 3 s after and can\'t heal while he does. A 10 s tank, slow to swap; a roar he hears from far off (a silencer doesn\'t help); its light shows you the dark (and shows you to him). No running while it\'s going.',
       'Put him down and the brains he\'s eaten fall out of him. Carry one back to its owner\'s body and hold E there to bring them back (he takes it back if he walks over it).',
       'While he\'s got someone, keep your distance: anyone else who comes within his reach gets swatted away by one of his other limbs and is stunned for 5 s. Shoot him off them from further back (or shoot his limbs out: a limb that\'s down can\'t swat).',
       '☢️ Somewhere there\'s a vault with a nuke in it (on floor 3, and only there; in a one-floor round, if the room has it on). Its switches are hidden round the level (one for each hider, and no cables lead to them). With them all on, hold E on the vault\'s door for 10 seconds to open it (walk off or get grabbed and it starts over). The button needs half of you (rounded up; bots count, and they come to help) holding E on it at once for 5 seconds. Ten seconds later the blast flattens most of the level: he\'s gone for good, and so is anyone close to him. Run!',
@@ -240,17 +247,19 @@ class RunFromVerity extends BaseGame {
       '🔧 The Gunsmith (the 🔧 button by your gun in the lobby, a gun\'s card in the tree, or click your gun on the start screen): your gun on a workbench, to turn round and fit with parts: optic, laser, magazine, muzzle, grip, stock and finish (not every gun takes every slot). Each part is bought per gun (from $250) and is a trade-off: a scope brings things closer but comes up slower, a suppressor halves how far he hears you but it\'s long and heavy, a drum holds lots but is slow to change, a faint laser only you can see. Click a part you haven\'t got to try it on first. Parts fitted while you hide at the start are on your gun at once; after that, from your next round. The sights, bigger magazines and lasers you bought in the tree are in the Gunsmith now, yours and fitted as they were.',
       '🎯 Missions: you always have three (on the lobby\'s panel, and in a round while you hold Tab), each worth a lot more than a round pays: $300 for an easy one, $650 medium, $1,300 hard, $2,500 elite. Some are done in one round, some add up over many, some are streaks (rounds in a row); some are for hiding, some for playing Verity. Finish one and it pays (straight away in a round, or as the round ends if it\'s about how it ended), and a new one takes its place. One free 🔁 swap a day, in the lobby. Rounds on your own with only bots count half, and once staff step into a round the rest of it doesn\'t count.',
       '⭐ Abilities (hiders): one each, beside your gun, unlocked in Upgrade Development\'s ✨ branch, in five lines (each needs the one before it). 🎒 Bullet Excess (ammo boxes give half as much again; you start with fewer spare rounds) → ⏩ Quick Reload (H fills your magazine at once, 40 s cooldown) → 🔇 Silencer (he never hears your shots or learns where they came from; they don\'t go through him). 🧱 Barricade Kit (your blocks take him three times as long to tear through; one block fewer) → 🔧 Toolkit (breakers, switches, the vault door, prying and fitting go 60% faster, but he hears the clatter within 18 m) → 💻 Hacker Laptop (hold H and break in, stuck at it, and he can tell roughly where while it\'s open: every light on for 40 s, or a breaker all the way on; one hack a floor between all of you). 📡 Motion Tracker (every 15 s any of him within 20 m shows through walls, but it beeps, and he hears that within 14 m; H switches it off and on) → 🥽 Night Vision Goggles (N, green and bright in the dark, eating your flashlight\'s batteries twice as fast) → 🌟 Flashbangs (three a round, thrown with H; anyone looking at it goes white, him for 8.5 s, any of you for 5). 🩹 Med Kit (bring people back twice as fast; once a floor, H gets you straight up from his swat, and he can take you straight away) → 💉 Adrenaline Shot (once a floor, H: 6 s of running a third faster that never tires you, then 8 s of crash, slow and no running) → 🛡️ Riot Shield (H to raise it; his first grab breaks it and knocks him back, stunned for a second (it winds you for a moment too); slower and no shooting while it\'s up; one a round). 📫 Verity 2 (H to climb into one of his empty parcels and out again; he can\'t see you in there, but he can tear one open, and then you run) → 📢 Noisemaker (two a floor, thrown with H; running and gunshots where it lands for 8 s, which he hears as the real thing; he crushes it if he gets to it) → 🫧 Invisibility (H, seven seconds he can\'t see you, once a floor; he still hears your footsteps, and a shot ends it). Verity: tear open a parcel by clicking on it, crush a noisemaker by walking up to it; Sense still shows them all.',
+      '🧗 Practice (the button on the home page, in the lobby, and up top in a round while you\'re out of it or watching): an endless parkour course down a long tube, the levels far below. Jump and sprint (it never runs out); every new platform pays real money, $1 a jump and $1 more every 10 jumps. Hit the ground and it\'s over (watch out for him down there), with your score, your best and the server\'s leaderboard. It starts easy and gets harder: smaller blocks, thin beams, ladders, bounce pads, moving and crumbling platforms. Others practising in the same place see you: punch them (F or click) and if they fall you get $10. V switches the camera. You keep your seat; when the round starts you\'re pulled back after a 3 s warning. It doesn\'t count for missions or stats. Staff can fly (E; Space up, Q down, Shift faster), but a run that flies earns nothing and sets no records.',
       // (helper computers, on hold: put this line back with helpers: true)
       // '🖥️ A slow computer? A faster one in the room can draw your game for you and send it over the Wi-Fi (its player says yes first). Your HUD, sounds and moves stay on your computer, so it plays the same, and it loads much faster. If the picture lags, it switches back to your own computer by itself. Turn it off in the game\'s settings (Helper computer); Help slower computers there says whether yours helps others. A hider\'s game is never drawn by a computer playing Verity, or the other way round.',
-      'Every round has an Event that changes things (the countdown reveals it): endless boxes, a level that\'s falling apart, the Mist, a copy of him, cash on the floor, gun roulette, Lights Out, the Blood Moon, supply drops, a haunting, adrenaline. Pick one, or none, in the settings.',
+      'Every round has an Event that changes things (the countdown reveals it): endless boxes, a level that\'s falling apart, the Mist, a copy of him, cash on the floor, gun roulette, Lights Out, the Blood Moon, supply drops, a haunting, adrenaline; and big ones with their own ways to win: 👥 Double Trouble (one more of him, picked from you, but unlimited ammo; 3+ players), 👾 The Glitch (pieces of two to four levels stitched into one map, a little bigger than usual, each piece with its own rules, and rifts that throw you elsewhere) 🧟 Infection (it starts with one of him; whoever he catches gets up as a small Verity on his side, or some as a green zombie that gets you with a touch but is knocked down for a few seconds by one hit; you win if anyone is still themselves at the end, or gets out; 3+ players), 👁️ Don\'t Blink (he only moves while nobody\'s looking at him; you all blink, so take turns watching; 3+), 🗿 Colossus (one giant Verity who walks through walls and stomps, with a huge health bar, and shooting his arms and legs out doesn\'t slow him; bring him down before he flattens 75% of the level; unlimited ammo), 🏹 Hunting Season (you hunt him: small, quick, three lives; take them all before the clock runs out; your ammo runs out as usual, but a crate of ammo crashes in every 30 s, eight in all) 🕳️ The Closing Dark (the level is swallowed from the outside in, toward the exit, in stages: be inside the line when it closes), 🎭 The Turncoat (one Verity, and one of you secretly works for him: they can cut a breaker, mark you for him, or jam a gun, each on their own key, shown on their ability bar; press your vote key (Y) to call a vote: the hunt pauses, everyone still hiding picks a name or skips, and more than half on one name votes them out: whoever it is, turncoat or not, is dead, out of the round, and if it was the wrong one he also sees you all for 10 s; he knows who the turncoat is; 4+), 🪞 The Other Side (two copies of the level on top of each other: walk up to a mirror and press your use key to cross (him: his mirror key); he only catches you, and you only hurt him, on the same side; some breakers are only on one side) and 🐭 Shrunk (you\'re a few inches tall: one grab or swipe gets you, walk into a mouse hole (or press your use key at it) to crawl through the wall (he can\'t follow) or crouch in one to hide for a few seconds, the breakers are levers that take two of you, and four quick hits on the same leg trip him; 3+), and 💰 Cashout (a heist with no exit: your use key on the vault starts it, 25 s later it bursts open; carry the cash box (slower, and everyone can see it) to the cashout, the tall machine far across the level, and keep him off it for the 60 s it counts; if he holds his smash key there for 4 s he steals it; shoot him off it), ⚔️ Warzone (team against team, 2+: each side shares a pool of respawns, more with more players (6 with three of you, 15 with eight), and anyone who goes down is back 5 s later, away from the enemy and protected for 3 s; one touch from him and you\'re down; you start with a carbine, better guns lie around and about ten ammo crates keep dropping in; it\'s dark, and each breaker lights up its part of the level; the nuke vault takes 10 respawns off his side (in a small game that can be all of them); no exit: once a side runs out, take down whoever\'s left, or after 10 minutes the side with more respawns left wins). Pick one, or none, in the settings (one that needs more players than there are says so and plays a classic round).',
       'Every round is somewhere in the Backrooms (the countdown says where, or pick one in the settings): Level 0\'s yellow halls; Level 1, the Habitable Zone (an endless industrial complex: warehouse halls of racking, loading bays, a car park, offices and service corridors in the fog, where the lights flicker out in whole stretches); Level 2, Pipe Dreams (the sewers: brick tunnels with water flowing down the middle, dark in blocks; wading through it is slower and louder, and gas puffing from the vents makes you cough, which he can hear); Level 3, the Electrical Station (a power station: the turbine hall, the control room, switchgear, cable tunnels, the transformer yard; sparks, arcs and whispers); Level 5, the Terror Hotel (one long hallway round and round in a loop, with rooms off both sides that only have one way out; a ballroom, jazz); Level B9, the Military Complex (an underground base: barracks, a mess hall, an armoury cage, a motor pool, corridors with blast doors and sandbagged checkpoints, a hangar where the searchlights sweep; now and then the alarm beacons spin); Level K3, the Larkmoor Annex (a containment site: white corridors with guide stripes, airlocks, labs, a server room, checkpoints with turnstiles, and strange harmless things behind the glass; now and then a lockdown turns the lights yellow, then red); Level 37, the Poolrooms (endless white tile, half under warm water: pool halls with deep ends nobody can go into, wading rooms full of pillars, a slide; brighter than the rest. Wading the shallow water is slower and louder, for him too); Level LG, the Abandoned Mall (a fountain still running in the atrium, shops with their shutters half down, some open, some locked, a food court, service corridors behind; the signs flicker, music plays from somewhere, a coin ride lights up on its own); Level N1, the Night Subway (a platform by a fenced-off tunnel where a train roars through now and then, a dripping maintenance corridor, old platforms across a disused track, a ticket hall with its gates; the strip lights flicker and the boards count down to stations nobody knows). The deeper levels are darker and tighter: you won\'t see him until he\'s close.',
       'Verity: click to grab (then you can\'t move or turn till you\'ve eaten them, or they shoot you off), Shift to lunge, Q smash a breaker that\'s on (once a minute, from 30 seconds into the hunt: get right up to it), E flicker the lights, R ghost, Space noclip through a wall, 2 sense everyone, 3 blackout, F your type\'s special, T taunt, M map. With more than one of you, smashing a breaker, the blackout and the parcels are shared: one of you using it uses it up for all of you.',
-      'Which Verity you are, you pick in Upgrade Development (each one unlocked in its 🫥 branch, in order; then Be this one): Verity himself (free); 💗 Lovity (about a third of the bullets that would hit her vanish into little hearts); 🎭 Falsity (F disguises him as one of the hiders for 15 s, their name over his head and all; a lunge or a grab (or holding F for 0.3 s) and he\'s himself again, and a shot ends it and hurts him a quarter more); 😈 Cruelty (a little slower, but more frightening, and a pin and a meal take three-quarters of the time). Bot Veritys play whichever the room\'s setting says.',
+      'Which Verity you are, you pick in Upgrade Development (each one unlocked in its 🫥 branch, in order; then Be this one): Verity himself (free); 💗 Lovity (about a third of the bullets that would hit her vanish into little hearts); 🍼 Baby Verity (about half his size, so hard to hit, and quicker than him, but every hit counts ×1.5: two-thirds of his health; an Event that sets his size, speed or health itself, like Hunting Season, Colossus or Blood Moon, wins); 🎭 Falsity (F disguises him as one of the hiders for 15 s, their name over his head and all; a lunge or a grab (or holding F for 0.3 s) and he\'s himself again, and a shot ends it and hurts him a quarter more); 😈 Cruelty (a little slower, but more frightening, and a pin and a meal take three-quarters of the time). Bot Veritys play whichever the room\'s setting says.',
       // (staff only: core/GameRegistry.js list() leaves these out for everyone else)
       { staff: true, text: '🛡️ Staff only: 👑 Lord Verity walks straight through walls (they come down), half of every hit doesn\'t count, and F calls 25 harmless copies of him all over the level, in whichever form he\'s in (F again sends them away). And the 🛰️ orbital strike cannon (give it in the staff tools): paint a target, and a crossfire of lasers from the sky erases him and the walls around him.' },
       'Verity can curl up into his ball (C): faster than anyone can run and hard to hit, but the ball can\'t grab anyone. Hold C (0.3 s) and he grows back at once; once he\'s big, it\'s 15 s before he can shrink again.',
       'Verity\'s parcels (B): fifteen boxes like the one he came in thump down all over the level, shaking. B next to one and he climbs in; B again to climb out, or click to burst out at whoever came too close. Hiders: you can\'t tell which one he\'s in. Shoot one (an empty one just bursts: that round\'s gone), or walk up and open it with E (an empty one has a surprise in it, and he hears where you are).',
       '🌈 Fun mode: nothing scary. Bright, cheerful levels, a friendly Verity with a big smile, happy sounds, confetti instead of frights, and friendly words. It plays exactly the same. Turn it on just for yourself (❓ Help → Settings on the game\'s start screen), or for the whole room (the Mode setting).',
+      '❄️ Winter (when staff have it on): snow in every level (looks only), and a few wrapped presents 🎁 lying about each round. Hiders open one with E for $250, as many as you can find, paid at the end of the round if you stay till it\'s over. Bots leave them for you. The Christmas hat 🎅 is in Upgrade Development\'s ❄️ Winter branch: looks only.',
     ],
     settings: [
       {
@@ -366,6 +375,16 @@ class RunFromVerity extends BaseGame {
         params: [{ key: 'playerId', type: 'player', label: 'Player' }, { key: 'gear', type: 'select', label: 'Ability', options: [] }],
       },
       { id: 'revive', icon: '❤️', label: 'Bring a hider back', params: [{ key: 'playerId', type: 'player', label: 'Player' }] },
+      {
+        id: 'bringPlayer', icon: '🙋', label: 'Bring in as player…', playerMenu: true,
+        description: 'Anyone in the room who isn\'t playing right now (joined late, watching, eaten, taken down, voted out, out of respawns, got out, a small Verity or a zombie) comes in as a hider: armed like a fresh spawn, somewhere away from him. Never uses or adds respawns.',
+        params: [{ key: 'playerId', type: 'out', label: 'Who' }],
+      },
+      {
+        id: 'bringVerity', icon: '👁️', label: 'Bring in as Verity…', playerMenu: true,
+        description: 'Anyone in the room who isn\'t playing right now comes in as one of him: their own type, the usual health, out of a vent (or at a start spot while they hide). Not someone set to never play Verity, and not in Colossus, Hunting Season or The Turncoat (one of him only).',
+        params: [{ key: 'playerId', type: 'out', label: 'Who' }],
+      },
       { id: 'openExit', icon: '🚪', label: 'Open the exit / power the elevator', description: 'Floor 2: fixes the elevator (its doors pried open, every part fitted).' },
       { id: 'nextFloor', icon: '🛗', label: 'Send the elevator up', description: 'Everyone still alive goes up to the next floor now (anyone dead becomes one of him, as when it leaves by itself).' },
       { id: 'vault', icon: '☢️', label: 'Open the nuke vault' },
@@ -489,6 +508,7 @@ class RunFromVerity extends BaseGame {
   static onGunsmith(action, { gun, slot, part, kit }, { wallet, playerId, staff, game }) {
     const GID = 'runfromverity';
     if (!AT.FITS[gun] || !G.GUNS[gun]) return { ok: false, error: 'Pick a gun.' };
+    if (action === 'skin') return toggleSkin(gun, part === 'on', { wallet, playerId, game }); // (a holiday skin on or off: ./skins.js)
     if (!RunFromVerity.gunOk(wallet, playerId, gun, staff)) return { ok: false, error: `The ${G.GUNS[gun].name} is unavailable right now: it's being reworked.` };
     const owns = (item) => wallet.owns(playerId, GID, item, staff);
     const gunName = G.GUNS[gun].name;
@@ -626,6 +646,7 @@ class RunFromVerity extends BaseGame {
     AT = await import(pathToFileURL(path.join(dir, 'attachments.js')).href);
     MS = await import(pathToFileURL(path.join(dir, 'missions.js')).href);
     OB = await import(pathToFileURL(path.join(dir, 'objects.js')).href);
+    WN = await import(pathToFileURL(path.join(dir, 'winter.js')).href);
     MI.setup({ MS, GR, TR });
     const evSetting = RunFromVerity.meta.settings.find((f) => f.key === 'event');
     for (const id of E.EVENT_ORDER) evSetting.options.push({ value: id, label: `${E.EVENTS[id].icon} ${E.EVENTS[id].name}` });
@@ -657,10 +678,13 @@ class RunFromVerity extends BaseGame {
     room.rfvLastLevel = level;
     const lv = LV.LEVELS[level];
     const place = { icon: lv.icon, kicker: `Level ${lv.num}`, title: lv.name, text: lv.text, color: lv.color };
-    const id = E.pickEvent(settings.event || 'random', room.rfvLastEvent);
+    const n = (room.players || []).filter((p) => p.isBot || p.connected).length; // (who'll play: an Event that needs more never comes up)
+    const id = E.pickEvent(settings.event || 'random', room.rfvLastEvent, Math.random, n);
     if (id) room.rfvLastEvent = id;
-    if (!id) return { event: null, level, place, kicker: 'Run from Verity', icon: '🫥', title: 'A classic round', text: 'No Event this time. Just you, the dark, and him.', color: lv.color };
+    const why = E.EVENTS[settings.event] ? E.whyNot(settings.event, n) : null; // (the host asked for one that doesn't fit: say why)
+    if (!id) return { event: null, level, place, kicker: 'Run from Verity', icon: '🫥', title: 'A classic round', text: why || 'No Event this time. Just you, the dark, and him.', color: lv.color, ...(why ? { why } : {}) };
     const e = E.EVENTS[id];
+    if (id === 'glitch') Object.assign(place, { icon: e.icon, kicker: 'Levels collide', title: 'Glitched together', text: 'Pieces of two to four levels, stitched into one map.', color: e.color });
     return { event: id, level, place, kicker: "This round's Event", icon: e.icon, title: e.name, text: e.text, color: e.color };
   }
 
@@ -868,6 +892,8 @@ class RunFromVerity extends BaseGame {
     const now = Date.now();
     this.M = M;
     this.G = G;
+    this.E = E; // (the Events' shared numbers: engine/events.js)
+    this.LV = LV; this.VT = VT;
     this.FL = FL;
     this.PT = PT;
     this.OB = OB;
@@ -875,15 +901,21 @@ class RunFromVerity extends BaseGame {
     this.PARCEL = PARCEL;
     this.GR = GR;
     this.TR = TR; // (the upgrade tree: engine/tree.js)
+    this.WN = WN;
+    this.seasonInit(ctx.players); // (the site's season as the round starts: it keeps it. ./season.js)
     this.gearInit(); // (the hiders' abilities: ./gear.js)
     this.diffName = DIFFICULTY[s.difficulty] ? s.difficulty : 'medium';
     this.diff = DIFFICULTY[this.diffName];
     // the round's Event (revealed in the countdown; a round started without one picks here)
+    const nAll = ctx.players.length;
     if (ctx.preview && 'event' in ctx.preview) this.eventId = E.EVENTS[ctx.preview.event] ? ctx.preview.event : null;
     else {
-      this.eventId = E.pickEvent(s.event || 'random', this.room.rfvLastEvent);
+      this.eventId = E.pickEvent(s.event || 'random', this.room.rfvLastEvent, Math.random, nAll);
       if (this.eventId) this.room.rfvLastEvent = this.eventId;
     }
+    // (an Event that needs more players than are here, e.g. someone left in the countdown: a classic round, and why)
+    this.eventWhy = (ctx.preview && ctx.preview.why) || (E.EVENTS[s.event] && !this.eventId ? E.whyNot(s.event, nAll) : null);
+    if (this.eventId && !E.fits(this.eventId, nAll)) { this.eventWhy = E.whyNot(this.eventId, nAll); this.eventId = null; }
     this.event = this.eventId ? E.EVENTS[this.eventId] : null;
     // where (revealed in the countdown too)
     if (ctx.preview && LV.LEVELS[ctx.preview.level]) this.levelId = ctx.preview.level;
@@ -899,12 +931,15 @@ class RunFromVerity extends BaseGame {
     // who's Verity: one for every three playing (two with five: VT.veritysFor); whoever the staff picked (if they're
     // here), then the setting, and a bot for each one still to fill (chooseVeritys)
     this.maxV = s.maxVeritys === '1' ? 1 : VT.MAX_VERITYS;
-    const nV = VT.veritysFor(all.length, this.maxV, clamp(Math.round(num(Number(s.twoFrom), 5)), 2, 10));
+    let nV = VT.veritysFor(all.length, this.maxV, clamp(Math.round(num(Number(s.twoFrom), 5)), 2, 10));
+    const nUsual = nV; // (how many of him the room would have had: his health below, with Infection's one)
+    if (this.event && this.event.veritys === 1) nV = 1; // (Colossus, Hunting Season, Infection: only ever one of him to start: engine/events.js)
     const chosen = RunFromVerity.chooseVeritys(this.room, s, all, nV);
+    if (this.eventId === 'doubletrouble') nV = this.extraVerity(chosen, all, nV); // (one more of him: a person from the hiders, or a bot: ./events.js)
     this.pickedVerity = chosen.picked;
     const hiders = all.filter((p) => !chosen.ids.includes(p.id));
     // the run: three floors with the elevator between them, or the classic round (engine/floors.js)
-    this.plan = FL.planFor(s.floors);
+    this.plan = FL.planFor(this.event && this.event.floors === 'one' ? 'one' : s.floors); // (some Events are the one-floor round: engine/events.js floors)
     this.floorI = 0;
     this.floorId = this.plan[0];
     this.floor = FL.floorOf(this.floorId);
@@ -913,7 +948,7 @@ class RunFromVerity extends BaseGame {
     // the level (the same level for every floor: its look and its rules)
     this.size = ['small', 'medium', 'large'].includes(s.size) ? s.size : RunFromVerity.sizeFor(hiders.length);
     this.breakersSet = clamp(Math.round(num(Number(s.breakers), 3)), 0, 6);
-    this.vaultOn = s.vault !== false; // (the one-floor round only: in a three-floor run the vault's always on floor 3)
+    this.vaultOn = (this.event && this.event.vault === 'always') || (s.vault !== false && !(this.event && this.event.vault === false)); // (Warzone: always, whatever the room says) // (Infection: none, engine/events.js. The one-floor round only: in a three-floor run the vault's always on floor 3)
     this.darkness = ['normal', 'dim', 'dark'].includes(s.lights) ? s.lights : 'normal';
     this.mapOpts = this.floorOpts(this.floor, hiders.length);
     this.eventSetup(); // (Lights Out makes it pitch dark: every floor)
@@ -943,22 +978,11 @@ class RunFromVerity extends BaseGame {
     const room = map.hiderSpawn.room;
     const cells = [];
     for (let r = room.r0; r < room.r0 + room.h; r++) for (let c = room.c0; c < room.c0 + room.w; c++) cells.push([c, r]);
+    this.startBlocks = blocks; // (what a hider brought in later starts with too: ./bringin.js)
     hiders.forEach((p, i) => {
       const [c, r] = cells[i % cells.length];
       const sp = M.spotIn(map, c, r, Math.random, 0.7);
-      this.hiders.set(p.id, {
-        id: p.id, bot: Boolean(p.isBot), botLevel: p.botDifficulty, status: 'alive', connected: true, rode: 0,
-        p: [round2(sp.x), 0, round2(sp.z)], r: [Math.random() * Math.PI * 2, 0], f: 0, tpSeq: 0, moveAt: now,
-        gun: G.DEFAULT_GUN, ammo: ammo[0], reserve: ammo[1], reloadUntil: 0, shotAt: 0, tokens: 1, tokAt: now, orbitalAt: 0, blocks, water: 0,
-        fear: 0, fearSent: 0, calmUntil: 0, terrorUntil: 0, invulnUntil: 0, screamAt: 0, revealedUntil: 0,
-        anchor: { x: sp.x, z: sp.z, t: now + this.hideMs }, lingerWarned: false, holding: null, pingAt: 0,
-        brain: null, reviving: null, // whose brain they're carrying; bringing someone back ({ id, progress, sentAt })
-        tnt: 0, tntAt: 0, dazedUntil: 0, // dynamite they're carrying; when they last threw one; knocked silly by a blast
-        blindUntil: 0, gear: GR.DEFAULT_GEAR, gs: null, // a flashbang's white; their ability, and how it is (./gear.js)
-        up: this.upsFor(p.id), guns: {}, // their upgrades (engine/tree.js: bots none), and their guns with them on
-        eatenAt: 0, escapedAt: 0, grabbedAt: 0, missAt: 0, revivedAt: 0,
-        stats: { shots: 0, hits: 0, heads: 0, dmg: 0, knockdowns: 0, limbs: 0, blocks: 0, breakers: 0, fixes: 0, saves: 0, items: 0, ghosts: 0, revives: 0 },
-      });
+      this.hiders.set(p.id, this.newHider(p, sp, now));
     });
     // everyone's gun (what they picked in the armory)
     for (const h of this.hiders.values()) this.arm(h, this.loadoutFor(h.id), true);
@@ -966,16 +990,35 @@ class RunFromVerity extends BaseGame {
     for (const h of this.hiders.values()) this.giveGear(h, this.gearFor(h.id), true);
     // the Veritys. A bigger team: more of each to put down (a wound more for every hider past three each, so it's about
     // the same number of hits each however many there are and however many of him)
-    this.maxHp = this.baseHp + Math.max(0, Math.round(this.hiders.size / nV) - 3) * G.WOUND;
+    this.maxHp = this.baseHp + Math.max(0, Math.round(this.hiders.size / (this.eventId === 'infection' ? nUsual : nV)) - 3) * G.WOUND; // (Infection: one to start, but no tougher than the room's usual number would each be: the ones he catches join him)
     const spawns = this.veritySpawns(nV);
     this.vs = spawns.map((sp, i) => this.makeVerity(i, chosen.ids[i] || null, sp, now));
     this.items = this.placeItems(hiders.length, s.ammo);
+    this.placePresents(hiders.length); // (winter: ./season.js)
     this.placeParts(); // (floor 2's: never the first floor, but in case)
     // bots
     for (const v of this.vs) if (v.bot) this.botOf(v);
     this.hiderBots = new Map(hiders.filter((p) => p.isBot).map((p) => [p.id, new HiderBot(this, p.id, p.botDifficulty)]));
     this.eventWorld(true);
     this.missionsInit(all); // (everyone's three missions, and what counts toward them: ./missions.js)
+  }
+
+  /** A hider as the round starts them (sp: where). Also staff's 'bring in' for someone with no record yet (./bringin.js). */
+  newHider(p, sp, now) {
+    const ammo = this.carbineAmmo; const blocks = this.startBlocks;
+    return {
+      id: p.id, bot: Boolean(p.isBot), botLevel: p.botDifficulty, status: 'alive', connected: true, rode: 0,
+      p: [round2(sp.x), 0, round2(sp.z)], r: [Math.random() * Math.PI * 2, 0], f: 0, tpSeq: 0, moveAt: now,
+      gun: G.DEFAULT_GUN, ammo: ammo[0], reserve: ammo[1], reloadUntil: 0, shotAt: 0, tokens: 1, tokAt: now, orbitalAt: 0, blocks, water: 0,
+      fear: 0, fearSent: 0, calmUntil: 0, terrorUntil: 0, invulnUntil: 0, screamAt: 0, revealedUntil: 0,
+      anchor: { x: sp.x, z: sp.z, t: now + this.hideMs }, lingerWarned: false, holding: null, pingAt: 0,
+      brain: null, reviving: null, // whose brain they're carrying; bringing someone back ({ id, progress, sentAt })
+      tnt: 0, tntAt: 0, dazedUntil: 0, // dynamite they're carrying; when they last threw one; knocked silly by a blast
+      blindUntil: 0, gear: GR.DEFAULT_GEAR, gs: null, // a flashbang's white; their ability, and how it is (./gear.js)
+      up: this.upsFor(p.id), guns: {}, // their upgrades (engine/tree.js: bots none), and their guns with them on
+      eatenAt: 0, escapedAt: 0, grabbedAt: 0, missAt: 0, revivedAt: 0,
+      stats: { shots: 0, hits: 0, heads: 0, dmg: 0, knockdowns: 0, limbs: 0, blocks: 0, breakers: 0, fixes: 0, saves: 0, items: 0, ghosts: 0, revives: 0 },
+    };
   }
 
   // -------------------------------------------------------------- the floors
@@ -986,6 +1029,7 @@ class RunFromVerity extends BaseGame {
    * squeeze goes on top of this: floorTimes.)
    */
   useRules(levelId) {
+    if (this.eventId === 'glitch' && levelId !== 'glitch' && !this.tileRules) levelId = 'glitch'; // (The Glitch: none of its own; each piece's where he is: ./events.js glitchRules)
     const rules = this.levelRules = ((LV.LEVELS[levelId] || this.levelInfo).rules) || {};
     const d = this.diff = { ...this.eventDiff };
     d.crawl *= rules.squeeze || 1; d.lunge *= rules.squeeze || 1;
@@ -1199,6 +1243,7 @@ class RunFromVerity extends BaseGame {
     const spawns = this.veritySpawns(this.vs.length);
     this.vs.forEach((v, k) => this.freshVerity(v, spawns[k] || spawns[0], now));
     this.items = this.placeItems(riders.length, this.settings.ammo);
+    this.placePresents(riders.length); // (winter: ./season.js)
     this.placeParts(); // (floor 2: the parts the elevator needs, out in the warehouse)
     // bots: new ones, for the new floor (everything they knew was about the last)
     this.bots.clear();
@@ -1426,19 +1471,36 @@ class RunFromVerity extends BaseGame {
   }
 
   /** What this Verity's type does (vtypes.js). */
-  vtype(v) { return VT.typeOf(v.type); }
+  vtype(v) { // (Colossus: walls come down as he walks, like the Lord: ./events.js. Baby Verity: what the Event sets of his size, speed and health is the Event's, not his: VT.plainBody)
+    const T = VT.typeOf(v.type); const sets = T.scale && (v.tiny || v.giant ? ['size', 'speed', 'health'] : VT.EVENT_BODY[this.eventId]);
+    const B = sets ? (v.bT && v.bT.id === T.id && v.bT.ev === this.eventId ? v.bT.t : (v.bT = { id: T.id, ev: this.eventId, t: VT.plainBody(T, sets) }).t) : T;
+    return v.giant ? (v.gT || (v.gT = { ...B, walls: true })) : B;
+  }
+  /** How wide he is to walk, at his size (Baby Verity, Hunting Season's, Infection's small ones: narrower): VT.vRad. */
+  vRad(v) { return VT.vRad(this.sizeOf(v), M.VERITY_R); }
   /** His abilities' numbers (for the bots: bots.js). */
   get ABILITY() { return ABILITY; }
 
   /** How he's called in the feed and the chat: his type's name (and which, if two of them are the same type). */
   vName(v) {
+    if (v.small && v.was) return `small ${this.nameOf(v.was)}`; // (Infection: one of them, turned)
     const t = this.vtype(v);
     const same = this.vs.filter((o) => o.type === v.type);
     return same.length > 1 ? `${t.name} ${same.indexOf(v) + 1}` : t.name;
   }
 
   /** His crawl and his lunge (m/s), for his type. */
-  crawlOf(v) { return this.diff.crawl * this.typeSpeed(v) * TR.mulOf(v.up, 'v.crawl'); }
+  crawlOf(v) { return this.diff.crawl * this.typeSpeed(v) * TR.mulOf(v.up, 'v.crawl') * (v.small ? E.INFECT.speed : 1) * this.squeezeOf(v); } // (Infection's small ones: slower)
+  /**
+   * Baby Verity in a tight level: the level's (and the floor's) squeeze is twenty-one feet of him in a narrow tunnel; at
+   * his size it slows him only that much of it (× his crawl and lunge, undoing the rest of what's in this.diff). The Glitch: each piece's own, as ever.
+   */
+  squeezeOf(v) {
+    const k = this.vtype(v).scale;
+    if (!k || k >= 1 || this.eventId === 'glitch') return 1;
+    const sq = ((this.levelRules && this.levelRules.squeeze) || 1) * ((this.floor && this.floor.rules && this.floor.rules.squeeze) || 1);
+    return sq < 1 ? (1 - (1 - sq) * k) / sq : 1;
+  }
   /** × his type's speed (Cruelty's upgraded: engine/tree.js). */
   typeSpeed(v) { return (this.vtype(v).speed || 1) * TR.mulOf(v.up, `type.${v.type}.speed`); }
 
@@ -1502,7 +1564,7 @@ class RunFromVerity extends BaseGame {
     return (h.guns ||= {})[g.id] || (h.guns[g.id] = TR.gunWith(g, h.up));
   }
 
-  lungeOf(v) { return this.diff.lunge * this.typeSpeed(v) * TR.mulOf(v.up, 'v.lunge'); }
+  lungeOf(v) { return this.diff.lunge * this.typeSpeed(v) * TR.mulOf(v.up, 'v.lunge') * (v.small ? E.INFECT.speed : 1) * this.squeezeOf(v); }
 
   /** The gun someone brings: what they picked in the armory (if it's theirs), or the carbine. */
   loadoutFor(id) {
@@ -1542,6 +1604,7 @@ class RunFromVerity extends BaseGame {
    * which Verity they are (while he counts, he's that one now).
    */
   onEquip(playerId, gunId) {
+    if (gunId === TR.HAT || gunId === TR.NO_HAT) { this.hatEquip(playerId); return; } // (the Christmas hat: ./season.js)
     if (GR.GEAR[gunId]) {
       // an ability: theirs now while they're hiding at the start (after that, it's what they bring next round)
       const h = this.hiders.get(playerId);
@@ -1559,7 +1622,7 @@ class RunFromVerity extends BaseGame {
     }
     const h = this.hiders.get(playerId);
     if (!h || h.status !== 'alive' || !G.GUNS[gunId] || h.gun === gunId) return;
-    if (this.eventId === 'roulette') return;
+    if (this.eventId === 'roulette' || this.eventId === 'warzone') return; // (Warzone: everyone starts with the carbine)
     if (this.phase !== 'hide' || this.floorI > 0) { this.emit('nope', { text: "You'll have it next round (you can only swap guns while you're hiding at the start)." }, h.id); return; }
     this.arm(h, gunId);
   }
@@ -1622,13 +1685,15 @@ class RunFromVerity extends BaseGame {
     if (this.liftExit()) {
       const top = FL.floorOf(this.plan[this.plan.length - 1]).n;
       this.announce(`🛗 ${FL.floorLabel(this.floorId, this.plan)}. ${this.breakersNeed ? `Switch on ${this.breakersNeed} breaker${this.breakersNeed === 1 ? '' : 's'} to power the elevator.` : 'The elevator works once he\'s hunting.'} When every one of you still alive is inside, it takes you up to floor ${top}, where the nuke is. Anyone he's eaten by then is one of him on the floors above. Or survive ${clock(this.huntMs)}.`);
-    } else {
+    } else if (!(this.event && this.event.breakers === 0) && this.eventId !== 'warzone') { // (Colossus, Hunting Season, Warzone: their own goal: ./events.js eventAnnounce)
       this.announce(this.breakersNeed
         ? `⚡ Switch on ${this.breakersNeed} breaker${this.breakersNeed === 1 ? '' : 's'} and the exit opens. Or survive ${clock(this.huntMs)}.`
         : `⏳ There's no way out. Survive ${clock(this.huntMs)}.`);
     }
     this.announce(`🫣 You have ${Math.round(this.hideMs / 1000)} seconds to hide.`);
     if (this.event) this.announce(`${this.event.icon} This round's Event: ${this.event.name}. ${this.event.text}`);
+    else if (this.eventWhy) this.announce(this.eventWhy); // (the host asked for an Event that needs more players)
+    this.eventAnnounce(); // (anything an Event has to say as it starts: ./events.js)
     this.tick();
   }
 
@@ -1642,11 +1707,13 @@ class RunFromVerity extends BaseGame {
       if (now >= this.ride.until) this.arrive(now);
       else { this.sendTick(now); if (!this.finished) this.setTimer('tick', TICK_MS, () => this.tick()); return; }
     }
+    // The Turncoat's vote: the round's stopped till it's decided and shown (nothing else runs: ./turncoat.js)
+    if (this.tv) { this.voteTick(now); if (this.finished) return; this.sendTick(now); this.setTimer('tick', TICK_MS, () => this.tick()); return; }
     if (this.phase === 'hide' && now >= this.huntAt) this.startHunt(now);
-    if (this.phase === 'hunt' && !this.finalOn && this.huntMs > FINAL_MS * 1.5 && now >= this.endsAt - FINAL_MS) this.startFinal(now);
+    if (this.phase === 'hunt' && !this.finalOn && this.huntMs > FINAL_MS * 1.5 && now >= this.endsAt - FINAL_MS && this.eventId !== 'warzone') this.startFinal(now); // (Warzone: no dying lights, no pings)
     if (this.nuke) {
       if (!this.nuke.done && now >= this.nuke.boom && now < this.endsAt) this.nukeBoom(now);
-      if (this.nuke.done && (now >= this.nuke.endAt || now >= this.endsAt)) { this.end('nuke'); return; }
+      if (this.nuke.done && this.eventId !== 'warzone' && (now >= this.nuke.endAt || now >= this.endsAt)) { this.end('nuke'); return; } // (Warzone: it goes on: ./warzone.js)
     }
     if (now >= this.endsAt) {
       // (floor 1's clock: the elevator comes for them anyway, and waits a minute more: FL.LIFT.over; floor 2's, if
@@ -1661,7 +1728,8 @@ class RunFromVerity extends BaseGame {
     if (M.hasGas(this.map)) this.updateGas(now); // (the map's gas vents: Pipe Dreams)
     if (this.repair || (this.lift && this.lift.jammed)) this.updateParts(now, dt); // (floor 2: the doors, the parts: ./parts.js)
     if (this.lift && this.exitOpen) { this.liftCheck(now); if (this.phase === 'ride') { this.sendTick(now); this.setTimer('tick', TICK_MS, () => this.tick()); return; } }
-    for (const v of this.vs) this.updateVerity(v, now, dt);
+    for (const v of this.vs) { this.rulesFor(v); this.updateVerity(v, now, dt); } // (rulesFor: The Glitch's pieces' rules: ./events.js)
+    this.rulesFor(null);
     if (this.parcels.size) this.updateParcels(now, dt);
     if (this.strikes.size) this.updateStrikes(now);
     if (this.tnts.size) for (const t of [...this.tnts.values()]) if (now >= t.at) { this.tnts.delete(t.id); this.tntBoom(t, now); }
@@ -1669,7 +1737,8 @@ class RunFromVerity extends BaseGame {
     this.updateFlames(now); // (the flamethrowers' streams, and him burning: ./flame.js)
     this.updateEvent(now, dt);
     if (this.finished) return;
-    for (const v of this.vs) { if (v.bot) this.botOf(v).update(now, dt); if (this.finished) return; }
+    for (const v of this.vs) { if (v.bot) { this.rulesFor(v); this.botOf(v).update(now, dt); } if (this.finished) { this.rulesFor(null); return; } }
+    this.rulesFor(null);
     for (const hb of this.hiderBots.values()) hb.update(now, dt);
     this.updateGhosts(now, dt);
     if (this.decoys.size) this.updateDecoys(now, dt);
@@ -1760,10 +1829,10 @@ class RunFromVerity extends BaseGame {
   headOf(v) {
     if (v.state === 'box') return [v.x, 0.42, v.z];
     if (v.disguise) return [v.x, M.EYE, v.z]; // (looking like one of them: their eyes are about there)
-    if (v.form === 'ball' && v.state !== 'shift') return [v.x, FORM.r + 0.05, v.z];
-    const f = lookDir(v.yaw);
-    if (v.state === 'down') return [v.x + f[0] * 1.9, 0.35, v.z + f[2] * 1.9];
-    return [v.x + f[0] * 1.6, 1.68, v.z + f[2] * 1.6];
+    if (v.form === 'ball' && v.state !== 'shift') return [v.x, (FORM.r + 0.05) * this.sizeOf(v, true), v.z]; // (a small one's ball: small)
+    const f = lookDir(v.yaw); const k = this.sizeOf(v); const ky = this.sizeOf(v, true); // (Colossus, Hunting Season: his size: ./events.js)
+    if (v.state === 'down') return [v.x + f[0] * 1.9 * k, 0.35 * ky, v.z + f[2] * 1.9 * k];
+    return [v.x + f[0] * 1.6 * k, 1.68 * ky, v.z + f[2] * 1.6 * k];
   }
 
   /**
@@ -1885,6 +1954,7 @@ class RunFromVerity extends BaseGame {
       let df = 0;
       const L = this.lightAt(h.p[0], h.p[2], now);
       for (const { v, head, k } of scary) {
+        if (this.apart(v, h)) continue; // (The Other Side: he's over there)
         const d = flat(h.p, [v.x, v.z]);
         if (d < 18 && M.los(map, [h.p[0], h.p[2]], [head[0], head[2]], this.blockRects)) df += (18 - d) * 0.32 * k;
         else if (d < 10) df += 1.4 * k;
@@ -1941,9 +2011,14 @@ class RunFromVerity extends BaseGame {
       // holding a breaker (or one of the vault's switches)
       if (h.holding) {
         const b = this.switchOf(h.holding);
-        if (!b || b.done || Math.hypot(h.p[0] - b.x, h.p[2] - b.z) > M.REACH + 0.7) { this.stopHold(h); continue; }
+        if (!b || b.done || Math.hypot(h.p[0] - b.x, h.p[2] - b.z) > M.REACH + 0.7 || this.apart(h, b)) { this.stopHold(h); continue; } // (apart: The Other Side, it's not on their side)
         const holders = [...this.hiders.values()].filter((o) => o.holding === b.id && o.status === 'alive').length;
-        b.progress += dt * 1000 * (holders > 1 ? 0.75 : 1) * this.workMul(h) / (b.broken ? ABILITY.sabotage.fix : 1); // two at once is faster (each counts 75%); mending a smashed one is quicker; the Toolkit, faster again (./gear.js)
+        let pair = 1; // (Shrunk: a breaker's a big lever: it takes two of them, or the last one left, slowly)
+        if (this.eventId === 'shrunk' && holders < 2) {
+          pair = this.aliveHiders().length > 1 ? 0 : E.SHRUNK.solo;
+          if (!pair) { for (const hb of this.hiderBots.values()) if (hb.h !== h) hb.known.add(b.id); if (!h.bot && now - (h.pairAt || 0) > 4000) { h.pairAt = now; this.emit('nope', { text: '🐭 It\'s too big to pull alone: you need someone else on it too.' }, h.id); } }
+        }
+        b.progress += dt * 1000 * pair * (holders > 1 ? 0.75 : 1) * this.workMul(h) / (b.broken ? ABILITY.sabotage.fix : 1); // two at once is faster (each counts 75%); mending a smashed one is quicker; the Toolkit, faster again (./gear.js)
         if (b.progress >= this.diff.breaker) this.switchDone(b, now);
         else if (now - b.sentAt > 250) {
           b.sentAt = now;
@@ -2002,7 +2077,7 @@ class RunFromVerity extends BaseGame {
     this.alert('breaker', b.x, b.z, 0, `${fixed ? 'A breaker you broke is back on' : 'A breaker came on'} (${done}/${this.breakersNeed})`);
     const names = by.map((h) => this.nameOf(h.id)).join(' and ');
     this.addFeed(fixed ? '🔧' : '⚡', `${names || 'Someone'} ${fixed ? 'fixed' : 'switched on'} a breaker (${done}/${this.breakersNeed})`);
-    if (done >= this.breakersNeed && !this.exitOpen) this.openExit(now);
+    if (done >= this.breakersNeed && !this.exitOpen && this.eventId !== 'warzone') this.openExit(now); // (Warzone: every light on, and no way out)
   }
 
   /**
@@ -2049,7 +2124,7 @@ class RunFromVerity extends BaseGame {
 
   /** The lights round the breakers that are on (lightAt; the browsers work out the same: M.powered). */
   repower() {
-    this.power = M.powered(this.map, [...this.breakers.values()].filter((b) => b.done).map((b) => b.id));
+    this.power = M.powered(this.map, [...this.breakers.values()].filter((b) => b.done).map((b) => b.id), this.eventId === 'warzone'); // (Warzone: each breaker lights its whole part of the level)
   }
 
   /** Every breaker's on: the exit opens (on floor 1, the elevator has power: its doors open; late: the clock ran out). */
@@ -2164,6 +2239,7 @@ class RunFromVerity extends BaseGame {
    * floor 3, half of the ones who came up in the elevator.
    */
   nukeNeed() {
+    if (this.eventId === 'warzone') return this.warNukeNeed(); // (./warzone.js)
     return Math.max(1, Math.ceil([...this.hiders.values()].filter((h) => h.status !== 'gone' && h.status !== 'verity').length / 2));
   }
 
@@ -2193,7 +2269,7 @@ class RunFromVerity extends BaseGame {
    * Can the bots use the nuke on their own (switches, the door, the button)? On floor 3, where it's the way to win;
    * not in the one-floor round (there they only lend a hand to a person on the button).
    */
-  botsNuke() { return this.floorId === 'vault'; }
+  botsNuke() { return this.floorId === 'vault' || this.eventId === 'warzone'; } // (Warzone: it's one of the ways to win)
 
   /**
    * Floor 3, every switch on and the vault still shut: the bot that goes and holds its door (the one on it already,
@@ -2281,6 +2357,7 @@ class RunFromVerity extends BaseGame {
    * them. The round ends a few seconds later.
    */
   nukeBoom(now) {
+    if (this.eventId === 'warzone' && this.war) { this.warNuke(now); return; } // (respawns off his side, and the round goes on: ./warzone.js)
     const map = this.map; const N = this.nuke;
     // (wherever each of him is: in a parcel, disguised, or glitched out of the world, it finds him)
     const at = this.vs.map((v) => ({ v, x: v.x, z: v.z, ...M.nukeRange(map, v.x, v.z) }));
@@ -2338,9 +2415,9 @@ class RunFromVerity extends BaseGame {
    * limbs: the one on their side that still works.
    */
   swatAround(v, now) {
-    if ((v.state !== 'grab' && v.state !== 'eat') || v.frozen || v.form !== 'big') return;
+    if ((v.state !== 'grab' && v.state !== 'eat') || v.frozen || v.stone || v.form !== 'big') return;
     const f = lookDir(v.yaw);
-    const hx = v.x + f[0] * 1.6; const hz = v.z + f[2] * 1.6; // (his head: he's 1.6 m of body from hips to head)
+    const hk = this.sizeOf(v); const hx = v.x + f[0] * 1.6 * hk; const hz = v.z + f[2] * 1.6 * hk; // (his head: he's 1.6 m of body from hips to head; × his size)
     const reach = this.diff.reach + SWAT.extra;
     for (const h of this.aliveHiders()) {
       if (h.id === v.victim || h.knock || now < (h.swatSafe || 0) || this.boxed(h)) continue;
@@ -2369,7 +2446,8 @@ class RunFromVerity extends BaseGame {
   /** Swatted: knocked back (sliding along walls) and left stunned. at: the bit of him that hit them. */
   swat(v, h, now, at) {
     const limb = this.swatLimb(v, h, now);
-    if (limb < 0) return false; // (every limb's shot out: nothing to swat with)
+    if (limb < 0 || this.apart(v, h)) return false; // (every limb's shot out: nothing to swat with. The Other Side: they're not on his side)
+    if (this.eventId === 'shrunk') { if (this.inHole(h, now)) return false; this.stopHold(h); v.grabCd = Math.max(v.grabCd || 0, now + E.SHRUNK.chew); this.eaten(v, h, now); return true; } // (Shrunk: one swipe gets them, unless they're in a mouse hole: ./events.js)
     let dx = h.p[0] - at[0]; let dz = h.p[2] - at[1];
     let d = Math.hypot(dx, dz);
     if (d < 0.05) { const f = lookDir(v.yaw); dx = -f[2]; dz = f[0]; d = 1; } // (right under him: off to one side)
@@ -2422,6 +2500,7 @@ class RunFromVerity extends BaseGame {
     switch (v.state) {
       case 'held':
         // (one he ate on the floor below, coming up the stairs after them: here now)
+        if (v.small) { if (now >= (v.until || 0)) this.smallRise(v, now); break; } // (Infection: a small one getting up where they fell: ./events.js)
         if (this.phase === 'hunt' && now >= (v.until || 0)) { v.state = 'hunt'; this.keepOff(v); this.emit('rise', { vi: v.i }); this.announce(`🫥 ${v.was ? this.nameOf(v.was) : this.vName(v)} came up the stairs. ${this.vName(v)} is hunting too.`); this.dirty = true; }
         break;
       case 'grab': {
@@ -2429,7 +2508,7 @@ class RunFromVerity extends BaseGame {
         if (!h || h.status !== 'grabbed') { v.state = 'hunt'; v.victim = null; break; }
         if (now >= v.until) {
           v.state = 'eat';
-          v.until = now + Math.round(EAT_MS * (this.vtype(v).kill || 1) * (this.vtype(v).eat || 1) * TR.mulOf(v.up, 'v.grabMs')); // (Obesity: one swallow; his upgrades: engine/tree.js)
+          v.until = now + Math.round(EAT_MS * (this.vtype(v).kill || 1) * (this.vtype(v).eat || 1) * TR.mulOf(v.up, 'v.grabMs') * (v.small ? E.INFECT.bite : 1)); // (Obesity: one swallow; his upgrades: engine/tree.js; Infection's small ones: a weak bite)
           this.emit('eat', { id: h.id, vi: v.i, until: v.until });
         }
         break;
@@ -2475,7 +2554,7 @@ class RunFromVerity extends BaseGame {
         break;
       default:
     }
-    if (v.disguise && (now >= v.disguise.until || v.state !== 'hunt' || !this.hiders.has(v.disguise.as))) this.undisguise(v, now, now >= v.disguise.until ? 'time' : 'quiet');
+    if (v.disguise && (now >= v.disguise.until || v.state !== 'hunt' || !this.hiders.has(v.disguise.as) || this.hiders.get(v.disguise.as).status === 'zombie')) this.undisguise(v, now, now >= v.disguise.until ? 'time' : 'quiet'); // (whoever he looks like is a zombie now: a human copy of them would give him away)
     if (v.state === 'grab' || v.state === 'eat') this.swatAround(v, now); // (anyone else who gets in reach)
     if (v.state === 'hunt' && !v.frozen && this.phase === 'hunt') this.retakeBrains(v, now);
     if (this.vtype(v).walls && this.phase === 'hunt') this.lordWalls(v, now); // (the Lord: the walls in his way come down)
@@ -2497,10 +2576,10 @@ class RunFromVerity extends BaseGame {
     }
     // a lunge that lands is a grab
     if (v.state === 'hunt' && now < v.lungeUntil) {
-      const f = lookDir(v.yaw);
-      const mouth = [v.x + f[0] * 1.5, v.z + f[2] * 1.5];
+      const f = lookDir(v.yaw); const sc = this.sizeOf(v);
+      const mouth = [v.x + f[0] * 1.5 * sc, v.z + f[2] * 1.5 * sc];
       for (const h of this.aliveHiders()) {
-        if (Math.hypot(h.p[0] - mouth[0], h.p[2] - mouth[1]) < 1.25) { this.tryGrab(v, h.id, now, true); break; }
+        if (Math.hypot(h.p[0] - mouth[0], h.p[2] - mouth[1]) < 1.25 * Math.min(1, 0.4 + 0.6 * sc)) { this.tryGrab(v, h.id, now, true); break; } // (a small one's jaws: a smaller bite of the air)
       }
     }
   }
@@ -2508,19 +2587,24 @@ class RunFromVerity extends BaseGame {
   /** Grab someone if he can reach them. Returns true if he did (Falsity: that's the end of his disguise). */
   tryGrab(v, id, now, lunging = false) {
     const h = this.hiders.get(id);
-    if (!h || h.status !== 'alive' || v.state !== 'hunt' || this.phase !== 'hunt' || v.frozen || v.form !== 'big') return false;
+    if (!h || h.status !== 'alive' || v.state !== 'hunt' || this.phase !== 'hunt' || v.frozen || v.stone || v.form !== 'big') return false; // (stone: Don't Blink, someone's looking: ./events.js)
     if (now < h.invulnUntil || now < v.grabCd || now < (h.knockedUntil || 0) || (!h.connected && !h.bot) || now < (v.stunUntil || 0)) return false;
     if (this.boxed(h)) return false; // (in one of his parcels: he has to tear it open first: vOpenParcel)
+    if (this.inHole(h, now) || this.apart(v, h)) return false; // (Shrunk: crouched in a mouse hole; The Other Side: not on his side: ./events.js)
     const f = lookDir(v.yaw);
+    const sc = this.sizeOf(v); // (a small one's mouth is nearer; Colossus's further: ./events.js)
     const d = Math.hypot(h.p[0] - v.x, h.p[2] - v.z);
-    const mouth = Math.hypot(h.p[0] - (v.x + f[0] * 1.5), h.p[2] - (v.z + f[2] * 1.5));
+    const mouth = Math.hypot(h.p[0] - (v.x + f[0] * 1.5 * sc), h.p[2] - (v.z + f[2] * 1.5 * sc));
     const ang = Math.acos(clamp(((h.p[0] - v.x) * f[0] + (h.p[2] - v.z) * f[2]) / Math.max(d, 1e-3), -1, 1));
     const reach = this.diff.reach + (lunging ? 0.4 : 0.25);
-    if (!(mouth < 1.4 || (d < reach + 0.6 && ang < 1.35) || d < 1.2)) return false;
+    const rk = Math.min(1, 0.4 + 0.6 * sc); // (a small one reaches less far: Baby Verity, Hunting Season's)
+    if (!(mouth < 1.4 * rk || (d < (reach + 0.6) * rk && ang < 1.35) || d < 1.2 * rk)) return false;
     if (!this.inFullView(v, h)) return false; // all of him, out in the open: no reaching through a wall or round a corner
     const disguised = Boolean(v.disguise);
     if (v.disguise) this.undisguise(v, now, 'grab'); // (he's himself again: and he's got them)
     if (this.shieldGrab(v, h, now)) return true; // (a riot shield up: it breaks instead, and he's thrown back: ./gear.js)
+    if (this.eventId === 'shrunk') { this.endInvis(h, 'grabbed'); this.stopHold(h); v.grabCd = now + E.SHRUNK.chew; if (!h.staffIn) this.vCount(v, 'grabs'); this.eaten(v, h, now); return true; } // (Shrunk: they're tiny: one grab and they're gone)
+    if (this.eventId === 'warzone' && this.war) { this.warDie(h, now, v, 'caught'); return true; } // (Warzone: one touch and they're down: ./warzone.js)
     // pinned
     this.endInvis(h, 'grabbed');
     if (h.gs && h.gs.hack) this.stopHack(h, true, 'grabbed');
@@ -2529,14 +2613,14 @@ class RunFromVerity extends BaseGame {
     h.status = 'grabbed';
     h.grabbedAt = now;
     h.grabbedBy = v.i;
-    this.vCount(v, 'grabs'); if (lunging || now < v.lungeUntil) this.vCount(v, 'lunges'); if (disguised) this.vCount(v, 'disguised'); // (missions: ./missions.js)
+    if (!h.staffIn) { this.vCount(v, 'grabs'); if (lunging || now < v.lungeUntil) this.vCount(v, 'lunges'); if (disguised) this.vCount(v, 'disguised'); } // (missions: ./missions.js. staffIn: staff brought them in, nothing counts: ./bringin.js)
     v.state = 'grab';
-    v.until = now + Math.round(GRAB_MS * (this.vtype(v).kill || 1) * TR.mulOf(v.up, 'v.grabMs')); // (Cruelty: quicker; a firm grip: engine/tree.js)
+    v.until = now + Math.round(GRAB_MS * (this.vtype(v).kill || 1) * TR.mulOf(v.up, 'v.grabMs') * (v.small ? E.INFECT.bite : 1)); // (Cruelty: quicker; a firm grip: engine/tree.js; a small one's: weak)
     v.victim = id;
     v.lungeUntil = 0;
     v.yaw = Math.atan2(-(h.p[0] - v.x), -(h.p[2] - v.z));
     // he settles over them: they're under his face (his head is 1.6 m in front of his hips)
-    for (const back of [2.15, 1.9, 1.65]) {
+    for (const back of [2.15 * sc, 1.9 * sc, 1.65 * sc]) {
       const nx = h.p[0] + Math.sin(v.yaw) * back; const nz = h.p[2] + Math.cos(v.yaw) * back;
       if (!M.blocked(this.map, nx, nz, 0.3, this.solid()) && M.los(this.map, [nx, nz], [h.p[0], h.p[2]], this.blockRects)) { this.tp(v, nx, nz); break; }
     }
@@ -2558,7 +2642,8 @@ class RunFromVerity extends BaseGame {
     const dx = h.p[0] - v.x; const dz = h.p[2] - v.z;
     const d = Math.hypot(dx, dz);
     const toward = d > 1e-3 ? (dx * f[0] + dz * f[2]) / d : 0;
-    const len = toward > 0.05 ? Math.min(1.6, Math.max(0, d - 0.35) / toward) : 1.6;
+    const L = 1.6 * this.sizeOf(v); // (× his size: Baby Verity's head is nearer)
+    const len = toward > 0.05 ? Math.min(L, Math.max(0, d - 0.35) / toward) : L;
     for (const k of [0, 0.5, 1]) {
       if (!M.los(this.map, [h.p[0], h.p[2]], [v.x + f[0] * len * k, v.z + f[2] * len * k], this.blockRects)) return false;
     }
@@ -2566,10 +2651,12 @@ class RunFromVerity extends BaseGame {
   }
 
   eaten(v, h, now, how = 'eaten') {
+    if (this.eventId === 'warzone' && this.war) { this.warDie(h, now, v, how); return; } // (Warzone: down, not eaten (Obesity landing on them too): ./warzone.js)
     h.status = 'eaten';
     h.eatenAt = now;
     this.stopRevive(h);
     v.brains++;
+    if (h.staffIn) v.freeBrains = (v.freeBrains || 0) + 1; // (staff brought them in: no pay, leaderboard or missions for it: ./bringin.js)
     v.held.push(h.id);
     v.hp = Math.min(this.maxHp, v.hp + G.WOUND); // feeding heals a wound
     this.weakCheck(v);
@@ -2589,6 +2676,7 @@ class RunFromVerity extends BaseGame {
     if (h.cash > 0) { this.dropItem('cash', h.p[0] - 0.4, h.p[2], h.cash); h.cash = 0; }
     // everyone near enough heard it
     for (const o of this.aliveHiders()) if (flat(o.p, h.p) < 26) this.addFear(o, 20, now);
+    this.eventEaten(v, h, now); // (Infection: they'll get up as one of him: ./events.js)
     this.dirty = true;
     this.checkEnd();
   }
@@ -2777,7 +2865,7 @@ class RunFromVerity extends BaseGame {
     for (const v of this.vs) {
       if (!['hunt', 'grab', 'eat', 'break', 'noclip', 'shift', 'jump', 'box'].includes(v.state)) continue;
       const f = lookDir(v.yaw);
-      const len = v.form === 'ball' || v.state === 'box' || v.disguise ? 0 : 1.6;
+      const len = v.form === 'ball' || v.state === 'box' || v.disguise ? 0 : 1.6 * this.sizeOf(v); // (hips to head, × his size)
       const d0 = segDist(t.x, t.z, v.x, v.z, v.x + f[0] * len, v.z + f[2] * len);
       if (d0 >= TNT.reach || !sees(v.x, v.z, d0)) continue;
       if (v.disguise) this.undisguise(v, now, 'blast');
@@ -2854,6 +2942,7 @@ class RunFromVerity extends BaseGame {
 
   /** How fast he can go, with the limbs he's got (1: all four). */
   limbMul(v, now = Date.now()) {
+    if (v.giant) return 1; // (Colossus: broken limbs don't slow the giant, 2026-12-10: they hang limp, and count, but that's all)
     return G.limbSpeed(this.limbSnap(v), now);
   }
 
@@ -2866,10 +2955,12 @@ class RunFromVerity extends BaseGame {
    * him down.
    */
   hurt(v, byId, now, wound, gunId = null) {
+    // (apart: The Other Side, a shot from the other side goes straight through him: ./events.js)
     const head = wound.head > 0;
     const where = head ? 'head' : wound.body > 0 ? 'torso' : 'limb';
-    if (v.state === 'down' || v.state === 'gone' || v.state === 'held' || v.state === 'nuked' || now < v.rageUntil) { this.emitHit({ by: byId, vi: v.i, dmg: 0, head, part: where, killed: [], limbs: this.limbSnap(v), hp: v.hp, gun: gunId }); return false; }
-    const keep = (1 - (this.vtype(v).negate || 0)) * (v.disguise ? G.HIT.disguise : 1); // (the Lord: half doesn't count; Falsity shot in disguise: more)
+    if (this.apart(v, this.hiders.get(byId))) return false;
+    if (v.state === 'down' || v.state === 'gone' || v.state === 'held' || v.state === 'nuked' || now < v.rageUntil || v.stone) { this.emitHit({ by: byId, vi: v.i, dmg: 0, head, part: where, killed: [], limbs: this.limbSnap(v), hp: v.hp, gun: gunId }); return false; }
+    const keep = (1 - (this.vtype(v).negate || 0)) * (v.disguise ? G.HIT.disguise : 1) * (v.small ? E.INFECT.hurt : 1) * (this.vtype(v).frail || 1) * this.hurtMul(v, byId, wound); // (Baby Verity: fragile (not when the Event sets his health). Colossus: the back of his head: ./events.js. The Lord: half doesn't count; Falsity shot in disguise: more; Infection's small ones: less health, so every hit counts more)
     if (keep !== 1) {
       wound = { ...wound, head: wound.head * keep, body: wound.body * keep, limbs: wound.limbs.map((x) => x * keep), ...(wound.hp != null ? { hp: wound.hp * keep } : {}) };
       if (head && wound.head < 1) wound.head = 1; // (still a hit to the head, for the marker)
@@ -2916,6 +3007,8 @@ class RunFromVerity extends BaseGame {
    */
   damageHead(v, byId, now, amount, head, gunId, wound, killed, part = head ? 'head' : 'torso', dis = false) {
     const h = this.hiders.get(byId);
+    // (fire is many small ticks: what rounding takes or adds goes into the next one, so a second of it is what it says)
+    if ((wound.flame || wound.burn) && amount > 0) { const owed = amount + (v.fireCarry || 0); amount = Math.round(owed); v.fireCarry = owed - amount; }
     amount = Math.max(0, Math.round(amount));
     const tough = this.vtype(v).tough; // (Cruelty: no one-shots. From full health, a hit that would put him down leaves him on 1%)
     if (tough && v.hp >= this.maxHp && amount >= v.hp) amount = v.hp - Math.max(1, Math.round(this.maxHp * tough));
@@ -2939,6 +3032,7 @@ class RunFromVerity extends BaseGame {
     this.emitHit({ by: byId, vi: v.i, dmg: amount, head, part, killed, limbs: this.limbSnap(v), hp: v.hp, gun: gunId, stagger: staggered, ...(dis ? { dis: 1 } : {}), ...(wound.parts && wound.parts.length ? { parts: wound.parts } : {}), ...(wound.burn ? { burn: 1 } : {}) });
     if (v.bot) this.botOf(v).shotBy(this.quietShot ? null : byId, now); // (silenced: he feels it, but not where from)
     if (v.hp <= 0) { this.knockDown(v, byId, now, wound.flame || wound.burn ? 'flame' : null); return true; }
+    if (v.small && this.killing(v) && (amount > 0 || total > 0)) this.letGo(v, byId, now); // (a small one's grip: any hit and they're free: ./events.js)
     this.weakCheck(v);
     return false;
   }
@@ -2959,7 +3053,7 @@ class RunFromVerity extends BaseGame {
   killing(v) { return v.state === 'grab' || v.state === 'eat'; }
 
   /** Can he use this ability with the health he has (G.WEAK)? */
-  canUse(v, k) { return !(v.hp > 0 && G.weak(v.hp, this.maxHp)) || G.WEAK.ok.includes(k); }
+  canUse(v, k) { if (v.giant) return false; if (v.small) return k === 'lunge'; return !(v.hp > 0 && G.weak(v.hp, this.maxHp)) || G.WEAK.ok.includes(k); } // (Infection's small ones: none of his tricks, but they lunge)
 
   knockDown(v, byId, now, how = null) {
     const h = this.hiders.get(byId);
@@ -2982,7 +3076,7 @@ class RunFromVerity extends BaseGame {
     if (v.state === 'noclip') v.noclipTo = null;
     v.state = 'down';
     v.until = now + COLLAPSE_MS;
-    v.backAt = v.until + this.diff.reset;
+    v.backAt = this.eventId === 'warzone' ? now + E.WAR.respawn : v.until + this.diff.reset; // (Warzone: back 5 s after going down: ./warzone.js)
     v.hp = 0;
     this.weakCheck(v, true); // (down: that's not "too hurt", it's down)
     v.lungeUntil = 0;
@@ -2990,6 +3084,7 @@ class RunFromVerity extends BaseGame {
     if (h) h.stats.knockdowns++;
     this.emit('down', { by: byId, vi: v.i, until: v.until, back: v.backAt, how });
     this.dropBrains(v, now);
+    if (this.eventDown(v, byId, now)) { this.dirty = true; return; } // (Colossus, Hunting Season: a down that ends the round, or costs a life: ./events.js)
     const secs = Math.round((v.backAt - now) / 1000);
     const him = this.vName(v);
     if (byId && how === 'orbital') {
@@ -3102,7 +3197,7 @@ class RunFromVerity extends BaseGame {
     const now = Date.now();
     const victim = v.state === 'grab' && v.victim ? this.hiders.get(v.victim) : null;
     return G.bodyParts({
-      x: v.x, z: v.z, yaw: v.yaw, st: v.state, form: this.hitForm(v, now), bulk: this.vtype(v).bulk || 1, dis: Boolean(v.disguise),
+      x: v.x, z: v.z, yaw: v.yaw, st: v.state, form: this.hitForm(v, now), bulk: this.vtype(v).bulk || 1, dis: Boolean(v.disguise), scale: this.sizeOf(v), ys: this.sizeOf(v, true),
       dead: v.limbs.map((L) => L.deadUntil > now), pin: victim ? Math.hypot(victim.p[0] - v.x, victim.p[2] - v.z) : null,
     });
   }
@@ -3152,6 +3247,14 @@ class RunFromVerity extends BaseGame {
         if (c.d <= r + 0.04 && c.t < best.t && there(dc.x, dc.z, c)) best = { t: c.t, kind: 'decoy', id: dc.id, parts: [] };
       }
     }
+    // Infection's zombies: a person's shape, and the bullet stops in them (./events.js zombieShot)
+    if (this.eventId === 'infection') {
+      for (const z of this.hiders.values()) {
+        if (z.status !== 'zombie' || z.left) continue;
+        const c = raySegment(eye, dir, far, [z.p[0], 0.15, z.p[2]], [z.p[0], (z.zDown && Date.now() < z.zDown ? 0.3 : 1.65), z.p[2]]); // (down: lying there)
+        if (c.d <= M.HIDER_R + 0.04 && c.t < best.t && there(z.p[0], z.p[2], c)) best = { t: c.t, kind: 'zombie', id: z.id, parts: [] };
+      }
+    }
     // every one of him, this side of whatever stops it: every bit on the line, up to a head (where it stops)
     const on = [];
     for (const v of this.vs) {
@@ -3190,6 +3293,7 @@ class RunFromVerity extends BaseGame {
     h.tokAt = now;
     if (h.tokens < 0.7) return;
     if (h.ammo <= 0) { this.emit('dry', {}, h.id); return; }
+    if (now < (h.jamUntil || 0)) { if (!h.bot) this.emit('jammed', { until: h.jamUntil }, h.id); return; } // (The Turncoat jammed it: ./events.js)
     const unit = (d) => {
       if (!Array.isArray(d) || !finite(d[0], d[1], d[2])) return null;
       const l = Math.hypot(d[0], d[1], d[2]);
@@ -3203,7 +3307,7 @@ class RunFromVerity extends BaseGame {
     h.stats.shots++;
     this.endInvis(h, 'shot');
     const quiet = this.gearIs(h, 'silencer'); // (his browsers never hear it, and it doesn't go through him: ./gear.js)
-    const eye = [h.p[0], (h.f & 2 ? M.CROUCH_EYE : M.EYE) - 0.06, h.p[2]];
+    const eye = [h.p[0], (h.f & 2 ? M.CROUCH_EYE : M.EYE) * this.hiderK - 0.06 * this.hiderK, h.p[2]]; // (hiderK: Shrunk, ./events.js)
     if (g.mode === 'rpg') {
       // a rocket: it flies, and goes off where it lands (./rpg.js); you hear a launcher, silencer or not
       this.fireRocket(h, g, dir, eye, now);
@@ -3246,7 +3350,7 @@ class RunFromVerity extends BaseGame {
           }
         }
         const w = woundOf(pt.vi);
-        const amt = this.gunDmg(g, pt.part) * G.falloff(g.id, pt.t) * keep;
+        const amt = this.gunDmg(g, pt.part, v) * G.falloff(g.id, pt.t) * keep;
         if (pt.part === 'head') { w.head += amt; head = true; } else if (pt.part === 'limb') w.limbs[pt.li] += amt; else w.body += amt;
         if (!went.has(pt.vi)) went.set(pt.vi, []);
         went.get(pt.vi).push(G.partName(pt.part, pt.li));
@@ -3278,6 +3382,8 @@ class RunFromVerity extends BaseGame {
           if (o) this.hiderBoxOut(o, now, 'shot');
           this.parcelGone(pc.id, 'shot', h.id);
         }
+      } else if (hit.kind === 'zombie') {
+        this.zombieShot(hit.id, h, now); // (Infection: knocked down for a moment: ./events.js)
       } else if (hit.kind === 'obj') {
         this.objShot(hit.id, g.dmg * G.falloff(g.id, hit.t), h); // (it takes the bullet: ./objects.js)
       } else if (hit.kind === 'fake' && this.fake && this.fake.st === 'hunt') {
@@ -3290,7 +3396,7 @@ class RunFromVerity extends BaseGame {
     }
     const first = Math.max(0, hits.findIndex((k) => k === 'verity' || k === 'hearts'));
     const sup = g.id !== 'pistol' && g.kit && /^supp/.test(g.kit.muzzle); // (a suppressor from the Gunsmith: it sounds like one, and he hears it from less far: g.loud)
-    const shot = { by: h.id, gun: g.id, from: eye.map(round2), to: tos[first], hit: hits[first], head, ...(n > 1 ? { tos, hits } : {}), ...(hearts.length ? { hearts } : {}), ...(sup ? { sp: 1 } : {}), ...(g.flash && g.flash !== 1 ? { fl: Math.round(g.flash * 100) / 100 } : {}) };
+    const shot = { by: h.id, gun: g.id, from: eye.map(round2), to: tos[first], hit: hits[first], head, ...(n > 1 ? { tos, hits } : {}), ...(hearts.length ? { hearts } : {}), ...(sup ? { sp: 1 } : {}), ...(g.flash && g.flash !== 1 ? { fl: Math.round(g.flash * 100) / 100 } : {}), ...(this.skinned(h, g.id) ? { sk: 1 } : {}) };
     if (quiet) { for (const pl of this.room.players) if (!this.verityOf(pl.id)) this.emit('shot', { ...shot, sil: 1 }, pl.id); } else this.emit('shot', shot); // (silenced: none of him gets it at all)
     this.quietShot = quiet; // (and the hits on him don't say who: damageHead)
     for (const [vi, w] of wounds) if (w.head || w.body || w.limbs.some(Boolean)) this.hurt(this.vs[vi], h.id, now, w, g.id);
@@ -3303,8 +3409,8 @@ class RunFromVerity extends BaseGame {
   }
 
   /** What a hit with this gun takes off him (a sniper headshot: headFrac of his health (80%), however big the team). */
-  gunDmg(g, part = 'head') {
-    return g.headFrac && g.mode === 'bolt' && part === 'head' ? Math.max(g.dmg, Math.round(this.maxHp * g.headFrac)) : g.dmg;
+  gunDmg(g, part = 'head', v = null) {
+    return g.headFrac && g.mode === 'bolt' && part === 'head' ? Math.max(g.dmg, Math.round(this.fracHp(v) * g.headFrac)) : g.dmg; // (fracHp: Colossus, the health before it was tripled: ./events.js)
   }
 
   reload(h, now) {
@@ -3319,6 +3425,7 @@ class RunFromVerity extends BaseGame {
     const g = this.gunFor(h);
     const take = Math.min(g.shells ? 1 : g.mag - h.ammo, h.reserve);
     h.ammo += take; h.reserve -= take;
+    this.refill(h, take); // (unlimited ammo, an Event's: the reserve never goes down: ./events.js)
     h.reloadUntil = g.shells && h.ammo < g.mag && h.reserve > 0 ? now + g.reloadMs : 0;
     this.emit('ammo', { ammo: h.ammo, reserve: h.reserve, reloading: h.reloadUntil, shell: Boolean(g.shells) }, h.id);
   }
@@ -3370,7 +3477,7 @@ class RunFromVerity extends BaseGame {
       if (!['hunt', 'grab', 'eat', 'break', 'noclip', 'shift', 'jump', 'box'].includes(v.state)) continue;
       // anywhere in the blast, hips to head (the ball, the parcel he's in, his disguise: just where he is)
       const f = lookDir(v.yaw);
-      const len = v.form === 'ball' || v.state === 'box' || v.disguise ? 0 : 1.6;
+      const len = v.form === 'ball' || v.state === 'box' || v.disguise ? 0 : 1.6 * this.sizeOf(v); // (hips to head, × his size)
       if (segDist(s.x, s.z, v.x, v.z, v.x + f[0] * len, v.z + f[2] * len) >= g.radius) continue;
       hitV = true;
       if (v.disguise) this.undisguise(v, now, 'blast');
@@ -3432,10 +3539,11 @@ class RunFromVerity extends BaseGame {
   aimPoint(v, yaw, pitch, range) {
     const head = this.headOf(v);
     const f = lookDir(yaw, 0);
-    let t = M.raycast(this.map, v.x, v.z, f[0], f[2], range + 1.6, this.blockRects) - 1.6;
-    if (pitch < -0.05) t = Math.min(t, head[1] / Math.tan(-pitch) + 1.6);
+    const hl = 1.6 * this.sizeOf(v); // (his head's this far in front of his hips: × his size)
+    let t = M.raycast(this.map, v.x, v.z, f[0], f[2], range + hl, this.blockRects) - hl;
+    if (pitch < -0.05) t = Math.min(t, head[1] / Math.tan(-pitch) + hl);
     t = clamp(t - 0.4, 0.5, range);
-    return { x: v.x + f[0] * (t + 1.6), z: v.z + f[2] * (t + 1.6) };
+    return { x: v.x + f[0] * (t + hl), z: v.z + f[2] * (t + hl) };
   }
 
   /** Use an ability. yaw/pitch: where he's looking. Returns true if it happened. */
@@ -3444,8 +3552,11 @@ class RunFromVerity extends BaseGame {
     if (ABILITY[k].type && ABILITY[k].type !== v.type) return this.fail(v, k, `Only ${VT.VTYPES[ABILITY[k].type].name} can do that.`);
     if (this.phase !== 'hunt') return this.fail(v, k, "They're still hiding. Count.");
     if (v.frozen) return this.fail(v, k, "You can't move.");
+    if (v.stone) return this.fail(v, k, '👁️ They\'re looking at you. Wait till nobody is.'); // (Don't Blink: ./events.js)
     if (v.state === 'nuked') return false;
     if (now < (v.stunUntil || 0)) return this.fail(v, k, 'You\'re stunned.'); // (a riot shield broke on him)
+    if (v.small && k !== 'lunge') return this.fail(v, k, '🧟 A small one has none of his tricks. Lunge, and bite.');
+    if (v.giant) return this.fail(v, k, '🗿 Too big for tricks tonight. Walk through the walls, and stomp: attack with nobody in reach.'); // (Colossus: ./events.js)
     // too hurt (under a third of his health: G.WEAK): only his ball and his kill (climbing out of a parcel, or dropping a
     // disguise, isn't using anything)
     if (!this.canUse(v, k) && !(k === 'boxes' && v.state === 'box') && !(k === 'disguise' && v.disguise)) return this.fail(v, k, WEAK_WHY);
@@ -3468,6 +3579,7 @@ class RunFromVerity extends BaseGame {
         this.emit('lunge', { until: v.lungeUntil, vi: v.i });
         break;
       case 'sabotage': {
+        if (this.eventId === 'warzone') return this.fail(v, k, "Not in Warzone: the breakers stay on."); // (he can't switch the lights off: ./warzone.js)
         if (!this.breakers.size) return this.fail(v, k, "There are no breakers on this floor.");
         if (this.exitOpen) return this.fail(v, k, "The exit's open: too late for that.");
         const b = this.breakerInReach(v);
@@ -3640,7 +3752,7 @@ class RunFromVerity extends BaseGame {
   }
 
   /** Can a Verity stand here? (The Lord anywhere inside the level: walls don't stop him.) */
-  blockedFor(v, x, z, rad = M.VERITY_R) {
+  blockedFor(v, x, z, rad = this.vRad(v)) {
     const map = this.map;
     if (this.vtype(v).walls && v.state !== 'box') return x < 0.35 || z < 0.35 || x > map.W - 0.35 || z > map.D - 0.35;
     return M.blocked(map, x, z, rad, this.solid());
@@ -3658,7 +3770,8 @@ class RunFromVerity extends BaseGame {
     v.wallAt = [v.x, v.z];
     const f = lookDir(v.yaw);
     const big = v.form === 'big' && !v.disguise;
-    const spots = big ? [[v.x, v.z, 1.0], [v.x + f[0] * 1.5, v.z + f[2] * 1.5, 0.75]] : [[v.x, v.z, 0.5]];
+    const k = v.giant ? E.COLOSSUS.walk : 1; const kh = this.sizeOf(v); // (Colossus: a much wider path: engine/events.js)
+    const spots = big ? [[v.x, v.z, 1.0 * k], [v.x + f[0] * 1.5 * kh, v.z + f[2] * 1.5 * kh, 0.75 * k]] : [[v.x, v.z, 0.5]];
     const keep = this.lordKeep || (this.lordKeep = M.keepWalls(this.map));
     const walls = { h: [], v: [], p: [] };
     for (const [x, z, r] of spots) {
@@ -3830,6 +3943,7 @@ class RunFromVerity extends BaseGame {
     const now = Date.now();
     if ((v.state === 'box' || v.disguise) && !byPlayer) return false;
     if (v.state === 'nuked' || v.state === 'gone') return false;
+    if (this.eventId === 'dontblink') return false; // (Don't Blink: he makes no sound)
     if (!loud && now - v.tauntAt < 3500) return false;
     if (v.disguise) this.undisguise(v, now, 'quiet');
     v.tauntAt = now;
@@ -3857,6 +3971,7 @@ class RunFromVerity extends BaseGame {
     if (map.breakers.some((b) => b.c === c && b.r === r)) return 'Not on top of a breaker.';
     if (map.vault && ((map.vault.c === c && map.vault.r === r) || map.vault.switches.some((b) => b.c === c && b.r === r))) return map.vault.c === c && map.vault.r === r ? 'Not in the vault.' : 'Not on top of a switch.';
     for (const it of this.items.values()) if (touches(it.x, it.z, 0.1)) return "There's something on the floor there.";
+    const cw = this.cashCellWhy(c, r); if (cw) return cw; // (Cashout: ./cashout.js)
     // pillars poke into cells: fine, the block is cardboard (it fits round them)
     return null;
   }
@@ -3894,7 +4009,13 @@ class RunFromVerity extends BaseGame {
   // ------------------------------------------------------------------ actions
   onAction(playerId, type, p) {
     if (!p || typeof p !== 'object') p = {};
+    if (type === 'resync') { // (a browser still waiting to hear which round it's in: client.js rush)
+      const seen = this.resyncAt || (this.resyncAt = new Map());
+      if (Date.now() - (seen.get(playerId) || 0) > 2000) { seen.set(playerId, Date.now()); this.sync(playerId); }
+      return;
+    }
     if (this.phase === 'ride') return; // (in the elevator, on the way up: nothing to do but wait)
+    if (this.tv && type !== 'vote') return; // (The Turncoat: a vote's on, the round's stopped: voting's all anyone can do: ./turncoat.js)
     const now = Date.now();
     const v = this.verityOf(playerId);
     if (v) { if (!v.bot) this.verityAction(v, type, p, now); return; }
@@ -3904,10 +4025,11 @@ class RunFromVerity extends BaseGame {
   }
 
   hiderAction(h, type, p, now) {
+    if (h.status === 'zombie') { if (type === 'move') this.zombieMove(h, p, now); return; } // (Infection's zombies: walking is all they do; touching's the server's: ./events.js)
     const alive = h.status === 'alive';
     const map = this.map;
     // in one of his parcels (./gear.js): looking round, their ability key (out again), and nothing else
-    if (alive && this.boxed(h) && !['gear', 'getup', 'ping'].includes(type)) {
+    if (alive && this.boxed(h) && !['gear', 'getup', 'ping', 'vote'].includes(type)) {
       if (type === 'move' && Array.isArray(p.r) && finite(p.r[0], p.r[1])) {
         h.r = [Math.round(p.r[0] * 1000) / 1000, clamp(Math.round(p.r[1] * 1000) / 1000, -1.55, 1.55)];
         h.moveAt = now;
@@ -3917,6 +4039,7 @@ class RunFromVerity extends BaseGame {
       return;
     }
     if (this.objHandsFull(h, type, p)) return; // (carrying an object: both hands full: ./objects.js)
+    if (this.eventId === 'warzone' && now < h.invulnUntil && ['shoot', 'flame', 'melee', 'throw'].includes(type)) h.invulnUntil = now; // (Warzone: attacking ends your protection)
     switch (type) {
       case 'objGrab': case 'objPut': case 'objToss':
         this.objAction(h, type, p, now);
@@ -3942,7 +4065,7 @@ class RunFromVerity extends BaseGame {
       case 'move': {
         if (!alive || !Array.isArray(p.p) || !Array.isArray(p.r) || !finite(p.p[0], p.p[2], p.r[0], p.r[1])) return;
         if ((p.s | 0) !== h.tpSeq) return; // from before we moved them
-        if (h.knock) return; // (flying back from his swat: the server has them till they land)
+        if (h.knock || h.crawl) return; // (flying back from his swat: the server has them till they land. Shrunk: in a mouse hole, till they're out the other end)
         if (now < h.dazedUntil && Math.hypot(p.p[0] - h.p[0], p.p[2] - h.p[2]) > 0.25) { if (now - (h.tpAt || 0) > 400) { h.tpAt = now; this.tp(h, h.p[0], h.p[2]); } return; } // (knocked silly)
         const nx = clamp(p.p[0], -4, map.W + 4); const nz = clamp(p.p[2], -4, map.D + 4);
         const dts = Math.max(0.05, (now - h.moveAt) / 1000);
@@ -3976,6 +4099,7 @@ class RunFromVerity extends BaseGame {
         const id = String(p.id || '');
         if (!alive || !G.GUNS[id]) return;
         if (this.eventId === 'roulette') { this.emit('nope', { text: '🎰 The wheel picks your gun this round.' }, h.id); return; }
+        if (this.eventId === 'warzone') { this.emit('nope', { text: '⚔️ Everyone starts with the carbine tonight: better guns are lying around the level.' }, h.id); return; }
         const wallet = this.room.manager && this.room.manager.wallet;
         const pl = this.player(h.id);
         const staff = Boolean(pl && pl.staff);
@@ -4060,8 +4184,9 @@ class RunFromVerity extends BaseGame {
         this.pressButton(h, now);
         break;
       case 'drop':
-        // putting down what you're carrying (a part)
+        // putting down what you're carrying (a part; Cashout's cash box: ./cashout.js)
         if (alive && h.part) this.dropPart(h, true);
+        else if (alive && this.heist && this.heist.carrier === h.id) this.dropLoot(h, true);
         break;
       case 'revive':
         if (p.on) { if (!this.startRevive(h, String(p.id || ''), now)) this.emit('revive', { id: String(p.id || ''), by: h.id, p: 0, working: false }, h.id); } // (refused: so their browser stops waiting)
@@ -4075,6 +4200,21 @@ class RunFromVerity extends BaseGame {
         break;
       case 'escape':
         this.escape(h, now);
+        break;
+      case 'mirror': // (The Other Side: their use key at a mirror: ./events.js)
+        if (alive) this.useMirror(h, null, now);
+        break;
+      case 'hole': // (Shrunk: they walked into a mouse hole: through it: ./events.js)
+        if (alive && Number.isInteger(p.i)) this.holeCrawl(h, p.i, now);
+        break;
+      case 'cash': // (Cashout: their use key on the vault, the cash box, the cashout: ./cashout.js)
+        if (alive && this.eventId === 'cashout') this.cashAction(h, { op: String(p.op || '') }, now);
+        break;
+      case 'turn': // (The Turncoat: the turncoat's tricks: ./turncoat.js)
+        this.turnAction(h, p || {}, now);
+        break;
+      case 'vote': // (The Turncoat: calling a vote, and voting: ./turncoat.js)
+        this.voteAction(h, p || {}, now);
         break;
       case 'ping': {
         if (!alive || now - h.pingAt < 900 || !finite(p.x, p.y, p.z)) return;
@@ -4109,6 +4249,7 @@ class RunFromVerity extends BaseGame {
   }
 
   pickup(h, it) {
+    if (it.kind === 'present') { this.openPresent(h, it); return; } // (winter: ./season.js. Not an item picked up, for the missions)
     if (h.obj && it.kind === 'part') { if (!h.bot) this.emit('nope', { text: 'Your hands are full. Put it down first ({h:grab}).' }, h.id); return; } // (an object in their arms: ./objects.js)
     switch (it.kind) {
       case 'ammo': {
@@ -4193,7 +4334,7 @@ class RunFromVerity extends BaseGame {
           v.x = round2(nx); v.z = round2(nz); v.moveAt = now;
           return;
         }
-        if (v.state !== 'hunt' || v.frozen || now < (v.stunUntil || 0) || now < (v.dropUntil || 0)) { // (a riot shield broke on him: stunned; dropping out of a vent)
+        if (v.state !== 'hunt' || v.frozen || v.stone || now < (v.stunUntil || 0) || now < (v.dropUntil || 0)) { // (stone: Don't Blink; a riot shield broke on him: stunned; dropping out of a vent)
           if (Math.hypot(p.p[0] - v.x, p.p[2] - v.z) > 0.6 && now - (v.tpAt || 0) > 400) { v.tpAt = now; this.tp(v, v.x, v.z); }
           return;
         }
@@ -4210,9 +4351,10 @@ class RunFromVerity extends BaseGame {
         break;
       }
       case 'attack': {
+        if (this.eventId === 'warzone' && v.state === 'hunt') v.rageUntil = Math.min(v.rageUntil, now); // (Warzone: attacking ends his protection)
         // in a parcel: out of it, at them
         if (v.state === 'box') { if (this.phase === 'hunt' && !v.frozen) this.climbOut(v, now, 'burst'); return; }
-        if (v.state !== 'hunt' || now - v.attackAt < 700 || this.phase !== 'hunt' || v.form !== 'big' || now < (v.stunUntil || 0) || now < (v.dropUntil || 0)) return;
+        if (v.state !== 'hunt' || now - v.attackAt < 700 || this.phase !== 'hunt' || v.form !== 'big' || v.stone || now < (v.stunUntil || 0) || now < (v.dropUntil || 0)) return;
         v.attackAt = now;
         let best = null; let bd = Infinity;
         for (const h of this.aliveHiders()) {
@@ -4222,6 +4364,7 @@ class RunFromVerity extends BaseGame {
         }
         if (!(best && this.tryGrab(v, best.id, now))) {
           if (this.vOpenParcel(v, now)) break; // (nobody to take, but a parcel in reach: he tears it open: ./gear.js)
+          if (v.giant && this.stomp(v, now)) break; // (Colossus: a stomp instead of a swipe: ./events.js)
           this.vSmash(v, now); // (and anything lying right in front of him: ./objects.js)
           if (v.disguise) this.undisguise(v, now, 'quiet'); // (a swipe at nothing: that's him, all right)
           this.emit('swipe', { x: round2(v.x), z: round2(v.z), yaw: round2(v.yaw), vi: v.i });
@@ -4229,6 +4372,7 @@ class RunFromVerity extends BaseGame {
         break;
       }
       case 'ability':
+        if (this.eventId === 'warzone' && v.state === 'hunt') v.rageUntil = Math.min(v.rageUntil, now); // (an ability ends his protection)
         if (typeof p.k === 'string' && Array.isArray(p.r)) this.ability(v, p.k, Number(p.r[0]), Number(p.r[1]), now);
         break;
       case 'break': {
@@ -4238,6 +4382,12 @@ class RunFromVerity extends BaseGame {
       }
       case 'taunt':
         this.taunt(v, Number.isFinite(p.i) ? p.i : null, false, true);
+        break;
+      case 'steal': // (Cashout: his smash key held at the cashout while it counts: ./cashout.js)
+        if (this.eventId === 'cashout') this.cashSteal(v, Boolean(p.on), now);
+        break;
+      case 'mirror': // (The Other Side: his mirror key: ./events.js)
+        if (v.state === 'hunt') this.useMirror(null, v, now);
         break;
       case 'comeback':
         if (v.state === 'gone' && v.options && Number.isInteger(p.i) && v.options[p.i]) {
@@ -4265,6 +4415,7 @@ class RunFromVerity extends BaseGame {
   // ---------------------------------------------------------------- the end
   checkEnd() {
     if (this.finished) return;
+    if (this.eventCheckEnd()) return; // (an Event with its own way to end: ./events.js)
     if (this.inPlay().length === 0) this.end(this.nuke && this.nuke.done ? 'nuke' : this.someoneOut() ? 'out' : 'eaten');
   }
 
@@ -4278,6 +4429,7 @@ class RunFromVerity extends BaseGame {
    */
   end(reason) {
     if (this.finished) return;
+    if (this.eventId === 'warzone' && this.war) { this.warEnd(reason); return; } // (its own winners, rows and pay: ./warzone.js)
     const now = Date.now();
     const many = this.plan.length > 1; // (a three-floor run)
     const all = [...this.hiders.values()].filter((h) => this.player(h.id));
@@ -4288,10 +4440,15 @@ class RunFromVerity extends BaseGame {
     const eatenRows = rows.filter((h) => h.status === 'eaten').sort((a, b) => b.eatenAt - a.eatenAt);
     const nukedRows = rows.filter((h) => h.status === 'nuked');
     const gone = rows.filter((h) => h.status === 'gone');
+    const zombies = rows.filter((h) => h.status === 'zombie'); // (Infection's: his side, still people: ./events.js)
     const lives = reason === 'time' || reason === 'nuke'; // (those still in it made it)
     const safe = out.length + (lives ? lived.length : 0);
     const kept = eatenRows.length + turned.length; // (brains he still has: one brought back doesn't count)
-    const verityWins = reason !== 'nuke' && kept > 0 && kept > safe; // (nuked: he's gone, he can't win)
+    let verityWins = reason !== 'nuke' && kept > 0 && kept > safe; // (nuked: he's gone, he can't win)
+    // (an Event with its own way to win: who won, the title, the order of the ranking: ./events.js eventEnd)
+    const evEnd = this.eventEnd({ reason, out, lived, turned, eatenRows, zombies, lives, safe, kept, n: all.length }) || {};
+    if ('verityWins' in evEnd) verityWins = evEnd.verityWins;
+    const lived2 = 'lives' in evEnd ? evEnd.lives : lives; // (an Event's: do the ones still in it count as having made it, for the winners and the pay)
     const t = (ms) => clock(ms - this.huntAt);
     const bitsOf = (h) => {
       const bits = [];
@@ -4307,28 +4464,29 @@ class RunFromVerity extends BaseGame {
       if (h.stats.vault) bits.push(`☢️ ${h.stats.vault} switch${h.stats.vault === 1 ? '' : 'es'}`);
       if (h.stats.doors) bits.push('☢️ opened the vault');
       if (h.stats.nukes) bits.push('☢️ pressed the button');
+      if (h.gifts) bits.push(`🎁 ${h.gifts}`);
       return bits;
     };
     const detail = (h) => {
-      const head = h.status === 'escaped' ? `🏃 Escaped at ${t(h.escapedAt)}` : h.status === 'eaten' ? `🧠 Brain eaten at ${t(h.eatenAt)}`
-        : h.status === 'nuked' ? '☢️ Caught in the blast' : h.status === 'gone' ? '👋 Left' : lives ? '🫣 Survived' : '🫣 Still hiding';
+      const head = h.status === 'escaped' ? `🏃 Escaped at ${t(h.escapedAt)}` : h.status === 'eaten' ? (h.zBy ? `🧟 Got by a zombie at ${t(h.eatenAt)}` : `🧠 Brain eaten at ${t(h.eatenAt)}`) : h.status === 'zombie' ? this.zombieLine(h)
+        : h.status === 'nuked' ? (h.voided ? '🕳️ Swallowed by the dark' : '☢️ Caught in the blast') : h.status === 'gone' ? '👋 Left' : lived2 ? '🫣 Survived' : lives ? '🏹 Still hunting' : '🫣 Still hiding'; // (voided: the Closing Dark's: ./events.js)
       return [head, ...bitsOf(h)].join(' · ');
     };
     const played = this.vs.filter((v) => v.id && this.player(v.id) && !v.left);
     const vDetail = (v) => {
       const was = v.was && this.hiders.get(v.was);
       const lead = `${this.vtype(v).icon} ${this.vtype(v).name} · 🧠 ${v.brains} brain${v.brains === 1 ? '' : 's'} · put down ${v.downs}×`;
-      return was ? [`🫥 Eaten on floor ${was.turnedOn}, then one of him`, lead, ...bitsOf(was)].join(' · ') : lead;
+      return was ? [(v.staffIn ? '↩ Brought back in as one of him' : null) || this.eventTurnedLine(v, was) || `🫥 Eaten on floor ${was.turnedOn}, then one of him`, lead, ...bitsOf(was)].join(' · ') : lead;
     };
     const vRow = played.slice().sort((a, b) => b.brains - a.brains).map((v) => ({ playerId: v.id, detail: vDetail(v) }));
-    const hiderRows = [...out, ...(lives ? lived : []), ...(lives ? [] : lived), ...eatenRows, ...nukedRows, ...gone].map((h) => ({ playerId: h.id, detail: detail(h) }));
-    const order = verityWins ? [...vRow, ...hiderRows] : (() => {
+    const hiderRows = [...out, ...(lives ? lived : []), ...(lives ? [] : lived), ...eatenRows, ...zombies, ...nukedRows, ...gone].map((h) => ({ playerId: h.id, detail: detail(h) }));
+    const order = evEnd.order ? evEnd.order(vRow, hiderRows, verityWins) : verityWins ? [...vRow, ...hiderRows] : (() => {
       const head = hiderRows.slice(0, safe); const tail = hiderRows.slice(safe);
       return [...head, ...vRow, ...tail];
     })();
     const ranking = order.map((r, i) => ({ ...r, place: i + 1 }));
-    const winnerIds = [...out.map((h) => h.id), ...(lives ? lived.map((h) => h.id) : [])];
-    if (verityWins) winnerIds.push(...played.map((v) => v.id));
+    const winnerIds = evEnd.winners ? [...evEnd.winners] : [...out.map((h) => h.id), ...(lived2 ? lived.map((h) => h.id) : [])]; // (an Event's own winners: ./events.js eventEnd)
+    if (verityWins) winnerIds.push(...played.map((v) => v.id), ...zombies.map((h) => h.id)); // (Infection's zombies win with him)
     const highlights = [];
     const top = (key) => all.slice().sort((a, b) => b.stats[key] - a.stats[key])[0];
     const kd = top('knockdowns');
@@ -4352,36 +4510,38 @@ class RunFromVerity extends BaseGame {
     const n = all.length;
     const him = this.vs.length > 1 ? 'The Veritys' : this.vName(this.vs[0]);
     const at = many ? ` on floor ${this.floor.n}` : ''; // (how far up they got)
-    const title = verityWins
+    const title = evEnd.title || (verityWins
       ? (kept >= n ? `${him} ate everyone${at}` : `${him} win${this.vs.length > 1 ? '' : 's'}${at}: ${kept} of ${n} brains`)
       : reason === 'nuke' ? `☢️ ${him} ${this.vs.length > 1 ? 'were' : 'was'} nuked${at}: ${safe} of ${n} made it`
       : reason === 'time' ? (safe === n ? `Everyone survived${at}` : `${safe} of ${n} survived${at}`)
-        : reason === 'out' ? (out.length === n ? 'Everyone got out' : `${out.length} of ${n} got out`) : 'Round over';
+        : reason === 'out' ? (out.length === n ? 'Everyone got out' : `${out.length} of ${n} got out`) : 'Round over');
     const playerStats = {};
     for (const h of all) {
-      playerStats[h.id] = { knockdowns: h.stats.knockdowns, revives: h.stats.revives, escapes: h.status === 'escaped' ? 1 : 0, survived: lives && h.status === 'alive' ? 1 : 0 };
+      playerStats[h.id] = { knockdowns: h.stats.knockdowns, revives: h.stats.revives, escapes: h.status === 'escaped' ? 1 : 0, survived: lived2 && h.status === 'alive' ? 1 : 0 };
     }
-    for (const v of played) playerStats[v.id] = { ...(playerStats[v.id] || {}), brains: v.brains };
+    for (const v of played) playerStats[v.id] = { ...(playerStats[v.id] || {}), brains: this.paidBrains(v) };
     // what everyone earned (into their account: see core/Wallet.js; spent in the armory)
-    const hiderPay = (h) => Math.round(h.stats.dmg / 10) + h.stats.knockdowns * 60 + h.stats.limbs * 10 + h.stats.saves * 35 + h.stats.breakers * 25 + h.stats.revives * 50
+    const hiderPay = (h0) => { const h = { ...h0, stats: this.payStats(h0) }; return Math.round(h.stats.dmg / 10) + h.stats.knockdowns * 60 + h.stats.limbs * 10 + h.stats.saves * 35 + h.stats.breakers * 25 + h.stats.revives * 50
       + h.stats.ghosts * 8 + h.stats.fixes * 15 + (h.stats.vault || 0) * 25 + (h.stats.doors ? 25 : 0) + (h.stats.nukes ? 50 : 0) + (h.rode || 0) * 40
-      + (h.stats.parts || 0) * 25 + (h.stats.pried ? 10 : 0);
+      + (h.stats.parts || 0) * 25 + (h.stats.pried ? 10 : 0); }; // (payStats: an Event with unlimited ammo caps what the hits pay: ./events.js)
     const playerMoney = {};
     for (const h of rows) {
       if (h.bot) continue;
-      playerMoney[h.id] = 15 + hiderPay(h) + (h.status === 'escaped' ? 60 : 0) + (lives && h.status === 'alive' ? 60 : 0);
+      playerMoney[h.id] = 15 + hiderPay(h) + (h.status === 'escaped' ? 60 : 0) + (lived2 && h.status === 'alive' ? 60 : 0) + (evEnd.winners && evEnd.winners.includes(h.id) && !(lived2 && h.status === 'alive') ? 60 : 0); // (an Event's winners: the same as making it)
     }
     for (const v of played) {
       const was = v.was && this.hiders.get(v.was);
-      playerMoney[v.id] = 20 + v.brains * 50 + (verityWins ? 40 : 0) + (was ? hiderPay(was) : 0); // (and what they did while they hid)
+      playerMoney[v.id] = 20 + this.paidBrains(v) * 50 + (verityWins ? 40 : 0) + (was ? hiderPay(was) : 0); // (and what they did while they hid)
     }
     if (this.eventId === 'payday') {
       // half as much again, and the cash they carried out (or lived with)
       for (const id of Object.keys(playerMoney)) playerMoney[id] = Math.round(playerMoney[id] * 1.5);
       for (const h of rows) if (!h.bot && h.cash && (h.status === 'escaped' || h.status === 'alive')) playerMoney[h.id] += h.cash;
     }
+    this.eventPay(playerMoney, { rows, played, verityWins });
+    this.presentsPay(all, playerMoney); // (winter: what they opened, if they're still here: ./season.js)
     for (const r of ranking) if (playerMoney[r.playerId]) r.detail = `${r.detail} · 💵 +$${playerMoney[r.playerId]}`;
-    this.missionsEnd({ reason, lives, verityWins, kept, safe, n, winnerIds, ranking }); // (how it ended for each, toward their missions: ./missions.js)
+    this.missionsEnd({ reason, lives: lived2, verityWins, kept, safe, n, winnerIds, ranking }); // (how it ended for each, toward their missions: ./missions.js)
     this.endReason = reason; this.verityWon = verityWins; // (for the tests and the balance sims)
     this.emit('over', { reason, verityWins, floor: this.floor.n });
     const when = many ? `${clock(now - this.startedAt)} in all` : `${clock(Math.min(now, this.endsAt) - this.huntAt)} of ${clock(this.huntMs)}`;
@@ -4402,8 +4562,8 @@ class RunFromVerity extends BaseGame {
   whoWas() {
     const one = (v) => `${v.id && this.player(v.id) && !v.left ? this.nameOf(v.id) : 'a bot'} ${this.vtype(v).icon} ${this.vtype(v).name}`;
     const first = this.vs.filter((v) => !v.was);
-    const later = this.vs.filter((v) => v.was);
-    const then = later.length ? `, and ${later.map((v) => `${this.nameOf(v.was)} (eaten on floor ${(this.hiders.get(v.was) || {}).turnedOn || 1})`).join(', ')}` : '';
+    const later = this.vs.filter((v) => v.was && !v.off);
+    const then = later.length ? `, and ${later.map((v) => `${this.nameOf(v.was)} (${v.staffIn ? 'brought in' : v.small ? 'infected' : `eaten on floor ${(this.hiders.get(v.was) || {}).turnedOn || 1}`})`).join(', ')}` : '';
     if (first.length === 1) {
       const v = first[0];
       return `${v.id && this.player(v.id) && !v.left ? `${this.nameOf(v.id)} was ${this.vtype(v).name}` : `${this.vtype(v).name} was a bot`}${then}`;
@@ -4420,7 +4580,7 @@ class RunFromVerity extends BaseGame {
    */
   verSnap(v, full = true) {
     const now = Date.now();
-    const base = { i: v.i, type: v.type, hp: v.hp, max: this.maxHp, back: v.backAt, bot: v.bot ? 1 : 0, frozen: v.frozen ? 1 : 0, id: v.id };
+    const base = { i: v.i, ...(v.side ? { sd: v.side } : {}), type: v.type, hp: v.hp, max: this.maxHp, back: v.backAt, bot: v.bot ? 1 : 0, frozen: v.frozen ? 1 : 0, id: v.id, ...(v.small ? { sm: 1, was: v.was } : {}), ...(this.sizeOf(v) !== 1 ? { sz: this.sizeOf(v), ys: this.sizeOf(v, true) } : {}), ...(v.stone ? { stone: 1 } : {}) }; // (sm: Infection's small one; sz/ys: his size (Colossus, Hunting Season); stone: Don't Blink, someone's looking)
     if (!full && this.hidden(v)) return { ...base, st: 'box', hid: 1 };
     return {
       ...base, x: v.x, z: v.z, yaw: round2(v.yaw), pitch: round2(v.pitch), st: v.state,
@@ -4445,23 +4605,47 @@ class RunFromVerity extends BaseGame {
     const now = Date.now();
     for (const h of this.hiders.values()) {
       // (one of him doesn't get anyone his eyes can't find: in a parcel, or invisible and not right by him: ./gear.js)
-      if (forVerity && this.hiddenFrom(h, v, now)) { out[h.id] = { s: h.status, hid: 1 }; continue; }
+      if (forVerity && (this.hiddenFrom(h, v, now) || this.apart(h, v) || h.crawl)) { out[h.id] = { s: h.status, hid: 1 }; continue; } // (apart: The Other Side, not on his side. crawl: Shrunk, in a mouse hole)
+      if (h.status === 'zombie') { out[h.id] = { s: 'zombie', p: h.p, r: h.r, f: h.f & 10, ...(h.zDown && now < h.zDown ? { zd: 1 } : {}), ...(h.left ? { hid: 1 } : {}) }; continue; } // (Infection's zombies: where, and down (zd); no gun, nothing else. Away: not drawn)
       const gf = this.gearFlags(h, now); // (what they've got on: goggles, the shield up, invisible, in a parcel, the laptop open)
       const gn = this.gunFor(h); // (their parts: engine/attachments.js)
       const lc = gn.laserTint; // (their laser's colour, if it isn't red)
       const k = gn.kit ? AT.kitCode(h.gun, gn.kit) : ''; // (what's on their gun, for drawing it)
       const f = gn.beam && (h.f & 16) ? h.f & ~16 : h.f; // (a faint laser only they see; no laser, no beam)
-      out[h.id] = { s: h.status, p: h.p, r: h.r, f, g: h.gun, ...(h.brain ? { b: h.brain } : {}), ...(h.part ? { pt: h.part } : {}), ...(h.obj && this.objs.has(h.obj) ? { ob: this.objs.get(h.obj).k } : {}), ...(gf ? { gf } : {}), ...(lc ? { lc } : {}), ...(k ? { k } : {}), ...(h.flame && h.flame.on ? { fl: h.flame.blue ? 3 : 1 } : {}) }; // (fl: their flamethrower going, 3 a blue one: ./flame.js)
+      out[h.id] = { s: h.status, ...(h.side ? { sd: h.side } : {}), p: h.p, r: h.r, f, g: h.gun, ...(h.brain ? { b: h.brain } : {}), ...(h.part ? { pt: h.part } : {}), ...(h.obj && this.objs.has(h.obj) ? { ob: this.objs.get(h.obj).k } : {}), ...(gf ? { gf } : {}), ...(lc ? { lc } : {}), ...(k ? { k } : {}), ...(h.flame && h.flame.on ? { fl: h.flame.blue ? 3 : 1 } : {}), ...(h.crawl ? { cw: 1 } : {}), ...(this.skinned(h) ? { sk: 1 } : {}) }; // (sk: their gun's holiday skin, ./skins.js. fl: their flamethrower going, 3 a blue one: ./flame.js. cw: Shrunk, in a mouse hole: not drawn)
     }
     if (!forVerity) {
       for (const v of this.vs) {
         if (!v.disguise) continue;
         const o = this.hiders.get(v.disguise.as);
         const dark = this.lightAt(v.x, v.z, now) < 0.3;
-        out[`~${v.i}`] = { s: 'alive', p: [v.x, 0, v.z], r: [round2(v.yaw), 0], f: (dark ? 1 : 0) | (now - v.stepAt < 250 ? 8 : 0), g: o ? o.gun : G.DEFAULT_GUN, as: v.disguise.as };
+        out[`~${v.i}`] = { s: 'alive', p: [v.x, 0, v.z], r: [round2(v.yaw), 0], f: (dark ? 1 : 0) | (now - v.stepAt < 250 ? 8 : 0), g: o ? o.gun : G.DEFAULT_GUN, as: v.disguise.as, ...(o && this.skinned(o) ? { sk: 1 } : {}) };
       }
     }
     return out;
+  }
+
+  /**
+   * Two 'tick's as one, for a player whose connection is behind (core/Lag.js): the newest of everything, plus what only
+   * the older one carried (a hider who changed in it, parcels or copies that changed). Disguised ones ('~') are only
+   * ever the newest's (browsers drop one that's missing).
+   */
+  static mergeTick(a, b) {
+    const old = Object.fromEntries(Object.entries(a.h).filter(([id]) => id[0] !== '~'));
+    return { ...a, ...b, h: b.hf ? b.h : { ...old, ...b.h }, ...(a.hf || b.hf ? { hf: 1 } : {}) };
+  }
+
+  /**
+   * A flamethrower is ten 'hit's a second each: a player whose connection is behind gets three a second of other
+   * people's (their own, and any that takes a limb, always: core/Lag.js). His health comes in every tick anyway.
+   */
+  static lagSkips(msg, playerId, seen, now) {
+    const p = msg.payload;
+    if (msg.type !== 'hit' || p.gun !== 'flamer' || p.by === playerId || (p.killed && p.killed.length)) return false;
+    const key = `${p.vi}:${p.by}`;
+    if (now - (seen.get(key) || 0) < 300) return true;
+    seen.set(key, now);
+    return false;
   }
 
   sendTick(now) {
@@ -4516,6 +4700,7 @@ class RunFromVerity extends BaseGame {
       status: h.status, gun: h.gun, ammo: h.ammo, reserve: h.reserve, blocks: h.blocks, water: h.water, fear: Math.round(h.fear),
       reloading: h.reloadUntil || 0, uplink: h.orbitalAt || 0, cash: h.cash || 0, brain: h.brain || null, tnt: h.tnt || 0, part: h.part || null, obj: h.obj || null, objK: h.obj && this.objs.has(h.obj) ? this.objs.get(h.obj).k : null,
       gear: this.gearMine(h), blind: h.blindUntil || 0, // (their ability: ./gear.js)
+      sk: this.skinGuns(h), // (which of their guns are in a holiday skin: ./skins.js)
     };
   }
 
@@ -4535,6 +4720,8 @@ class RunFromVerity extends BaseGame {
       role,
       seed: this.seed,
       mapOpts: this.mapOpts,
+      season: this.season, // (the site's season as this round started: snow, presents, hats. ./season.js)
+      hats: [...this.hats],
       level: this.levelId,
       // the floors (engine/floors.js): which this is, the run's plan, the elevator (its doors, closing, the ride up)
       floor: this.floor.n,
@@ -4596,12 +4783,15 @@ class RunFromVerity extends BaseGame {
       brains: this.vs.reduce((n, o) => n + o.brains, 0),
       tpSeq: mineV ? mineV.tpSeq : h ? h.tpSeq : 0,
       event: this.eventId,
+      ...(this.rifts.length ? { rifts: this.rifts } : {}), // (The Glitch's rifts: ./events.js)
+      ...this.eventState(viewerId), // (the batch-2 Events' own: ./events.js)
       fake: this.fakeSnap(),
       rumble: this.rumble,
       spinAt: this.eventAt.spin || 0,
       jumpscares: this.mild ? 'mild' : 'full',
       mode: this.settings.mode === 'fun' ? 'fun' : 'normal', // (🌈 Fun mode for the whole room: the browsers do the rest)
       missions: this.missionList(viewerId), // (yours, as they stand this round: ./missions.js; the Tab panel)
+      ...(this.staffIns && this.staffIns.has(viewerId) ? { staffIn: this.staffIns.get(viewerId) } : {}), // (staff brought you in: { n, as, at }, your browser says so once: ./bringin.js)
     };
   }
 
@@ -4630,8 +4820,56 @@ class RunFromVerity extends BaseGame {
     }
   }
 
+  /** Left the round (closed the tab, Leave, timed out) and back in the room: is their place still theirs? (core/Room.js) */
+  canRejoin(id) {
+    if (this.finished || (this.outForGood && this.outForGood.has(id))) return false;
+    const h = this.hiders.get(id);
+    return Boolean((h && h.left) || this.vs.some((v) => v.id === id && v.left && !v.off)); // (off: a body staff took them out of: ./bringin.js)
+  }
+
+  /** Removed by the host or staff: not back into this round. */
+  noRejoin(id) { (this.outForGood || (this.outForGood = new Set())).add(id); }
+
+  /**
+   * Back in their old place: hiding as they were, or the Verity a bot was minding. Leaving is no way out of his hands:
+   * gone while he had them, they stay out and watch.
+   */
+  onPlayerRejoin(player) {
+    const now = Date.now();
+    const h = this.hiders.get(player.id);
+    let out = false;
+    if (h && h.left) {
+      h.left = false;
+      h.connected = true;
+      if (h.status === 'gone' && (h.leftAs === 'grabbed' || h.votedOut)) out = true; // (votedOut: The Turncoat, voted out: out for the round)
+      else if (h.status === 'zombie') { h.moveAt = now; h.tpSeq++; h.zTouch = now + this.E.ZOMBIE.again; } // (Infection: a zombie still, where they were; a moment before they can touch anyone)
+      else if (h.status === 'gone') {
+        h.status = 'alive';
+        if (h.leftRides !== this.rides) { // (the elevator went up without them: into this floor's car, or where they started)
+          const L = this.map.lift; const S = this.map.hiderSpawn && this.map.hiderSpawn.room;
+          const sp = M.spotIn(this.map, L ? L.c : S.c0, L ? L.r : S.r0, Math.random, 0.7);
+          h.p = [round2(sp.x), 0, round2(sp.z)];
+          h.part = null; h.brain = null;
+        }
+        h.knock = null; h.dazedUntil = 0; h.knockedUntil = 0; h.getUp = null;
+        h.moveAt = now;
+        h.tpSeq++;
+      }
+    }
+    const v = this.vs.find((o) => o.id === player.id && o.left && !o.off);
+    if (v) {
+      v.left = false;
+      if (v.bot && !v.botForced) { v.bot = false; v.tpSeq++; }
+    }
+    if (out) this.room.sendTo(player.id, 'toast', { type: 'warn', text: h.votedOut ? 'You were voted out, so you\'re watching till the next round.' : 'You left while he had hold of you, so you\'re watching till the next round.' });
+    else this.announce(`↩ ${this.nameOf(player.id)} is back.`);
+    this.dirty = true;
+    this.sync();
+  }
+
   onPlayerLeave(player) {
     const h = this.hiders.get(player.id);
+    if (h && !h.left && h.status !== 'gone') { h.leftAs = h.status; h.leftRides = this.rides; } // (for onPlayerRejoin; already out: what they were stays)
     if (h && (h.status === 'alive' || h.status === 'grabbed')) {
       if (h.status === 'grabbed') for (const v of this.vs) if (v.victim === h.id) { v.state = 'hunt'; v.victim = null; }
       this.dropCarried(h);
@@ -4673,7 +4911,7 @@ class RunFromVerity extends BaseGame {
     const broken = [...this.breakers.values()].filter((b) => b.broken).length;
     const line = (v) => `${this.vs.length > 1 ? `Verity ${v.i + 1}` : 'Verity'}: ${this.vtype(v).icon} ${this.vtype(v).name} · ${v.id ? this.nameOf(v.id) : 'bot'}${v.bot && v.id ? ' (bot driving)' : ''} · ${v.state === 'box' ? 'hiding in a parcel' : v.disguise ? `disguised as ${this.nameOf(v.disguise.as)}` : v.state} · ${v.form === 'ball' ? 'ball' : 'true form'} · ${v.hp}/${this.maxHp} health · ${v.brains} brains${v.frozen ? ' · frozen' : ''}`;
     return [
-      ...this.vs.map(line),
+      ...this.vs.filter((v) => !v.off).map(line),
       ...(this.parcels.size || this.decoys.size ? [`${this.parcels.size ? `📦 ${this.parcels.size} parcels out` : ''}${this.parcels.size && this.decoys.size ? ' · ' : ''}${this.decoys.size ? `👑 ${this.decoys.size} decoys` : ''}`] : []),
       `Guns: ${[...this.hiders.values()].map((h) => `${this.nameOf(h.id)} ${G.gunOf(h.gun).icon}`).join(' · ') || '—'}`,
       `Abilities: ${[...this.hiders.values()].filter((h) => h.gear && h.gear !== GR.DEFAULT_GEAR).map((h) => `${this.nameOf(h.id)} ${GR.GEAR[h.gear].icon}${h.gs && h.gs.box ? ' (in a parcel)' : this.invisible(h, now) ? ' (invisible)' : h.gs && h.gs.hack ? ' (hacking)' : ''}`).join(' · ') || '—'}`,
@@ -4775,6 +5013,7 @@ class RunFromVerity extends BaseGame {
       }
       case 'revive': {
         const h = target();
+        if (this.eventId === 'warzone' && h && h.status === 'dead') { h.staffIn = true; this.warRespawn(h, now, true); this.markTampered(); return { ok: true, message: `${this.nameOf(h.id)} is back (no respawn used).` }; } // (Warzone: ./warzone.js)
         if (!h || h.status !== 'eaten') return { ok: false, message: 'Pick someone whose brain he ate.' };
         // somewhere far from him (from every one of him)
         const ds = this.vs.map((v) => M.distances(this.map, M.cellOf(v.x), M.cellOf(v.z)));
@@ -4784,6 +5023,7 @@ class RunFromVerity extends BaseGame {
         const c = best % this.map.cols; const r = Math.floor(best / this.map.cols);
         this.brainGone(h.id);
         h.status = 'alive';
+        h.staffIn = true; // (eaten again: that brain doesn't pay: ./bringin.js)
         h.fear = 30;
         h.invulnUntil = now + 4000;
         h.anchor = { x: M.center(c), z: M.center(r), t: now };
@@ -4793,6 +5033,9 @@ class RunFromVerity extends BaseGame {
         this.markTampered();
         return { ok: true, message: `${this.nameOf(h.id)} is back.` };
       }
+      case 'bringPlayer':
+      case 'bringVerity':
+        return this.bringIn(staff, String(params.playerId || ''), actionId === 'bringVerity' ? 'verity' : 'player', now); // (./bringin.js)
       case 'vault':
         if (!this.vault) return { ok: false, message: "There's no vault this round (it's off in the settings, or there was nowhere for it)." };
         if (this.vault.open) return { ok: false, message: 'The vault is already open.' };
@@ -4800,6 +5043,7 @@ class RunFromVerity extends BaseGame {
         this.markTampered();
         return { ok: true, message: 'The nuke vault is open.' };
       case 'openExit':
+        if (this.eventId === 'warzone') return { ok: false, message: 'Warzone has no exit.' };
         if (!this.map.exit) return { ok: false, message: "There's no way out on this floor (the nuke is the way)." };
         if (this.exitOpen) return { ok: false, message: this.repair ? 'The elevator already works.' : this.liftExit() ? 'The elevator already has power.' : 'The exit is already open.' };
         this.openExit(now);
@@ -4839,7 +5083,7 @@ class RunFromVerity extends BaseGame {
   }
 }
 
-Object.assign(RunFromVerity.prototype, EventsMixin, FormsMixin, PartsMixin, GearMixin, ObjectsMixin, MI.MissionsMixin, RpgMixin, FlameMixin);
+Object.assign(RunFromVerity.prototype, EventsMixin, FormsMixin, PartsMixin, GearMixin, ObjectsMixin, MI.MissionsMixin, RpgMixin, FlameMixin, CashoutMixin, SeasonMixin, TurncoatMixin, WarzoneMixin, BringInMixin, SkinsMixin);
 
 module.exports = RunFromVerity;
 module.exports.ABILITY = ABILITY;

@@ -1,0 +1,61 @@
+/* 🧗 Run from Verity: Practice (parkour/client.js). Full screen over whatever page it was opened from. */
+.pk-root { position: fixed; inset: 0; z-index: 9000; background: #0b0e14; color: #fff; font-family: system-ui, -apple-system, Segoe UI, sans-serif; user-select: none; -webkit-user-select: none; touch-action: none; overflow: hidden; }
+.pk-canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+.pk-hud { position: absolute; left: 18px; top: 60px; text-shadow: 0 2px 6px rgba(0,0,0,.7); pointer-events: none; }
+.pk-score { font-size: 54px; font-weight: 900; line-height: 1; }
+.pk-sub { font-size: 14px; opacity: .85; margin-top: 4px; }
+.pk-money { font-size: 20px; font-weight: 800; color: #7dff8a; margin-top: 6px; }
+.pk-here { font-size: 13px; opacity: .8; margin-top: 4px; }
+.pk-fly { font-size: 13px; margin-top: 4px; color: #9fe8ff; font-weight: 700; } /* (staff flight) */
+.pk-flyhow { color: #9fe8ff; }
+.pk-cross { position: absolute; left: 50%; top: 50%; width: 6px; height: 6px; margin: -3px 0 0 -3px; border-radius: 50%; background: rgba(255,255,255,.85); box-shadow: 0 0 3px #000; pointer-events: none; }
+.pk-top { position: absolute; left: 14px; top: 12px; display: flex; gap: 8px; }
+.pk-btn { appearance: none; border: 0; border-radius: 12px; padding: 10px 16px; font: 700 15px system-ui, sans-serif; color: #fff; background: rgba(255,255,255,.14); cursor: pointer; backdrop-filter: blur(6px); }
+.pk-btn:hover { background: rgba(255,255,255,.24); }
+.pk-btn.pk-go { background: #22b35e; }
+.pk-btn.pk-go:hover { background: #2ccb6c; }
+.pk-close { padding: 7px 12px; font-size: 13px; }
+.pk-feed { position: absolute; right: 16px; top: 14px; display: flex; flex-direction: column; gap: 6px; align-items: flex-end; pointer-events: none; }
+.pk-msg { background: rgba(0,0,0,.55); padding: 6px 12px; border-radius: 10px; font-weight: 700; font-size: 14px; animation: pk-in .2s ease-out; }
+.pk-msg.knock { background: rgba(200,40,40,.75); }
+.pk-pops { position: absolute; left: 50%; top: 40%; pointer-events: none; }
+.pk-pop { position: absolute; left: 0; transform: translateX(-50%); font-weight: 900; font-size: 26px; color: #7dff8a; text-shadow: 0 2px 6px #000; animation: pk-pop 1.2s ease-out forwards; white-space: nowrap; }
+.pk-pop.knock { color: #ff9a6a; }
+@keyframes pk-pop { from { opacity: 1; transform: translate(-50%, 0) scale(1.15); } to { opacity: 0; transform: translate(-50%, -70px) scale(1); } }
+@keyframes pk-in { from { opacity: 0; transform: translateY(-6px); } to { opacity: 1; transform: none; } }
+.pk-pull { position: absolute; left: 50%; top: 18px; transform: translateX(-50%); background: #d9302c; padding: 10px 18px; border-radius: 12px; font-weight: 800; display: none; box-shadow: 0 6px 20px rgba(0,0,0,.4); }
+.pk-pull.on { display: block; }
+.pk-card-wrap { position: absolute; inset: 0; display: none; align-items: center; justify-content: center; background: rgba(5,8,14,.55); z-index: 5; }
+.pk-card-wrap.on { display: flex; }
+.pk-card { background: rgba(22,27,38,.96); border: 1px solid rgba(255,255,255,.12); border-radius: 18px; padding: 22px 26px; width: min(460px, 92vw); max-height: 88vh; overflow: auto; box-shadow: 0 20px 60px rgba(0,0,0,.5); }
+.pk-card h2 { margin: 0 0 10px; font-size: 24px; }
+.pk-how { margin: 6px 0; opacity: .85; font-size: 14px; line-height: 1.45; }
+.pk-row { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 14px; }
+.pk-stats { display: flex; gap: 10px; margin: 8px 0 12px; }
+.pk-stat { flex: 1; background: rgba(255,255,255,.07); border-radius: 12px; padding: 10px; text-align: center; }
+.pk-stat b { display: block; font-size: 28px; }
+.pk-stat span { font-size: 12px; opacity: .8; }
+.pk-k { font-size: 12px; text-transform: uppercase; letter-spacing: .06em; opacity: .7; margin: 6px 0; }
+.pk-board { list-style: none; margin: 0; padding: 0; font-size: 14px; }
+.pk-board li { display: flex; justify-content: space-between; padding: 4px 8px; border-radius: 8px; }
+.pk-board li.me { background: rgba(34,179,94,.25); font-weight: 700; }
+.pk-binds { display: flex; flex-direction: column; gap: 4px; }
+.pk-bind { display: flex; justify-content: space-between; align-items: center; gap: 10px; font-size: 14px; }
+.pk-key { min-width: 110px; padding: 6px 10px; font-size: 13px; }
+.pk-flash { position: absolute; inset: 0; background: #fff; z-index: 6; animation: pk-flash 1.2s ease-out forwards; }
+@keyframes pk-flash { from { opacity: 1; } to { opacity: 0; } }
+/* touch */
+.pk-tc { position: absolute; inset: 0; pointer-events: none; }
+.pk-tb { pointer-events: auto; position: absolute; border: 0; border-radius: 50%; background: rgba(255,255,255,.18); color: #fff; font-size: 26px; width: 64px; height: 64px; backdrop-filter: blur(4px); touch-action: none; }
+.pk-tb:active { background: rgba(255,255,255,.38); }
+.pk-tjump { right: 26px; bottom: 34px; width: 88px; height: 88px; font-size: 38px; }
+.pk-tpunch { right: 128px; bottom: 44px; }
+.pk-tcam { right: 34px; bottom: 140px; width: 52px; height: 52px; font-size: 22px; }
+.pk-tpause { right: 14px; top: 56px; width: 46px; height: 46px; font-size: 20px; }
+.pk-tfly { right: 34px; bottom: 202px; width: 52px; height: 52px; font-size: 22px; }
+.pk-tdown { right: 128px; bottom: 120px; width: 56px; height: 56px; font-size: 26px; }
+.pk-stick { position: absolute; width: 112px; height: 112px; margin: -56px 0 0 -56px; border-radius: 50%; border: 2px solid rgba(255,255,255,.35); display: none; }
+.pk-stick.on { display: block; }
+.pk-stick.sprint { border-color: #7dff8a; }
+.pk-knob { position: absolute; left: 50%; top: 50%; width: 48px; height: 48px; margin: -24px 0 0 -24px; border-radius: 50%; background: rgba(255,255,255,.5); }
+.pk-touch .pk-cross { display: none; }

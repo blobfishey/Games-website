@@ -1002,9 +1002,9 @@ export class RoomsAudio extends OfficeAudio {
   }
 
   /** He lunges: a roar and his limbs hammering. */
-  lunge(pos) {
-    this.bellow(pos, 0, 0.8);
-    this.noise({ buf: 'brown', type: 'lowpass', freq: 500, gain: 0.9, dur: 0.5, pos, ref: 4 });
+  lunge(pos, pitch = 1, gain = 1) { // (pitch, gain: a small one of him (Baby Verity): a higher, quieter shriek)
+    this.bellow(pos, 0, 0.8, pitch, gain);
+    this.noise({ buf: 'brown', type: 'lowpass', freq: 500 * pitch, gain: 0.9 * gain, dur: 0.5, pos, ref: 4 });
     this.bones(pos);
   }
 
@@ -1064,6 +1064,12 @@ export class RoomsAudio extends OfficeAudio {
     this.noise({ buf: 'pink', type: 'bandpass', freq: 400, toFreq: 3000, Q: 0.6, gain: 0.35, dur: 1.4, attack: 1.1 });
     this.tone({ freq: 55, toFreq: 110, gain: 0.3, dur: 1.4, attack: 1.0 });
     this.glitch(null, 0.5);
+  }
+
+  /** A present opened (winter): paper torn, then a little bell arpeggio up (C E G C). */
+  present() {
+    this.noise({ type: 'bandpass', freq: 3000, Q: 0.8, gain: 0.25, dur: 0.22 });
+    [1047, 1319, 1568, 2093].forEach((f, k) => { this.tone({ freq: f, gain: 0.05, dur: 0.5, delay: 0.12 + k * 0.08 }); this.tone({ freq: f * 2.76, gain: 0.012, dur: 0.25, delay: 0.12 + k * 0.08 }); });
   }
 
   pickup(kind) {
