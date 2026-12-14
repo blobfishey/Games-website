@@ -14,7 +14,6 @@ const BOT_PROFILES = {
   easy: { think: [1400, 3800], cps: [4, 7], failChance: 0.22, typoChance: 0.15, maxLen: 8 },
   normal: { think: [700, 2200], cps: [7, 11], failChance: 0.09, typoChance: 0.08, maxLen: 11 },
   hard: { think: [300, 1000], cps: [11, 17], failChance: 0.03, typoChance: 0.03, maxLen: 14 },
-  // staff autopilot only
   godlike: { think: [60, 180], cps: [28, 40], failChance: 0, typoChance: 0, maxLen: 15 },
 };
 const LETTER_HUNTERS = new Set(['hard']);
@@ -106,7 +105,6 @@ class WordBomb extends BaseGame {
         description: 'Invalid submissions burn 1 second off the fuse.',
       },
     ],
-    // Staff panel buttons (see BaseGame#onStaffAction). Rounds touched by these are unranked.
     staffActions: [
       { id: 'setPrompt', icon: '🎯', label: 'Set prompt now', params: [{ key: 'prompt', type: 'text', label: 'Letters', placeholder: 'e.g. ING' }] },
       { id: 'queuePrompt', icon: '📋', label: 'Queue next prompt', params: [{ key: 'prompt', type: 'text', label: 'Letters', placeholder: 'e.g. QU' }] },
@@ -146,16 +144,12 @@ class WordBomb extends BaseGame {
     dictionary.load();
   }
 
-  /** Global staff tools (public/games/wordbomb/staff.js): dictionary management. */
-  /**
-   * Chat commands. Solving tools are off-limits to anyone still alive in a live round
-   * (spectators, eliminated players and staff can use them any time).
-   */
   static onCommand(name, args, ctx) {
     const game = ctx.game instanceof WordBomb ? ctx.game : null;
     const live = game && game.phase !== 'over';
     const stillPlaying = live && game.ps.has(ctx.player.id) && game.ps.get(ctx.player.id).lives > 0;
     if (name !== 'prompt' && stillPlaying && !ctx.isStaff) {
+      if (ctx.isStaffView) return ctx.reply(`😶 No unused words contain "${String(args.split(/\s+/)[0] || '').toUpperCase().slice(0, 10)}".`);
       return ctx.reply('🙅 No solving while you\'re still in the round! Spectators and eliminated players can use it.');
     }
     const used = game ? game.usedWords : new Set();
@@ -204,6 +198,10 @@ class WordBomb extends BaseGame {
     return dictionary.staffCommand(cmd, params);
   }
 
+  static viewStaffCommand(cmd, params, { state }) {
+    return dictionary.viewCommand(cmd, params, state);
+  }
+
   constructor(ctx) {
     super(ctx);
     const s = this.settings;
@@ -247,7 +245,6 @@ class WordBomb extends BaseGame {
     this.fuseEndsAt = 0;
     this.locked = true;
     this.countdownEndsAt = Date.now() + COUNTDOWN_MS;
-    // staff tampering state
     this.queuedPrompts = [];
     this.goldenTickets = new Set();
     this.jinxed = new Set();
@@ -318,8 +315,6 @@ class WordBomb extends BaseGame {
     if (cur && this.playsAutomatically(cur)) this.runBot(cur, this.turnId);
   }
 
-  /** Bots, and staff with autopilot on, have their turns played by the server. */
-  /** Godlike/hacker (staff-only levels): their words are shown huge to everyone — no shrinking. */
   showsOff(playerId) {
     const p = this.player(playerId);
     const level = p && (p.isBot ? p.botDifficulty : this.autopilotLevel(p.id));
@@ -593,9 +588,6 @@ class WordBomb extends BaseGame {
     const prof = BOT_PROFILES[level] || BOT_PROFILES.normal;
     const still = () => this.turnId === turnId && !this.locked && this.currentId === bot.id && this.playsAutomatically(bot);
 
-    // ⚡ Godlike (staff autopilot): the longest word it can still type before the bomb goes off.
-    // Longest word up to 50 letters (shorter only if nothing longer contains the prompt).
-    // It never settles for a shorter word because of the fuse — it just types faster.
     if (level === 'godlike') {
       const think = randInt(...prof.think);
       const word = dictionary.longestWord(this.prompt, {
@@ -611,7 +603,6 @@ class WordBomb extends BaseGame {
       return;
     }
 
-    // 💻 Hacker (staff only): instantly plays the longest word in the dictionary for this prompt.
     if (level === 'hacker') {
       const word = dictionary.longestWord(this.prompt, { used: this.usedWords, minLength: this.settings.minWordLength });
       if (!word) return;
@@ -699,8 +690,6 @@ class WordBomb extends BaseGame {
     return this.promptFailures >= Number(mode);
   }
 
-  // ----------------------------------------------------------------- staff
-
   staffSummary() {
     const cur = this.player(this.currentId);
     const alive = this.alive().length;
@@ -714,7 +703,6 @@ class WordBomb extends BaseGame {
     ].filter(Boolean);
   }
 
-  /** Knock a player out without an explosion (staff, or leaving). */
   knockOut(id) {
     const st = this.ps.get(id);
     if (!st || st.lives <= 0) return;

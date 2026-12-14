@@ -1,6 +1,3 @@
-// Word Bomb staff tools: dictionary management. Mounted in the staff panel's "Game tools" tab.
-// Talks to WordBomb.onStaffCommand → dictionary.staffCommand on the server.
-
 export default {
   mount(root, { command, ui }) {
     const { h, clear, toast } = ui;
@@ -15,7 +12,6 @@ export default {
         .forEach(([i, t]) => summary.append(h('span.chip', `${i} ${t}`)));
     }
 
-    // ---- check a word
     const checkInput = h('input.input', { placeholder: 'Is this a word?', 'aria-label': 'Word to check' });
     const checkOut = h('div.wb-staff-out');
     const check = async () => {
@@ -33,7 +29,6 @@ export default {
     };
     checkInput.addEventListener('keydown', (e) => e.key === 'Enter' && check());
 
-    // ---- explore a prompt
     const exploreInput = h('input.input', { placeholder: 'Prompt, e.g. QU', maxlength: 6, 'aria-label': 'Prompt to explore' });
     const exploreOut = h('div.wb-staff-out');
     const explore = async () => {
@@ -47,7 +42,6 @@ export default {
     };
     exploreInput.addEventListener('keydown', (e) => e.key === 'Enter' && explore());
 
-    // ---- editable lists
     function listEditor({ title, hint, listCmd, addCmd, removeCmd, addLabel, placeholder }) {
       const box = h('div.wb-staff-list');
       const input = h('textarea.input', { rows: 2, placeholder });

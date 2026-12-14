@@ -1,9 +1,5 @@
 'use strict';
 
-// The publisher's "Push update" (core/Updater.js): check what would go to GitHub, commit everything, push to main.
-// The checks run on a copy of git's index, so a refusal leaves the repository exactly as it was. Never force-pushes.
-// A secret that's found is named by its file and kind, never shown.
-
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
@@ -12,7 +8,6 @@ const G = require('../../launcher/git');
 class Refused extends Error {}
 const no = (message) => { throw new Refused(message); };
 
-// (written so that none of these matches its own line here)
 const PATTERNS = [
   ['a private key', /-----BEGIN [A-Z ]*PRIVATE KEY-----/],
   ['an Anthropic API key', /sk-ant-[A-Za-z0-9_-]{20,}/],
@@ -26,7 +21,6 @@ const PATTERNS = [
 ];
 const KEY_FILES = /(^|\/)(\.env(\..*)?|id_rsa|id_ed25519)$|\.(pem|p12|pfx)$|firebase-adminsdk/i;
 
-/** This computer's own keys, to look for by value. */
 function ownSecrets(root, { auth = null, env = process.env } = {}) {
   const data = path.join(root, 'data');
   const read = (file) => { try { return fs.readFileSync(file, 'utf8').trim(); } catch { return ''; } };
@@ -35,13 +29,16 @@ function ownSecrets(root, { auth = null, env = process.env } = {}) {
     ['this server\'s staff key', read(env.BULLIS_STAFF_KEY_FILE || path.join(data, 'staff-key.txt'))],
     ['this server\'s staff key', auth && !auth.staffKeyHashed ? auth.staffKey : ''],
     ['this server\'s sign-in secret', read(env.BULLIS_SECRET_FILE || path.join(data, 'secret.key'))],
+    ['this computer\'s owner key', read(path.join(data, 'owner.key'))],
+    ['this computer\'s owner key', env.BULLIS_OWNER_KEY_FILE ? read(env.BULLIS_OWNER_KEY_FILE) : ''],
+    ...read(path.join(data, 'lock.key')).split('\n').filter((l) => l.length >= 40 && !l.startsWith('-')).map((l) => ['the key that signs locks', l]),
     ['this computer\'s Anthropic key', read(path.join(data, 'anthropic-key.txt'))],
     ['this computer\'s Anthropic key', env.ANTHROPIC_API_KEY],
     ['this computer\'s OpenAI key', read(path.join(data, 'openai-key.txt'))],
     ['this computer\'s OpenAI key', env.OPENAI_API_KEY],
   ];
   const cloudFiles = [path.join(data, 'cloud-key.json')];
-  try { const c = JSON.parse(read(env.BULLIS_CLOUD_FILE || path.join(data, 'cloud.json'))); if (c.keyFile) cloudFiles.push(path.resolve(data, c.keyFile)); } catch { /* (not set up) */ }
+  try { const c = JSON.parse(read(env.BULLIS_CLOUD_FILE || path.join(data, 'cloud.json'))); if (c.keyFile) cloudFiles.push(path.resolve(data, c.keyFile)); } catch {}
   for (const file of cloudFiles) {
     let key;
     try { key = JSON.parse(read(file)); } catch { continue; }
@@ -51,7 +48,6 @@ function ownSecrets(root, { auth = null, env = process.env } = {}) {
   return found.map(([kind, value]) => [kind, String(value || '').trim()]).filter(([, value]) => value.length >= 6);
 }
 
-/** Look through what's being added (commit messages too). → null, or { file, kind }. */
 function scan(patch, secrets) {
   let file = ''; let message = false;
   for (const line of patch.split('\n')) {
@@ -66,7 +62,6 @@ function scan(patch, secrets) {
 
 function checkPaths(entries) {
   for (const [status, file] of entries) {
-    // (data/: only changes to the files already on GitHub, the word lists. Nothing added, nothing removed.)
     if (/^"?data\//i.test(file) && status !== 'M') {
       no(`${file} is in data/ (player data and keys stay on this computer). Only the files already there can change. Add it to .gitignore or move it.`);
     }
@@ -74,13 +69,11 @@ function checkPaths(entries) {
   }
 }
 
-/** Parse (never run) every JavaScript file, exactly as it would be committed. */
 async function checkSyntax(root, tmp, env) {
   const tracked = (await G.git(root, ['ls-files', '-z', '--cached'], { env })).out.split('\0')
     .filter((f) => /\.(js|mjs|cjs)$|^package(-lock)?\.json$/.test(f) && !f.startsWith('node_modules/'));
   const dir = path.join(tmp, 'files');
   await G.git(root, ['checkout-index', '-f', '-z', '--stdin', `--prefix=${dir.replace(/\\/g, '/')}/`], { env, input: `${tracked.join('\0')}\0` });
-  // (package.json here first: Node reads it to run anything in the project, the check included)
   for (const name of tracked.filter((f) => f.endsWith('.json'))) {
     try { JSON.parse(fs.readFileSync(path.join(dir, name), 'utf8').replace(/^\ufeff/, '')); } catch (err) { no(`${name} has a syntax error: ${err.message}`); }
   }
@@ -93,7 +86,6 @@ async function checkSyntax(root, tmp, env) {
 
 const pairs = (text) => text.split('\n').filter((l) => l.includes('\t')).map((l) => { const [s, ...f] = l.split('\t'); return [s[0], f.join('\t')]; });
 
-/** git's words for why it couldn't reach GitHub, as something to do about it. */
 function why(err) {
   if (/could not read (Username|Password)|Authentication failed|terminal prompts disabled|Permission denied|error: 403|Invalid username/i.test(err)) {
     return 'GitHub didn\'t accept this computer\'s sign-in. Run "git push" once in Terminal in the project folder (it can ask you there), then try again.';
@@ -103,9 +95,6 @@ function why(err) {
   return err;
 }
 
-/**
- * Everything but the push. → { nothing: true } | { files: [[status, path]], token, commit, head }. Throws Refused.
- */
 async function prepare(root, opts = {}) {
   const git = (args, o) => G.git(root, args, o);
   const dir = G.gitDir(root);
@@ -135,7 +124,6 @@ async function prepare(root, opts = {}) {
       commit = made.out;
     }
     if (commit === base) return { nothing: true };
-    // (everything that would reach GitHub: commits made earlier and not pushed yet, too)
     const range = `${base}..${commit}`;
     checkPaths(pairs((await git(['log', '-m', '--no-renames', '--name-status', '--format=', range])).out));
     await checkSyntax(root, tmp, env);
@@ -150,7 +138,6 @@ async function prepare(root, opts = {}) {
   }
 }
 
-/** Check again, push, and only then move main here. token: the list the person said yes to. */
 async function push(root, token, opts) {
   const p = await prepare(root, opts);
   if (p.nothing) no('Nothing new to push.');
@@ -159,9 +146,9 @@ async function push(root, token, opts) {
   if (!r.ok) no(why(`${r.out}\n${r.err}`.trim()));
   if (p.commit !== p.head) {
     await G.git(root, ['update-ref', '-m', 'push update', 'refs/heads/main', p.commit, p.head]);
-    await G.git(root, ['reset', '--quiet'], { soft: true }); // (the index catches up: working files aren't touched)
+    await G.git(root, ['reset', '--quiet'], { soft: true });
   }
   return p;
 }
 
-module.exports = { prepare, push, scan, ownSecrets, checkPaths, Refused };
+module.exports = { prepare, push, scan, ownSecrets, checkPaths, why, Refused };

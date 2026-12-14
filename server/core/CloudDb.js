@@ -4,27 +4,16 @@ const crypto = require('crypto');
 const fs = require('fs');
 const path = require('path');
 
-// The online database for cloud-linked accounts (core/CloudSync.js): a Firebase Realtime Database through its REST
-// API, signed in with a service-account key file (a JWT signed here, swapped for a short-lived token; no extra
-// packages). Writes are conditional (ETags: X-Firebase-ETag / if-match), so two servers can't write over each other.
-// Nothing here ever prints the key or a token.
-
 const DATA_DIR = path.join(__dirname, '..', '..', 'data');
 const SCOPES = 'https://www.googleapis.com/auth/userinfo.email https://www.googleapis.com/auth/firebase.database';
-/**
- * A data file override (any BULLIS_…_FILE, or BULLIS_STAFF_LOG; not this feature's own BULLIS_CLOUD_…): someone's
- * running on test data, so cloud sync is off unless BULLIS_CLOUD_FILE is set too.
- */
 const testData = (env) => Object.keys(env).some((k) => env[k] && (k === 'BULLIS_STAFF_LOG' || /^BULLIS_(?!CLOUD_)\w+_FILE$/.test(k)));
 const ROOT = 'bullis';
 
 class CloudError extends Error {
-  /** code: 'key' | 'token' | 'denied' | 'url' | 'network' | 'data' (message: plain words, safe to print). */
   constructor(code, message) { super(message); this.name = 'CloudError'; this.code = code; }
 }
 
 const local = (u) => u.protocol === 'http:' && ['localhost', '127.0.0.1', '[::1]'].includes(u.hostname);
-/** https anywhere, or http on this computer (the test's fake database). */
 function safeUrl(raw, what) {
   let u;
   try { u = new URL(String(raw)); } catch { throw new CloudError('url', `${what} isn't a web address.`); }
@@ -32,11 +21,6 @@ function safeUrl(raw, what) {
   return String(raw).replace(/\/+$/, '');
 }
 
-/**
- * The setup, from data/cloud.json (or BULLIS_CLOUD_FILE): { "databaseURL": "https://…", "keyFile": "cloud-key.json" }
- * (keyFile: next to cloud.json unless it's a full path). → { off: 'test' | 'none' } | { error } | { databaseURL, key,
- * stateFile }.
- */
 function loadConfig(env = process.env) {
   if (!env.BULLIS_CLOUD_FILE && testData(env)) return { off: 'test' };
   const file = env.BULLIS_CLOUD_FILE || path.join(DATA_DIR, 'cloud.json');
@@ -55,7 +39,6 @@ function loadConfig(env = process.env) {
   return { databaseURL, key, stateFile: env.BULLIS_CLOUD_STATE_FILE || path.join(dir, 'cloud-sync.json') };
 }
 
-/** Without an ETag a "conditional" write would overwrite whatever's there: refuse instead. */
 function needTag(etag) {
   if (!etag) throw new CloudError('data', 'The database sent no version tag (ETag), so nothing was written.');
   return etag;
@@ -70,7 +53,6 @@ class CloudDb {
     this._token = null;
     this._until = 0;
     this._asking = null;
-    /** Which database this is (a snapshot from another one is no use). */
     this.id = crypto.createHash('sha256').update(databaseURL).digest('hex').slice(0, 12);
   }
 
@@ -87,7 +69,6 @@ class CloudDb {
     }
   }
 
-  /** A token for the database (kept till just before it runs out). */
   token() {
     if (this._token && Date.now() < this._until) return Promise.resolve(this._token);
     if (!this._asking) this._asking = this._newToken().finally(() => { this._asking = null; });
@@ -121,7 +102,7 @@ class CloudDb {
     if (ifMatch) headers['if-match'] = ifMatch;
     let body;
     if (value !== undefined) { body = JSON.stringify(value); headers['content-type'] = 'application/json'; }
-    const res = await this._fetch(`${this.url}/${ROOT}/${where}.json${shallow ? '?shallow=true' : ''}`, { method, headers, body });
+    const res = await this._fetch(`${this.url}/${ROOT}${where ? `/${where}` : ''}.json${shallow ? '?shallow=true' : ''}`, { method, headers, body });
     if (res.status === 401 && again) { this._token = null; return this._request(method, where, { value, ifMatch, tag, shallow }, false); }
     if (res.status === 412) return res;
     if (res.status === 401 || res.status === 403) throw new CloudError('denied', `The database said no (${res.status}). Is the key from the same Firebase project as the database?`);
@@ -130,20 +111,108 @@ class CloudDb {
     return res;
   }
 
-  /** The value at a path (null: nothing there). */
   async get(where) { return (await this._request('GET', where)).data; }
-  /** Just the names under a path. */
   async keys(where) { return Object.keys((await this._request('GET', where, { shallow: true })).data || {}); }
-  /** → { data, etag }, for a conditional write. */
   async getTagged(where) {
     const r = await this._request('GET', where, { tag: true });
     return { data: r.data, etag: r.etag || (r.data === null ? 'null_etag' : null) };
   }
   async put(where, value) { await this._request('PUT', where, { value }); }
-  /** Only if nobody's changed it since we read it → true; false: read it again. */
   async putIf(where, value, etag) { return (await this._request('PUT', where, { value, ifMatch: needTag(etag) })).status !== 412; }
   async removeIf(where, etag) { return (await this._request('DELETE', where, { ifMatch: needTag(etag) })).status !== 412; }
   async remove(where) { await this._request('DELETE', where); }
+  async all() { return (await this._request('GET', '')).data; }
 }
 
-module.exports = { CloudDb, CloudError, loadConfig };
+const unreadable = () => new CloudError('sealed', 'The shared data here can\'t be read by this copy of the game.');
+
+class SealedDb {
+  constructor(db, epoch, code) {
+    const key = (label) => Buffer.from(crypto.hkdfSync('sha256', Buffer.from(code, 'base64url'), `bullis-${epoch}`, label, 32));
+    Object.assign(this, { raw: db, epoch, sealed: true, vKey: key('value'), nKey: key('name'), mKey: key('mac') });
+  }
+
+  get id() { return this.raw.id; }
+  get url() { return this.raw.url; }
+
+  seal(value, at) {
+    const iv = crypto.randomBytes(12);
+    const c = crypto.createCipheriv('aes-256-gcm', this.vKey, iv);
+    c.setAAD(Buffer.from(`${this.epoch}/${at}`));
+    const body = Buffer.concat([c.update(JSON.stringify(value), 'utf8'), c.final()]);
+    return { e: this.epoch, s: Buffer.concat([iv, c.getAuthTag(), body]).toString('base64') };
+  }
+
+  open(envelope, at) {
+    try {
+      if (!envelope || envelope.e !== this.epoch) return { ok: false };
+      const buf = Buffer.from(envelope.s, 'base64');
+      const d = crypto.createDecipheriv('aes-256-gcm', this.vKey, buf.subarray(0, 12), { authTagLength: 16 });
+      d.setAAD(Buffer.from(`${this.epoch}/${at}`));
+      d.setAuthTag(buf.subarray(12, 28));
+      return { ok: true, value: JSON.parse(Buffer.concat([d.update(buf.subarray(28)), d.final()]).toString('utf8')) };
+    } catch { return { ok: false }; }
+  }
+
+  _tag(name) { return crypto.createHmac('sha256', this.mKey).update(name).digest().subarray(0, 16); }
+
+  name(plain) {
+    const iv = this._tag(plain);
+    const c = crypto.createCipheriv('aes-256-ctr', this.nKey, iv);
+    return Buffer.concat([iv, c.update(plain, 'utf8'), c.final()]).toString('base64url');
+  }
+
+  unname(hidden) {
+    try {
+      const buf = Buffer.from(hidden, 'base64url');
+      const iv = buf.subarray(0, 16);
+      const d = crypto.createDecipheriv('aes-256-ctr', this.nKey, iv);
+      const plain = Buffer.concat([d.update(buf.subarray(16)), d.final()]).toString('utf8');
+      return crypto.timingSafeEqual(this._tag(plain), iv) ? plain : null;
+    } catch { return null; }
+  }
+
+  _where(where) {
+    const [set, key, field] = where.split('/');
+    return { set, key, field, at: key ? `${set}/${key}` : set, path: `e/${this.epoch}/${set}${key ? `/${this.name(key)}` : ''}` };
+  }
+
+  async get(where, { skipBad = false } = {}) {
+    const w = this._where(where);
+    const raw = await this.raw.get(w.path);
+    if (raw === null) return null;
+    if (w.key) {
+      const o = this.open(raw, w.at);
+      if (!o.ok) { if (skipBad) return null; throw unreadable(); }
+      return w.field ? (o.value && o.value[w.field] !== undefined ? o.value[w.field] : null) : o.value;
+    }
+    const out = {};
+    for (const [hidden, v] of Object.entries(typeof raw === 'object' ? raw : { '?': raw })) {
+      const key = this.unname(hidden);
+      const o = key === null ? { ok: false } : this.open(v, `${w.set}/${key}`);
+      if (o.ok) out[key] = o.value; else if (!skipBad) throw unreadable();
+    }
+    return out;
+  }
+
+  async keys(where, { skipBad = false } = {}) {
+    const names = (await this.raw.keys(this._where(where).path)).map((k) => this.unname(k));
+    if (!skipBad && names.includes(null)) throw unreadable();
+    return names.filter((n) => n !== null);
+  }
+
+  async getTagged(where) {
+    const w = this._where(where);
+    const { data, etag } = await this.raw.getTagged(w.path);
+    if (data === null) return { data: null, etag };
+    const o = this.open(data, w.at);
+    return o.ok ? { data: o.value, etag } : { data: null, etag, bad: true };
+  }
+
+  async put(where, value) { const w = this._where(where); await this.raw.put(w.path, this.seal(value, w.at)); }
+  async putIf(where, value, etag) { const w = this._where(where); return this.raw.putIf(w.path, this.seal(value, w.at), etag); }
+  async removeIf(where, etag) { return this.raw.removeIf(this._where(where).path, etag); }
+  async remove(where) { await this.raw.remove(this._where(where).path); }
+}
+
+module.exports = { CloudDb, SealedDb, CloudError, loadConfig };

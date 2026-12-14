@@ -759,7 +759,6 @@ class Granny extends BaseGame {
     };
   }
 
-  // ------------------------------------------------------------------ staff
   staffSummary() {
     const v = this.granny;
     const count = (s) => [...this.players.values()].filter((pl) => pl.status === s).length;
@@ -802,7 +801,7 @@ class Granny extends BaseGame {
         this.emit('scare', {}, pid);
         return { ok: true, message: `😱 Scared ${who.name}` };
       case 'outage':
-        this.outage.staff = this.power; // holding the power off until staff restore it
+        this.outage.staff = this.power;
         this.setPower(!this.power);
         if (this.power) this.outage.next = now + rand(100, 210) * 1000;
         return { ok: true, message: this.power ? '💡 Power restored' : '🔌 Power cut' };

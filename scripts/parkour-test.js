@@ -1,40 +1,6 @@
 #!/usr/bin/env node
 'use strict';
 
-/**
- * 🧗 Parkour practice (Run from Verity) test.
- *
- * In-process (no server, no staff, no sockets: ONLY=MT,LG,AC,LM,PU,FA,LB,PL,LV,RC or all of them by default):
- *   LG  lag: inputs arriving 200–400 ms late and jittering still play and pay exactly; a pause on a moving platform.
- *   MT  money tiers: $1 a jump for 1–9, $2 for 10–19, $3 for 20–29…, paid only by the server's own replay.
- *   AC  anti-cheat: jumping on the spot, back and forth onto a platform you've had, inputs ahead of real time, a run
- *       number that isn't yours, forged positions in the message, skipping ahead: none of them pay.
- *   LM  every staff limit (paid jumps a run / a day, money a run / a day, the knock-off reward and its daily cap),
- *       closing parkour (everyone out, runs saved, no one in) and opening it again.
- *   PU  punching: in reach and in front knocks; behind or too far doesn't; a knock-off pays the puncher $10 and tells
- *       everyone "Sam knocked Alex off!".
- *   FA  falling: the ground ends the run (score, money, best) and Play again starts from the start.
- *   FL  staff flight: refused for non-staff (pk:fly and forged flying frames), staff fly fast far down the course and
- *       back (the course made as they go), hover, no death at the floor, no pay / best / board / daily counts after
- *       flying, flight off over nothing falls, punches don't knock a flyer, no knock-off rewards from a flown run.
- *   LB  the leaderboard: kept in the file (a new server reads it back), in order, the staff reset (with a backup),
- *       and an account made from this browser takes its best along.
- *   PL  pulled into a round: the room's countdown (a 3 s warning, the run saved, out), a cancelled countdown, back
- *       in a round you're still in; out of the round (eaten) you can practise.
- *   LV  leaving and rejoining: leaving the room, disconnecting, a second tab, joining again.
- *   RC  the course: every jump can be made, with the real moves (a careful bot, from a standstill, every moving
- *       platform at several moments), thousands of platforms on several courses; and a bot runs hundreds without
- *       stopping. Also: it starts easy (wide and close) and gets harder.
- *
- * Against a running TEST server (S): URL=http://localhost:3145 STAFF_KEY=<that server's key> ONLY=S
- *   S   real sockets: the public instance (a bot jumps, real money arrives), a room's instance and its round pulling
- *       you in, staff limits / closing / reset from the staff socket, two players seeing each other.
- *   SI  every sign-in kind (guest, account, reconnect, second tab, staff key, staff + account): pk:join's `me` is the
- *       id the server runs you under, and never among the others the browser draws; staff flight over real sockets
- *       (others see it, a guest's flying frames are refused). Makes throwaway accounts: a test server only.
- * STAFF_KEY must be given for S and SI (this never reads a key file).
- */
-
 const path = require('path');
 const fs = require('fs');
 const os = require('os');
@@ -326,7 +292,6 @@ async function inProcess() {
       }
       return false;
     };
-    // non-staff: refused, and flying frames don't fly
     {
       const { pk } = world();
       const a = sock('ann', 'Ann'); const j = pk.enter(a, {}, 1_000_000);
@@ -339,7 +304,6 @@ async function inProcess() {
       check(a.got('pk:nofly').length === 1, 'their browser is told once (pk:nofly)');
       check(!A || !A.run || !A.run.flew, 'and the run isn\'t marked as flown');
     }
-    // staff: fly far, fast, forwards and back, down to the ground and back up; nothing pays
     {
       const { pk, wallet } = world();
       const a = sock('sky', 'Sky'); a.data.profile.staff = true;
@@ -398,7 +362,6 @@ async function inProcess() {
       T.fresh(); T.play(2);
       check(ag.ok && !pk.bySocket.get(a.id).run.flew && (wallet.bal.sky || 0) > paid0, 'Play again: a normal run, paid again');
     }
-    // punches: a flying staff member isn't knocked; no knock-off reward either way from a flown run
     {
       const { pk, wallet } = world();
       const a = sock('ann', 'Ann'); const s = sock('sky', 'Sky'); s.data.profile.staff = true;
@@ -408,13 +371,11 @@ async function inProcess() {
       Object.assign(A.s, { x: 0, z: -1, yaw: -Math.PI / 2 }); Object.assign(S.s, { x: 1.2, z: -1, y: 0.05 });
       pk.punch(a, 1_002_000);
       check(!S.hit && S.s.fly === 1 && Math.abs(S.s.vx) < 1, 'a flying staff member: punches don\'t knock them');
-      // staff (flown run) knocks Ann off: no reward
       Object.assign(S.s, { x: 1.0, z: -1, y: 0, yaw: -Math.PI / 2 }); Object.assign(A.s, { x: 2.2, z: -1, y: 0, g: 0 });
       pk.punch(s, 1_003_000);
       const TA = runner(pk, a); TA.now = 1_003_000; TA.local = E.copyState(A.s); TA.idle(30, [0, 0, Math.PI, 0]);
       const ea = a.got('pk:ended').slice(-1)[0];
       check(ea && ea.reason === 'fell' && !wallet.bal.sky, `a flown run knocks someone off: no reward ($${wallet.bal.sky || 0})`);
-      // Ann knocks off a staff member whose run flew (flight now off): no reward for her
       pk.again(a, 1_010_000); TS.idle(1, [0, 0, Math.PI, 0, 0]);
       const A2 = pk.bySocket.get(a.id);
       Object.assign(A2.s, { x: 1.0, z: -1, y: 0, g: 0, yaw: -Math.PI / 2 }); Object.assign(S.s, { x: 2.2, z: -1, y: 0, g: 0, vx: 0, vy: 0, vz: 0, fly: 0 });
@@ -630,7 +591,6 @@ async function sockets() {
   const want = (() => { let t = 0; for (let n = 1; n <= 12; n++) t += E.payFor(n); return t; })();
   check(await waitFor(() => ann.wallet && (ann.wallet.money || 0) - w0 >= want), `real wallet money: +$${ann.wallet ? (ann.wallet.money || 0) - w0 : '?'} (want ≥ $${want})`);
   check(ben.got('pk:tick').some((t) => t.r.some((x) => x[0] === ann.id && x[3] > 10)), 'Ben sees Ann moving along (pk:tick)');
-  // staff: a limit, closing, reset
   await set('set', { limits: { runJumps: 1 } });
   const ag = await ann.req('pk:again', {});
   check(ag.ok && ag.st.n === 0, 'Play again (a socket)');
@@ -661,11 +621,6 @@ async function sockets() {
   for (const c of [ann, ben, sky]) { c.socket.emit('room:leave'); c.socket.close(); }
 }
 
-/**
- * SI (a test server): who "you" are in parkour, for every kind of sign-in, and staff flight over real sockets.
- * The browser draws everyone in pk:players / pk:tick except pk:join's `me`; that has to be the id the server runs you
- * under (an account's id when signed in: not the browser's own id; the "out of body" bug was that mix-up).
- */
 async function signIns() {
   if (!STAFF_KEY) { console.log('❌ SI needs URL and STAFF_KEY (a test server\'s throwaway key)'); fails++; return; }
   console.log('\n— SI sign-in kinds and your own id; staff flight over sockets');
@@ -703,7 +658,6 @@ async function signIns() {
   const base = (k) => `pkid${k}${tag}`.padEnd(16, 'x');
   // guest
   const g = await open(base('g')); sockets.push(g); await mine(g, 'guest'); g.socket.emit('pk:leave');
-  // a signed-in account (made on this test server only)
   const pw = `T${crypto.randomBytes(9).toString('hex')}9a`;
   const a = await open(base('a')); sockets.push(a);
   const made = await a.req('account:create', { username: `pk${tag}`.slice(0, 16), password: pw });
@@ -713,7 +667,6 @@ async function signIns() {
   const ha = await mine(a, 'account');
   check(ha.fly === false, 'account (not staff): no flight offered');
   check((await a.req('pk:fly', { on: true })).ok === false, 'account (not staff): pk:fly refused');
-  // reconnect (a new socket, the same browser and account)
   a.socket.close();
   const a2 = await open(base('a'), { account: made.token }); sockets.push(a2);
   check(a2.prof.profile.id === a.prof.profile.id, 'reconnected: the same account id');
@@ -722,7 +675,6 @@ async function signIns() {
   const a3 = await open(base('a'), { account: made.token }); sockets.push(a3);
   await mine(a3, 'account, second tab');
   check(await waitFor(() => a2.got('pk:kicked').some((k) => k.reason === 'otherTab')), 'the first tab is told it moved to the other tab');
-  // staff (the test key), then staff + account
   const st = await open(base('s'), { staff: true }); sockets.push(st);
   const hs = await mine(st, 'staff key');
   check(hs.fly === true, 'staff: flight offered (the server\'s say)');
@@ -731,7 +683,6 @@ async function signIns() {
   sa.prof = await sa.req('profile:set', { id: sa.base, name: 'Pk', avatar: '🦊', color: '#ff5d5d' });
   check(made2.ok && sa.prof.profile.id !== sa.base, 'staff + account: known by the account id');
   const hsa = await mine(sa, 'staff key + account');
-  // flight over real sockets: a guest watching sees the staff member fly
   const w = await open(base('w')); sockets.push(w); const hw = await w.req('pk:join', {});
   check(hw.ok && hw.fly === false, 'a guest: no flight offered');
   check((await sa.req('pk:fly', { on: true })).ok, 'staff: pk:fly on');

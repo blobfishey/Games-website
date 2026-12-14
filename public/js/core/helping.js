@@ -1,18 +1,3 @@
-// Helper computers (prompt 26; the server's half is server/core/Helping.js). A fast computer draws a slow one's 3D
-// view in a hidden frame and streams it to it as video, straight across the local network (WebRTC: no outside
-// servers of any kind). This file is both halves in the browser:
-//
-// - Helping: asked once whether this computer may help ("Your computer is fast…"), remembered. While it's carrying
-//   someone: a hidden frame each (/draw: public/js/draw.js), a small "🖥️ Helping 2 players · Stop" badge, and its own
-//   frame rate sent to the server, which hands players off before this computer's own game suffers.
-// - Being helped: the stream (HelpedView): the video, the data channel the game sends its camera down, and the
-//   delay, measured from a key press's camera to the frame showing it (the helper writes which camera it drew in a
-//   strip of blocks along the bottom of each frame, read back here). Too slow (over 120 ms for 3 s), a stutter, or
-//   the helper gone: it falls back, and the game draws for itself again. Turn it off any time (the game's settings).
-// Which computers are helping whom is for staff only: the staff panel's 🖥️ Computers tab (views/staffComputers.js).
-//
-// Games use ctx.help (gameHost.js): view() → the stream for this player (or null), onView(fn).
-
 import { net, store } from './net.js';
 import { h, add, clear, modal, toast } from './ui.js';
 import { current as powerNow, ready as powerReady } from './power.js';

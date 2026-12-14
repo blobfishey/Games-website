@@ -1,12 +1,3 @@
-// Run from Verity — your missions in a round (the list, the reward table: engine/missions.js; the server counts them:
-// server/games/runfromverity/missions.js). Only shows what the server says: the three in the Tab panel ("Who's left
-// (hold)", hud.js renderList), a small toast when one moves on, and a celebration when one's finished mid-round (the
-// money counting up, a chime). One finished as the round ends is celebrated on the lobby's card (lobby.js).
-//
-// state.missions: { list: [{ id, p, best? }], off?: 1 (staff stepped in: nothing more counts), half?: 1 (on your own
-// with bots: everything counts half) }. Events: mission { id, p, n, by }, missionDone { id, reward, next, missions },
-// missions (the new three: a swap, or staff), missionsOff.
-
 import { MISSION, TIERS, progressText, rewardOf } from './engine/missions.js';
 
 export const MissionFxMixin = {

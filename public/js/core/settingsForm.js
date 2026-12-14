@@ -1,13 +1,6 @@
 // Renders a game's `meta.settings` schema as a form. Games get this for free.
 import { h } from './ui.js';
 
-/**
- * @param {object[]} schema
- * @param {object} values
- * @param {{ editable: boolean, onChange: (key, value) => void, unbounded?: boolean }} opts
- *   unbounded (staff): numbers accept any value — no min/max, no rounding.
- * @returns {{ el: HTMLElement, update(values): void }}
- */
 export function settingsForm(schema, values, { editable, onChange, unbounded = false, idPrefix = 'set' }) {
   const setters = {};
   const el = h('div.settings-form');

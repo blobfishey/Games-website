@@ -1,57 +1,5 @@
 'use strict';
 
-/**
- * Run from Verity — the hiders' abilities (mixed into the game class: `this` is the game). "Abilities" on the screen;
- * GEAR in the code (ABILITY is his). What each one is and its numbers: public/games/runfromverity/engine/gear.js
- * (`this.GR`), shared with the browsers. Everything's decided here: the browsers only show it (gearfx.js, hacker.js).
- *
- * Each hider has one (`h.gear`, what they picked in the armory's `ability` slot; a bot, one at random), and its state
- * (`h.gs`): n (charges: flashbangs left, a shield that isn't broken, the laptop or invisibility not used yet on this
- * floor), cd (a cooldown: quick reload, the next flashbang), on (night vision on, the shield up), at (when it went
- * up), until (invisible till), box (the parcel they're in), hack ({ at, from }: the laptop's open).
- *
- * The rules, and the owner's calls where they didn't say (README, handoff):
- * - Bullet Excess: an ammo box gives ×1.5 (pickup in index.js); you start with 60% of the spare rounds (arm, giveGear).
- * - Quick Reload: the ability key fills the magazine from the spare rounds at once; 40 s cooldown.
- * - Silencer: the shot never reaches any Verity (no 'shot' to their browsers, no gunshot alert, no lead for the bot,
- *   no 'by' on the hit); hiders still hear it, quietly. The cost: no piercing (shoot in index.js).
- * - Night vision: on and off (N, or the ability key); the battery's in the browser (×2 the flashlight's drain). The
- *   server only knows it's on (the goggles glow on you for everyone).
- * - Verity 2: into any empty parcel within reach and out again (the ability key). Inside, no Verity's browser or bot
- *   knows where you are (hiddenFrom); he finds out by tearing it open (a click on it, vOpenParcel), and you tumble out
- *   at his feet, dazed a moment, and nobody can take you for 3 s (`safe`). Shot, blown up, crushed or folded away, you just come out. A parcel with someone in it takes
- *   nobody else. His Sense still shows you, and staying put too long still gives you away.
- * - Flashbangs: three a run, thrown like TNT. Anyone with it in view and facing it (or right by it) goes white: a
- *   hider 5 s, a Verity 8.5 s, half as long if it's only close. Bots too. The bang is an alert where it went off.
- * - Hacker Laptop: hold the ability key: you're stuck at it, and he's told roughly where (an 8 m alert) (walk off and it shuts; grabbed, swatted or knocked silly,
- *   it shuts; and again every 5 s while it's open). At least 10 s, then: every light on for 40 s (blackouts, Lights Out and
- *   his flickers too), or one breaker all the way on (GEAR.hacker.part: 1, an override he can smash at once; less, part of the way) (floor 1, or the classic round); floor 2: lights, or every loose part shows for 30 s; floor 3 (or a
- *   vault with its switches still off): lights, or the vault's switches show for 30 s (switching them stays a team
- *   job). One hack a floor between all of them (`hackedBy`). He's told what was hacked, never where from; a breaker
- *   hacked all the way on (`b.hacked`) is an override he can smash at once, his cooldown and the first 30 s or not.
- * - Riot Shield: up/down with the ability key (0.35 s). Up: slower, no running, no shooting or TNT. The first grab
- *   while it's up breaks it: he's thrown back 1.5 m and stunned 1 s, you're winded (dazed 0.9 s), and you can't be
- *   taken for 0.5 s. His swat
- *   knocks it down (not broken). Obesity landing on you breaks it (you live, dazed). TNT and the nuke go round it. One
- *   a run (a broken one stays broken up the floors).
- * - Invisibility: 7 s, once a floor. Veritys don't see you (a shimmer within 3.5 m); the bot still hears your
- *   footsteps and knows you're there within 3 m. Shooting or throwing ends it; so does being grabbed. His Sense shows you.
- * - Barricade Kit: blocks you put down (`b.kit`) take him ×3 as long to tear through (startBreak in index.js); you start
- *   with one block fewer (swapping to it or off it while you hide takes it or gives it back).
- * - Motion Tracker: on by itself (the ability key switches it off and on). Every 15 s it sweeps: any of him (and the
- *   Lord's copies) up and about within 20 m shows on their screen for 3 s ('track'), through walls. Each sweep
- *   beeps: any of him within 14 m gets an alert where they are (a lead for the bot).
- * - Med Kit: reviving takes half as long (index.js); once a floor, their ability key gets them up at once from his
- *   swat (once they've landed), and his swat's safety ends with it (he can take them straight away).
- * - Noisemaker: two a floor, thrown like a flashbang. A second after it lands, 8 s of running and gunshots: every 1.6 s
- *   a gunshot alert where it is (with the thrower's name, as a real one would have) and a step lead for the bot. Any of
- *   him within 2.5 m crushes it. His browser sees it land (not who threw it, or from where).
- * - Toolkit: breakers (held or the lever job), fixes, the vault's switches and door, prying and fitting go ×1.6
- *   (index.js, parts.js: `workMul`). While they're at it, every 2 s any of him within 18 m hears it (an alert).
- * - Adrenaline Shot: once a floor, 6 s of running ×1.3 with no stamina used, then 8 s of crash (×0.6, no running). The
- *   speed is the browser's (hider.js), like the shield's; the server's move check already allows it.
- */
-
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const round2 = (n) => Math.round(n * 100) / 100;
 const pick = (a) => a[Math.floor(Math.random() * a.length)];
@@ -99,7 +47,6 @@ const GearMixin = {
     return { n, cd: 0, on: id === 'tracker', at: 0, until: 0, box: null, hack: null, rush: 0, crash: 0 }; // (the tracker starts switched on)
   },
 
-  /** Give someone an ability (the armory's, a staff gift for this round), charged up. */
   giveGear(h, id, quiet = false) {
     const was = h.gs ? h.gear : null;
     if (h.gs) { this.endGear(h, 'swap'); }

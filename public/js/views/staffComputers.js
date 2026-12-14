@@ -1,10 +1,3 @@
-// The staff panel's 🖥️ Computers tab (prompt 26, helper computers; the server's half: server/core/Helping.js). Staff
-// only: every room whose game uses helpers, each computer in it (its power, whether its player agreed to help, the
-// staff's settings for it), and a diagram of who's drawing for whom (a line from each helper to each player it
-// carries: connecting, streaming with the delay and quality, or fell back and why). Helper tabs that aren't in any
-// room are listed too, so staff can send one where it's needed. Live: the server pushes `help:all` to the staff room
-// on every change (and it's asked again every few seconds, for people joining and leaving). Players never see this.
-
 import { h, add, clear, toast } from '../core/ui.js';
 import { net } from '../core/net.js';
 import { staff, busy, ask, helpRoomControls, helperMenu } from './staffKit.js';
@@ -22,12 +15,11 @@ const svg = (tag, attrs = {}, ...kids) => {
 const short = (s, n) => (s.length > n ? `${s.slice(0, n - 1)}…` : s);
 const tierText = (c) => (c.tier ? `${TIER[c.tier]} · ${c.score}` : 'not measured yet');
 
-/** The tab: fills `root`, returns a stop function (listeners and the timer). */
 export function computersTab(root) {
   let view = null;
   const live = h('div.staffcomp');
   const draw = () => {
-    if (!view || busy()) return; // (a staff menu or question's open: not under their mouse)
+    if (!view || busy()) return;
     clear(live);
     const rooms = view.rooms;
     const comps = rooms.flatMap((r) => r.computers).concat(view.free);
@@ -55,7 +47,6 @@ export function computersTab(root) {
   return () => { if (typeof off === 'function') off(); else net.socket.off('help:all'); clearInterval(timer); };
 }
 
-/** One room: its switch, the diagram, and every computer with its numbers and the ⋯ staff menu. */
 function roomCard(v) {
   const card = h('div.card.card-pad.staffcomp-room');
   add(card,
@@ -69,7 +60,6 @@ function roomCard(v) {
   card.append(diagram(v));
   const list = h('div.comp-list.staffcomp-list');
   for (const c of v.computers) list.append(row(v, c));
-  // links from a computer that's gone
   for (const l of v.links.filter((x) => !v.computers.some((c) => c.id === x.from))) {
     list.append(h(`div.comp-link.s-${l.state.replace(/ /g, '-')}`, h('b', l.fromName), h('span.comp-arrow', ' ➜ '), h('b', l.toName), ' ', STATE[l.state] || l.state, l.why ? ` · ${l.why}` : '', l.ago != null ? ` (${l.ago}s ago)` : ''));
   }
@@ -77,7 +67,6 @@ function roomCard(v) {
   return card;
 }
 
-/** Helpers on the left, everyone else on the right, a line for each link (ended ones dashed, for a minute). */
 function diagram(v) {
   const isHelper = (c) => c.helping > 0 || v.links.some((l) => l.from === c.id) || (c.agreed && c.can && !c.struggling);
   const left = v.computers.filter(isHelper);
@@ -91,7 +80,6 @@ function diagram(v) {
   s.append(
     svg('text', { x: 8, y: 14, class: 'sc-col' }, 'CAN HELP / HELPING'),
     svg('text', { x: W - 8, y: 14, class: 'sc-col', 'text-anchor': 'end' }, 'PLAYING ON THEIR OWN / HELPED'));
-  // the lines first (under the boxes)
   const byTarget = new Map();
   for (const l of v.links) {
     const a = pos.get(l.from); const b = v.computers.find((c) => c.playerId === l.to && !c.tab);
@@ -121,7 +109,6 @@ function diagram(v) {
   return h('div.staffcomp-diagram', s);
 }
 
-/** A computer's row: name, tier, its numbers, the ⋯ menu, and its links with a Stop each. */
 function row(v, c) {
   const bar = h('div.comp-bar', h('div.comp-bar-fill', { style: { width: `${Math.round(c.bar * 100)}%` } }));
   return h(`div.comp-row${c.struggling ? '.slow' : ''}`,
@@ -142,7 +129,6 @@ function row(v, c) {
       !l.ago && l.state !== 'fell back' && h('button.btn.btn-sm.btn-ghost', { onclick: () => staff.room(v.code, 'helpStop', { link: l.id }) }, 'Stop'))));
 }
 
-/** Helper tabs whose player isn't in any room: send one to a room (trusted, since it isn't on anyone's side there). */
 function freeCard(free, rooms) {
   const card = h('div.card.card-pad.staffcomp-room', h('div.staffcomp-head', h('h3', '🪟 Helper tabs not in a room')));
   const list = h('div.comp-list.staffcomp-list');

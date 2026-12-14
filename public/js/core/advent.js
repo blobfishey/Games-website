@@ -1,16 +1,7 @@
-// 🎄 The Christmas advent calendar, the light part that's always loaded: what's waiting (the server says: core/Advent.js),
-// the buttons (home page, Run from Verity's lobby) with their badge, and opening it by itself once a day when a gift is
-// waiting: signed-in accounts only, on the home page or in a Run from Verity lobby, never over a round, practice or
-// anything else that's open.
-//
-// The calendar's frame is here too, so it's on screen the moment it's asked for, with its ✕, Escape and a watchdog: the
-// calendar itself (views/adventCalendar.js) and the server's answer load into it. Whatever fails or never answers, the
-// frame says so, offers Try again, and closes.
-
 import { net, store } from './net.js';
 import { h } from './ui.js';
 
-const SEEN = 'bullis.advent.seen'; // (the last day it was shown to this account on this browser)
+const SEEN = 'bullis.advent.seen';
 const ASK_MS = 6000; // (one request to the server)
 const POP_RETRY_MS = 60_000; // (it didn't come up, or was closed while loading: not again straight away)
 
@@ -52,7 +43,6 @@ function refresh() {
   return pending;
 }
 
-/** Is what we hold about whoever's signed in now? */
 const mine = () => Boolean(state) && (state.account || null) === ((store.state.account && store.state.account.name) || null);
 
 // ---------------------------------------------------------------- the buttons
@@ -153,7 +143,6 @@ function makeFrame(onClosed) {
       bulbs(18));
   }
 
-  // (a sign-in box over it takes the keys; an empty or hidden leftover there doesn't)
   const modalUp = () => [...document.querySelectorAll('#modal-root > *')].some((el) => el.getClientRects().length > 0);
   function onKey(e) {
     if (modalUp()) return;
@@ -289,7 +278,7 @@ function watchRoom(r) {
 export function initAdvent(options = {}) {
   deps = options;
   net.socket.on('disconnect', () => { ready = false; });
-  store.on('identifiedAt', () => { // (signed in or out, or reconnected: someone else's doors, maybe)
+  store.on('identifiedAt', () => {
     ready = true;
     askedAt = 0;
     for (const resolve of readyWaiters) resolve();

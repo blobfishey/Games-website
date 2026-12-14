@@ -1,17 +1,12 @@
 'use strict';
 
-// What `npm start` and `npm run share` run: starts server/index.js, and starts it again when it asks to (a push
-// update: server/core/Updater.js). If a new version won't start, it goes back to the one before.
-// This file and git.js are loaded once, so a change to them needs a manual restart (Ctrl+C, npm start). Keep it small.
-
 const path = require('path');
 const { spawn } = require('child_process');
 const G = require('./git');
 
 const ROOT = path.resolve(process.env.BULLIS_REPO_DIR || path.join(__dirname, '..'));
-const RESTART = 75; // the server's exit codes
+const RESTART = 75;
 const PORT_BUSY = 76;
-// a new version counts as good once it has run this long; one that isn't listening by READY_MS never will be
 const HEALTH_MS = Number(process.env.BULLIS_UPDATE_HEALTH_MS) || 30_000;
 const READY_MS = Number(process.env.BULLIS_UPDATE_READY_MS) || 180_000;
 
@@ -23,7 +18,6 @@ let stopping = 0;
 const say = (text) => console.log(`  ⬆️  ${text}`);
 const short = (sha) => String(sha).slice(0, 7);
 
-/** Run the server until it exits. update: it's a new version, on trial. → { code, ready, proven, restart } */
 function serve(update) {
   return new Promise((resolve) => {
     const out = { ready: false, proven: false, restart: null };
@@ -43,11 +37,10 @@ function serve(update) {
   });
 }
 
-/** Fast-forward to the fetched commit (the server has checked it can). → the update on trial, or null. */
 async function install(to) {
   const config = G.readConfig(ROOT);
   const from = G.headSha(ROOT);
-  if (config.error || config.publish || !from) return null; // (the computer that pushes never pulls)
+  if (config.error || config.publish || !from) return null;
   const update = { from, to };
   G.writeState(ROOT, { pending: update, note: null });
   say(`Installing version ${short(to)}…`);
@@ -56,7 +49,7 @@ async function install(to) {
     if (await G.packagesChanged(ROOT, from, to)) { say('Installing packages (npm install)…'); await G.npmInstall(ROOT); }
     return update;
   } catch (err) {
-    if (stopping) return null; // (Ctrl+C part way: the next start finishes it)
+    if (stopping) return null;
     if (G.headSha(ROOT) !== from) await G.rollBack(ROOT, from).then(() => G.npmInstall(ROOT)).catch((e) => say(e.message));
     const note = `Version ${short(to)} didn't install: ${err.message}`;
     G.writeState(ROOT, { pending: null, note, hold: { sha: to, until: Date.now() + 30 * 60_000 } });
@@ -78,7 +71,6 @@ async function undo({ from, to }) {
   say(note);
 }
 
-/** An update that was cut off before it proved itself (Ctrl+C, the computer shut down). */
 async function unfinished() {
   const update = G.readState(ROOT).pending;
   if (!update) return null;
@@ -97,7 +89,7 @@ async function main() {
     if (r.ready) undone = null;
     if (stopping) break;
     if (r.code === RESTART) {
-      if (update) G.writeState(ROOT, { pending: null, hold: null, note: null }); // (it ran well enough to ask)
+      if (update) G.writeState(ROOT, { pending: null, hold: null, note: null });
       if (r.restart && r.restart.tunnel) env.BULLIS_TUNNEL = r.restart.tunnel;
       update = r.restart && r.restart.to ? await install(r.restart.to) : null;
       continue;
@@ -108,19 +100,16 @@ async function main() {
       update = null;
       continue;
     }
-    // (the version before doesn't start either: it wasn't the update's fault)
     if (undone) G.writeState(ROOT, { bad: (G.readState(ROOT).bad || []).filter((s) => s !== undone) });
     process.exit(r.code);
   }
   process.exit(0);
 }
 
-// Ctrl+C and friends: the server saves and exits, then this does. (A message, not a kill: on Windows a kill can't be
-// caught, so nothing would be saved. If this process is killed outright, the server notices and stops by itself.)
 function stop() {
-  if (stopping) { if (Date.now() - stopping > 2000 && child) child.kill('SIGKILL'); return; } // (a second Ctrl+C: now)
+  if (stopping) { if (Date.now() - stopping > 2000 && child) child.kill('SIGKILL'); return; }
   stopping = Date.now();
-  if (!child) return; // (mid-install: it finishes, then nothing is started)
+  if (!child) return;
   child.send({ type: 'stop' }, () => {});
   setTimeout(() => child && child.kill('SIGKILL'), 10_000).unref();
 }

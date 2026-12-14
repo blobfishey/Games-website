@@ -6,27 +6,6 @@ const { spawn, spawnSync } = require('child_process');
 
 const CONFIG_FILE = path.join(__dirname, '..', '..', 'data', 'config.json');
 
-/**
- * The internet link (optional): a tunnel to this server, for people whose devices can't reach it over the Wi-Fi
- * (a guest or BYOD network that's walled off from the main one, a VPN, a web filter, a Mac browser without Local
- * Network access, a phone on mobile data). It's https, so browsers that insist on https are happy too. Anyone with
- * the link can join while it's on. Turn it on with `npm run share` (BULLIS_TUNNEL=1) or from the staff panel.
- *
- * Two providers (data/config.json → "tunnel": { … }, re-read every time it starts; or the env vars):
- *
- *  - Cloudflare (cloudflared; used when it's installed, unless provider says otherwise). No "you are about to
- *    visit" page.
- *      · No setup: a quick tunnel, a new https://four-random-words.trycloudflare.com each time.
- *      · Your own domain (short, never changes): a named tunnel. With the domain on Cloudflare, once:
- *          cloudflared tunnel login; cloudflared tunnel create bullis; cloudflared tunnel route dns bullis play.example.com
- *        then "tunnel": { "cloudflareTunnel": "bullis", "url": "https://play.example.com" }.
- *  - ngrok (provider "ngrok"): needs a free account token (ngrok config add-authtoken …). Free accounts get one
- *    fixed domain (dashboard → Domains): "tunnel": { "provider": "ngrok", "ngrokDomain": "your-name.ngrok-free.app" }.
- *    Free ngrok shows its "you are about to visit" page once per browser; paid plans don't.
- *
- * onChange(tunnel) runs whenever its state changes: tunnel.state 'off' | 'starting' | 'on' | 'error', tunnel.url
- * (when on), tunnel.error (a sentence a person can act on), tunnel.provider.
- */
 class Tunnel {
   constructor(port, onChange = () => {}) {
     this.port = port;
@@ -43,10 +22,9 @@ class Tunnel {
     return { state: this.state, url: this.url, error: this.error, provider: this.provider };
   }
 
-  /** Which provider, and how to run it. */
   plan() {
     let cfg = {};
-    try { cfg = JSON.parse(fs.readFileSync(CONFIG_FILE, 'utf8')).tunnel || {}; } catch { /* (no config: the defaults) */ }
+    try { cfg = JSON.parse(fs.readFileSync(CONFIG_FILE, 'utf8')).tunnel || {}; } catch {}
     const env = process.env;
     const cloudflared = env.BULLIS_CLOUDFLARED || 'cloudflared';
     const ngrok = env.BULLIS_NGROK || 'ngrok';
@@ -87,7 +65,6 @@ class Tunnel {
         else if (j.lvl === 'eror' || j.lvl === 'crit') lastErr = String(j.err || j.msg || '');
         return;
       }
-      // cloudflared: a quick tunnel prints its address; a named one says it's connected
       const m = line.match(/https:\/\/[a-z0-9-]+\.trycloudflare\.com/);
       if (m && !p.fixed) this.up(m[0]);
       else if (p.fixed && /Registered tunnel connection/i.test(line)) this.up(p.fixed);
@@ -108,7 +85,7 @@ class Tunnel {
       const what = p.provider === 'ngrok' ? 'ngrok' : 'cloudflared';
       this.set('error', null, err.code === 'ENOENT' ? `${what} isn't installed on this computer (brew install ${what}).` : err.message);
     });
-    proc.on('close', () => { // (after its output's all in)
+    proc.on('close', () => {
       if (this.proc !== proc) return;
       this.proc = null;
       clearTimeout(this.timer);
@@ -139,7 +116,6 @@ class Tunnel {
   }
 }
 
-/** The providers' errors, as something to do about them. */
 function friendly(msg) {
   if (!msg) return '';
   if (/authtoken|ERR_NGROK_4018|authentication failed|verified account/i.test(msg)) {

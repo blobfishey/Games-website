@@ -1,11 +1,6 @@
 #!/usr/bin/env node
 'use strict';
 
-/**
- * Bullis Craft server test: ops, TNT chain, commands, staff actions, combat relays, redstone ids, saving/loading worlds.
- * Start a server first (URL / STAFF_KEY env to override), then: node scripts/craft-test.js
- */
-
 const fs = require('fs');
 const path = require('path');
 const { io } = require('socket.io-client');
@@ -124,7 +119,6 @@ async function client(name) {
   const booms = ann.ev('op').filter((e) => e.payload.op.t === 'boom');
   assert(booms.length === 2, `TNT exploded and chained (${booms.length} explosions)`);
 
-  // staff actions
   const sky = await client('Sky');
   await sky.req('auth:staffKey', { key: STAFF_KEY });
   await sky.req('profile:set', { id: sky.id, name: 'Sky', avatar: '🦊', color: '#ff5d5d' });

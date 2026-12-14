@@ -1,13 +1,3 @@
-// Run from Verity — holiday gun skins (the advent calendar: server/core/Advent.js). Looks only: a skin changes paint,
-// a few small trimmings and the colours of its gun's effects (skinfx.js, flamefx.js), never a number the game uses.
-// What's won and what's on is kept per account (wallet entry `skins.runfromverity[gun] = { id, on, at }`); a skin is
-// drawn only while it's on and the gun is theirs (server/games/runfromverity/skins.js), and other people's browsers are
-// told with `sk` in the snapshot and on the shot, rocket and flame events.
-//
-// The paint: every mesh made of the gun's own body materials gets a skin material instead, its texture laid over the
-// whole gun from where each point sits in it (so stripes wrap round it like a candy cane, whatever the piece). Nothing
-// glows (a lit gun would give its holder away in the dark) and the trimmings stay close to the gun's own shape.
-
 export const SKINS = {
   carbine: { id: 'candy', name: 'Candy Cane', icon: '🍬', gunName: 'Laser Carbine', desc: 'Red and white stripes, a red and green laser, and a festive sparkle where your shots land.' },
   rpg: { id: 'present', name: 'Wrapped Present', icon: '🎁', gunName: 'Rocket Launcher', desc: 'Wrapping paper, a ribbon and a bow. Your rockets leave a sparkly trail and go off in confetti.' },

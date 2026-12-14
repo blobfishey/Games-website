@@ -1,5 +1,3 @@
-// Persistent player identity, kept in this browser's localStorage.
-
 const KEY = 'bullis.profile';
 const ADJ = ['Swift', 'Clever', 'Mighty', 'Sneaky', 'Jolly', 'Turbo', 'Cosmic', 'Sly', 'Brave', 'Witty', 'Zippy', 'Lucky'];
 const NOUN = ['Otter', 'Falcon', 'Panda', 'Badger', 'Lynx', 'Comet', 'Wombat', 'Koala', 'Gecko', 'Moose', 'Yak', 'Narwhal'];
@@ -13,7 +11,7 @@ const pick = (a) => a[Math.floor(Math.random() * a.length)];
 
 export function loadProfile(avatars = [], colors = []) {
   let p = null;
-  try { p = JSON.parse(localStorage.getItem(KEY)); } catch { /* ignore */ }
+  try { p = JSON.parse(localStorage.getItem(KEY)); } catch {}
   if (!p || typeof p.id !== 'string' || p.id.length < 12) {
     p = {
       id: randomId(),
@@ -30,5 +28,5 @@ export function loadProfile(avatars = [], colors = []) {
 }
 
 export function saveProfile(p) {
-  try { localStorage.setItem(KEY, JSON.stringify(p)); } catch { /* ignore */ }
+  try { localStorage.setItem(KEY, JSON.stringify(p)); } catch {}
 }

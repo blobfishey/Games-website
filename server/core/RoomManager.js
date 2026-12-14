@@ -7,17 +7,16 @@ const Power = require('./Power');
 const Helping = require('./Helping');
 const { Lag } = require('./Lag');
 const Season = require('./Season');
+const Lock = require('./Lock');
 const { randomId, randomCode, cleanText, clamp, AVATARS, COLORS, pick } = require('./utils');
 
 const LOBBY_CHANNEL = 'lobby';
 const ACTION_RATE = { windowMs: 1000, max: 40 };
 
-/**
- * Wires Socket.IO to rooms. Everything game-agnostic lives here and in Room;
- * games never touch sockets directly.
- */
 class RoomManager {
-  constructor({ io, registry, stats, wallet = null, auth, accounts = null, moderation, lanOrigin = null, network = {} }) {
+  constructor({ io, registry, stats, wallet = null, auth, accounts = null, moderation, lanOrigin = null, network = {}, lock = null }) {
+    this.lock = lock;
+    if (lock) lock.onChange((locked) => this._lockChanged(locked));
     this.network = network;
     this.accounts = accounts;
     this.wallet = wallet;
@@ -25,22 +24,64 @@ class RoomManager {
     this.auth = auth;
     this.moderation = moderation;
     this.lanOrigin = lanOrigin;
-    this.incognito = new Set(); // staff player ids hiding their 🛡️ badge
-    this.autopilot = new Map(); // staff player id -> bot level that plays their turns
-    this.absolute = null; // staff "Absolute": { code, staffId, by, byName } — everyone but staff is held in that room
+    this.incognito = new Set();
+    this.views = new Map();
+    moderation.marks = Boolean(auth.owner);
+    this.autopilot = new Map();
+    this.absolute = null;
     this.commands = new Commands(this);
     this.registry = registry;
     this.stats = stats;
     this.rooms = new Map();
     this._listTimer = null;
-    this.helping = new Helping(this); // (helper computers: fast ones draw slow ones' 3D view and stream it)
-    this.lag = new Lag(this); // (high ping: diagnostics, and fewer snapshots for a connection that can't keep up)
-    this.season = new Season(); // (the site's season: winter's look, music, snow, presents and hat; a staff switch: core/Season.js)
+    this.helping = new Helping(this);
+    this.lag = new Lag(this);
+    this.season = new Season();
     this.season.onChange((info) => io.emit('season', info));
     io.on('connection', (socket) => this._onConnection(socket));
   }
 
-  // --------------------------------------------------------------- rooms
+  updateRequired() {
+    return this.lock && this.lock.locked ? { ok: false, error: Lock.MESSAGE, updateRequired: true } : null;
+  }
+
+  _lockChanged(locked) {
+    if (locked) {
+      if (this.absolute) { this.absolute = null; this._pushAbsolute(); }
+      this.autopilot.clear(); this.incognito.clear(); this.views.clear();
+    }
+    for (const s of this.io.sockets.sockets.values()) {
+      const signedOut = locked && Boolean(s.data.account || s.data.auth);
+      if (locked) { s.data.account = null; s.data.auth = null; s.leave('staff'); }
+      if (signedOut && s.data.baseProfile && s.data.profile) this.refreshProfile(s);
+      s.emit('lock:state', { ...this.lock.info(), signedOut });
+    }
+  }
+
+  realStaff(socket) {
+    return Boolean(socket.data.profile && socket.data.profile.staff && this.auth.isStaff(socket.data.auth));
+  }
+
+  maySeeStaff(socket) {
+    return Boolean(socket.data.profile && socket.data.profile.staffView && this.auth.isStaff(socket.data.auth));
+  }
+
+  viewOnly(socket) {
+    return this.maySeeStaff(socket) && !this.realStaff(socket);
+  }
+
+  viewState(id) {
+    let v = this.views.get(id);
+    if (!v) {
+      v = {
+        rooms: new Map(), mutes: new Map(), bans: new Map(), names: new Map(), staffAdded: new Set(), staffRemoved: new Set(),
+        absolute: null, key: null, autopilot: null, incognito: false, season: undefined, parkour: null, tunnel: null,
+        boards: new Set(), equip: {}, kits: {}, games: {},
+      };
+      this.views.set(id, v);
+    }
+    return v;
+  }
 
   createRoom({ gameId, name, isPublic, maxPlayers }) {
     if (!this.registry.has(gameId)) gameId = this.registry.defaultId();
@@ -73,19 +114,11 @@ class RoomManager {
     }
   }
 
-  // ------------------------------------------------------------ absolute
-  // A staff toggle: while it's on, every non-staff player on the site is pulled into one room and can't leave it.
-  // It ends when staff turn it off, the room closes, or the staff member who turned it on leaves that room (or the
-  // site: their 30 s reconnect grace runs out). Staff are never held. Only staff ever see it: the people held get just
-  // `room:home { code }` (where to be, no name, no reason), and nothing in their room's chat or state mentions it.
-
-  /** The Absolute this socket is held by (null for staff, sockets with no profile, or when it's off). */
   heldBy(socket) {
     const a = this.absolute;
     return a && socket.data.profile && !socket.data.profile.staff ? a : null;
   }
 
-  /** What staff are told (`staff:hold`): { code, name, by }, or null. */
   absoluteInfo() {
     const a = this.absolute;
     if (!a) return null;
@@ -93,7 +126,6 @@ class RoomManager {
     return { code: a.code, name: room ? room.name : a.code, by: a.byName };
   }
 
-  /** Where a held socket has to be (its room code), or null. */
   homeOf(socket) {
     const a = this.heldBy(socket);
     return a ? a.code : null;
@@ -104,7 +136,6 @@ class RoomManager {
     this._pushAbsolute();
   }
 
-  /** Free everyone. `reason` (when it ends by itself) goes in the staff log and staff's toast. */
   absoluteOff(reason = null) {
     const a = this.absolute;
     if (!a) return false;
@@ -130,7 +161,6 @@ class RoomManager {
       .sort((a, b) => (a.status === 'lobby' ? -1 : 1) - (b.status === 'lobby' ? -1 : 1) || b.playerCount - a.playerCount);
   }
 
-  /** Debounced push of the public room list to everyone on the home page. */
   roomListChanged() {
     if (this._listTimer) return;
     this._listTimer = setTimeout(() => {
@@ -141,7 +171,6 @@ class RoomManager {
     }, 150);
   }
 
-  /** How people can reach this server (the Wi-Fi name, and the internet link while it's on). */
   publicNetwork() {
     const n = this.network || {};
     return {
@@ -156,43 +185,39 @@ class RoomManager {
     return { online: this.io.engine.clientsCount, rooms: this.rooms.size, playing };
   }
 
-  // ------------------------------------------------------------- sockets
-
-  /** Every live socket currently identified as `playerId` (a player may have several tabs). */
   socketsFor(playerId) {
     return [...this.io.sockets.sockets.values()].filter((s) => s.data.playerId === playerId);
   }
 
-  /** Build the room-facing profile for a socket, applying its sign-in (if any). */
   _effectiveProfile(socket, base) {
-    const user = socket.data.auth || null;
+    const locked = Boolean(this.updateRequired());
+    const user = locked ? null : socket.data.auth || null;
     const profile = { ...base };
     if (user && user.kind === 'google') profile.id = this.auth.playerIdFor(user);
-    // signed in to an account: its id and its username (also when Google brings them to an account made with it)
-    const acct = this.accounts && (this.accounts.current(socket) || this.accounts.get(profile.id));
+    const acct = !locked && this.accounts && (this.accounts.current(socket) || this.accounts.get(profile.id));
     if (acct) { profile.id = acct.id; profile.name = acct.username; profile.account = acct.username; }
     profile.verified = Boolean(user && user.kind === 'google');
     profile.email = user && user.email ? user.email : null;
-    profile.staff = this.auth.isStaff(user);
-    profile.incognito = profile.staff && this.incognito.has(profile.id);
-    // (staff renamed them: that's their name, whatever their browser sends, till staff give them their own back)
+    profile.staffView = this.auth.isStaff(user);
+    profile.staff = this.auth.realStaff(socket);
+    profile.incognito = profile.staff ? this.incognito.has(profile.id) : profile.staffView && this.viewState(profile.id).incognito;
     const named = !acct && this.wallet && this.wallet.staffName(profile.id);
     if (named) { profile.name = named; profile.named = true; }
     return profile;
   }
 
-  /** Re-apply identity to a socket (after sign-in/out or staff changes) and refresh its room. */
   refreshProfile(socket) {
     if (!socket.data.baseProfile) return null;
     const profile = this._effectiveProfile(socket, socket.data.baseProfile);
     const oldId = socket.data.playerId;
-    // (the staffer holding Absolute signed in to an account: still them, so it stays on)
     if (this.absolute && oldId && this.absolute.staffId === oldId && profile.staff) this.absolute.staffId = profile.id;
     if (oldId && oldId !== profile.id) this._leaveCurrent(socket);
     socket.data.profile = profile;
-    if (this.absolute && this.absolute.staffId === profile.id && !profile.staff) this.absoluteOff('they are no longer staff');
     socket.data.playerId = profile.id;
-    if (profile.staff) socket.join('staff');
+    if (this.absolute && this.absolute.staffId === profile.id && !this.socketsFor(profile.id).some((s) => s.data.profile && s.data.profile.staff)) {
+      this.absoluteOff('they are no longer staff');
+    }
+    if (profile.staffView) socket.join('staff');
     else socket.leave('staff');
     const room = this._currentRoom(socket);
     if (room) room.updateProfile(profile.id, profile);
@@ -201,7 +226,6 @@ class RoomManager {
 
   _sanitizeProfile(raw) {
     const p = raw && typeof raw === 'object' ? raw : {};
-    // "g_" ids are reserved for Google accounts, "u_" for username accounts and "bot_" for bots.
     const id = typeof p.id === 'string' && /^[a-zA-Z0-9_-]{12,64}$/.test(p.id) && !/^(g_|u_|bot_)/.test(p.id) ? p.id : null;
     return {
       id,
@@ -215,7 +239,6 @@ class RoomManager {
     return socket.data.roomCode ? this.rooms.get(socket.data.roomCode) : null;
   }
 
-  /** Flood protection. A game can allow more actions per second with meta.actionRate (e.g. a 3D world). */
   _rateLimited(socket, max = ACTION_RATE.max) {
     const now = Date.now();
     const rl = (socket.data.rl ||= { start: now, count: 0 });
@@ -253,41 +276,44 @@ class RoomManager {
       auth: this.auth.publicConfig(),
       commands: Commands.catalog(this.registry),
       season: this.season.info(),
+      lock: this.lock ? this.lock.info() : { locked: false },
     });
     this.roomListChanged();
 
-    // ---- sign-in (optional) ----
     const signedIn = (cb, user) => {
       socket.data.auth = user;
       const token = this.auth.issue(user);
       ack(cb, { ok: true, token, user: this.auth.publicUser(user) });
     };
-    // (account: the account session, kept apart from Google/staff key so a staffer can be signed in to both)
     socket.on('auth:resume', async ({ token, account } = {}, cb) => {
+      if (this.updateRequired()) return ack(cb, this.updateRequired());
       const user = token ? this.auth.resume(token) : null;
       socket.data.auth = user && user.kind !== 'account' ? user : null;
-      // (cloud-linked: what the other server did to it first, e.g. a new password)
       if (this.cloud && account && this.accounts) {
         const t = this.auth.resume(account);
         if (t && t.kind === 'account' && this.accounts.get(t.aid)) await this.cloud.pull(t.aid);
       }
+      if (this.updateRequired()) return ack(cb, this.updateRequired());
       const acct = account && this.accounts ? this.accounts.resume(account) : null;
       socket.data.account = acct ? { id: acct.id, pv: acct.pv || 1 } : null;
       ack(cb, {
         ok: Boolean(socket.data.auth),
         user: this.auth.publicUser(socket.data.auth),
-        // (a fresh token each visit, so someone who keeps playing stays signed in)
         account: acct ? { name: acct.username, token: this.accounts.issue(acct) } : null,
       });
     });
     socket.on('auth:google', async ({ credential } = {}, cb) => {
+      if (this.updateRequired()) return ack(cb, this.updateRequired());
       try {
-        signedIn(cb, await this.auth.verifyGoogle(credential));
+        const user = await this.auth.verifyGoogle(credential);
+        if (this.updateRequired()) return ack(cb, this.updateRequired());
+        signedIn(cb, user);
       } catch (err) {
         ack(cb, { ok: false, error: err.message || 'Google sign-in failed.' });
       }
     });
     socket.on('auth:staffKey', ({ key } = {}, cb) => {
+      if (this.updateRequired()) return ack(cb, this.updateRequired());
       if (this._rateLimited(socket)) return ack(cb, { ok: false, error: 'Too many attempts.' });
       try {
         const user = this.auth.staffKeyLogin(key);
@@ -302,15 +328,14 @@ class RoomManager {
       ack(cb, { ok: true });
     });
 
-    // ---- accounts: a username and a password (see Accounts.js) ----
-    socket.on('account:create', async (d, cb) => ack(cb, await this._createAccount(socket, d || {}).catch((err) => ({ ok: false, error: err.message }))));
+    socket.on('account:create', async (d, cb) => ack(cb, await this._createAccount(socket, d || {}).catch((err) => this.updateRequired() || { ok: false, error: err.message })));
     socket.on('account:signin', async ({ username, password } = {}, cb) => {
       if (!this.accounts) return ack(cb, { ok: false, error: 'Accounts are off on this server.' });
       if (!socket.data.baseProfile) return ack(cb, { ok: false, error: 'Say hello first.' });
-      // (cloud-linked: fetch it first, so an account made on the other server works here. Not while they're locked out,
-      // and never more than a moment: the saved copy does otherwise)
+      if (this.updateRequired()) return ack(cb, this.updateRequired());
       const reached = !this.cloud || this.accounts.lockedFor(String(username || ''), Accounts.ipOf(socket))
         || await this.cloud.pullName(cleanText(String(username || ''), 40));
+      if (this.updateRequired()) return ack(cb, this.updateRequired());
       const res = await this.accounts.signIn(String(username || ''), password, Accounts.ipOf(socket));
       if (!res.ok) {
         const away = !reached && !res.locked && !this.accounts.byName(String(username || ''));
@@ -340,23 +365,23 @@ class RoomManager {
       }
       const profile = this.refreshProfile(socket);
       if (this.wallet) this.wallet.entry(profile.id, profile.name);
+      const view = profile.staffView && !profile.staff ? this.viewState(profile.id) : null;
       ack(cb, {
         ok: true,
-        // (what this player may see: staff get the staff-only items, help and commands too)
-        games: this.registry.list({ staff: profile.staff }),
-        commands: Commands.catalog(this.registry, { staff: profile.staff }),
+        games: this.registry.list({ staff: profile.staffView }),
+        commands: Commands.catalog(this.registry, { staff: profile.staffView }),
         profile: { id: profile.id, name: profile.name, avatar: profile.avatar, color: profile.color },
-        named: Boolean(profile.named), // (staff gave them that name: their browser keeps it, and can't change it)
-        account: profile.account ? { name: profile.account } : null, // (their username is their name)
+        named: Boolean(profile.named),
+        account: profile.account ? { name: profile.account } : null,
         user: this.auth.publicUser(socket.data.auth),
         incognito: profile.incognito,
-        wallet: this.wallet ? this.wallet.view(profile.id, profile.staff) : null,
+        wallet: this.wallet && !this.updateRequired() ? this.wallet.viewFor(socket) : null,
         ...(profile.staff ? { hold: this.absoluteInfo() } : { home: this.homeOf(socket) }),
+        ...(view && view.absolute ? { hold: view.absolute } : {}),
       });
       this.roomListChanged();
     });
 
-    // this computer's power score (core/Power.js; public/js/core/power.js): kept with the connection, and by its room
     socket.on('power:set', (raw) => {
       const power = Power.clean(raw);
       if (!power) return;
@@ -365,10 +390,9 @@ class RoomManager {
       if (room && socket.data.profile) room.setPower(socket.data.profile.id, power, socket.id);
       this.helping.powerChanged(socket);
     });
-    this.lag.wire(socket); // (lag:slow, lag:ease, lag:ping, lag:report: core/Lag.js)
-    this.helping.wire(socket); // (help:set, help:join, help:signal, help:report, help:computers…: core/Helping.js)
+    this.lag.wire(socket);
+    this.helping.wire(socket);
 
-    // the ping shown in the top bar
     socket.on('net:ping', (_d, cb) => { if (typeof cb === 'function') cb(Date.now()); });
 
     socket.on('lobby:subscribe', () => {
@@ -380,7 +404,9 @@ class RoomManager {
 
     socket.on('leaderboard:get', ({ gameId } = {}, cb) => {
       if (!this.registry.has(gameId)) return ack(cb, { ok: false });
-      ack(cb, { ok: true, rows: this.stats.leaderboard(gameId) });
+      if (this.updateRequired()) return ack(cb, this.updateRequired());
+      const reset = this.viewOnly(socket) && this.viewState(socket.data.profile.id).boards.has(gameId);
+      ack(cb, { ok: true, rows: reset ? [] : this.stats.leaderboard(gameId) });
     });
 
     socket.on('room:create', (opts = {}, cb) => {
@@ -392,7 +418,6 @@ class RoomManager {
       const res = room.join(socket.data.profile, socket);
       if (res.ok) socket.data.roomCode = room.code;
       ack(cb, { ...res, code: room.code });
-      // "Play solo": start immediately.
       if (res.ok && opts.autoStart) setTimeout(() => room.startGame(socket.data.profile.id), 300);
     });
 
@@ -409,10 +434,10 @@ class RoomManager {
       socket.data.summonedTo = null;
       const res = room.join(socket.data.profile, socket, { force });
       if (res.ok) socket.data.roomCode = room.code;
+      else if (this.viewOnly(socket)) return ack(cb, this._lookIn(room, socket));
       ack(cb, { ...res, code: room.code });
     });
 
-    // the home page's "Rejoin your game": is that room still there for them, and is their place in its round?
     socket.on('room:canRejoin', ({ code } = {}, cb) => {
       if (!requireProfile(cb)) return;
       const room = this.getRoom(code);
@@ -423,7 +448,6 @@ class RoomManager {
       ack(cb, { ok: Boolean(room.getPlayer(id)) || round || !room.locked, code: room.code, name: room.name, playing, round });
     });
 
-    // (held by Absolute: leaving its room does nothing; the browser goes straight back)
     socket.on('room:leave', () => {
       const held = this.heldBy(socket);
       if (!held || socket.data.roomCode !== held.code) this._leaveCurrent(socket);
@@ -456,15 +480,11 @@ class RoomManager {
     });
   }
 
-  /**
-   * Make an account with what this browser has now: its money, unlocks, stats (and a mute) move into the account,
-   * which gets an id of its own (`u_…`: a browser id can be copied, an account's can't be used without the
-   * password). Made while signed in with Google: the account is that Google id, so both sign-ins lead to it.
-   * A staff-given name stays: it becomes the username.
-   */
   async _createAccount(socket, { username, password }) {
     const A = this.accounts;
     if (!A) throw new Error('Accounts are off on this server.');
+    const current = () => { if (this.updateRequired()) throw new Error(Lock.MESSAGE); };
+    current();
     const base = socket.data.baseProfile;
     if (!base) throw new Error('Say hello first.');
     if (A.current(socket)) throw new Error('Sign out first.');
@@ -478,12 +498,11 @@ class RoomManager {
     const user = socket.data.auth;
     const google = user && user.kind === 'google' && was.id === this.auth.playerIdFor(user);
     const id = google ? was.id : `u_${randomId(12)}`;
-    // (cloud-linked: the username is claimed in the database, so no two servers give it out; if it can't be reached,
-    // that's settled at the next sync)
     if (this.cloud) {
       if (google) { await this.cloud.pull(id); if (A.get(id)) throw new Error(`You already have an account: ${A.get(id).username}.`); }
       if (await this.cloud.claimName(name, id) === 'taken') throw new Error(was.named ? `Your name "${name}" is already someone's username: ask a staff member.` : 'That username is taken.');
     }
+    current();
     const a = await A.create({ id, username: name, password, google: google ? user.sub : null });
     if (id !== was.id) {
       if (this.wallet) this.wallet.moveTo(was.id, id);
@@ -491,7 +510,6 @@ class RoomManager {
       if (this.parkour) this.parkour.moveTo(was.id, id);
       this.moderation.moveMute(was.id, id);
     }
-    // (the staff name is the username now; the name they had before it is what staff's "restore" gives back)
     const e = this.wallet && this.wallet.data.players[id];
     if (e && e.staffName) {
       if (e.ownName && e.ownName !== name) { a.ownName = e.ownName; A.save(); }
@@ -499,11 +517,19 @@ class RoomManager {
       this.wallet.saveNow();
     }
     if (this.stats) this.stats.rename(id, name);
-    // (cloud-linked: up straight away, so they can sign in on the other server at once)
     if (this.cloud) await this.cloud.pull(id);
     socket.data.account = { id, pv: a.pv };
     console.log(`  🔑 account made: ${name}`);
     return { ok: true, token: A.issue(a), account: { name } };
+  }
+
+  _lookIn(room, socket) {
+    const p = socket.data.profile;
+    const snap = room.snapshot();
+    snap.players.push({ id: p.id, name: p.name, avatar: p.avatar, color: p.color, isBot: false, connected: true, verified: p.verified, staff: !p.incognito });
+    socket.emit('room:state', snap);
+    socket.emit('room:chatHistory', room.chat);
+    return { ok: true, code: room.code };
   }
 
   _leaveCurrent(socket) {

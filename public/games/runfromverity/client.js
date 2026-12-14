@@ -135,8 +135,6 @@ export default {
     let game = new RunGame(root, ctx);
     return {
       onState: (s) => {
-        // (you were eaten before the elevator left, and you're one of him now: start again, as him. Staff brought you in
-        // (server bringin.js): from watching to hiding, from one of him to hiding, from hiding to him: start again too)
         if (game.state && s && s.role !== game.state.role && (s.role === 'verity' || s.role === 'hider')) {
           const brought = Boolean(s.staffIn && (!game.state.staffIn || game.state.staffIn.n !== s.staffIn.n));
           const rushed = game.rushed;
@@ -158,7 +156,7 @@ class RunGame {
     this.root = root;
     this.ctx = ctx;
     this.turned = Boolean(opts.turned); // (eaten before the elevator left: one of him now)
-    this.brought = Boolean(opts.brought); // (staff brought you in: server bringin.js)
+    this.brought = Boolean(opts.brought);
     this.rushNow = Boolean(opts.rushNow); // (the last load here was slow: the light start straight away, rushWatch)
     this.h = ctx.ui.h;
     this.prefs = loadPrefs();
@@ -884,7 +882,6 @@ class RunGame {
     } else this.status = 'spectating';
   }
 
-  /** Staff brought you in (server bringin.js: staffIn { n, as, at } in your state): said once, as it loads or now. */
   staffInSay(s) {
     const b = s.staffIn;
     if (!b || b.n === this.staffInN) return;
@@ -1278,7 +1275,7 @@ class RunGame {
         if (H && p.drop) this.ventDrop(H, p, mine); else if (H) H.backFx = { t: 0 }; // (out of a vent, falling: ventfx.js)
         if (A) { if (!p.drop) A.noclip([p.x, 1.4, p.z]); A.scream(true); }
         this.glitch = Math.max(this.glitch, mine ? 1 : 0.35);
-        const firstIn = mine && this.state && this.state.staffIn && this.state.staffIn.as === 'verity' && this.ctx.serverNow() - this.state.staffIn.at < 20_000 && !this.staffInBack; // (staff just brought you in: your first drop)
+        const firstIn = mine && this.state && this.state.staffIn && this.state.staffIn.as === 'verity' && this.ctx.serverNow() - this.state.staffIn.at < 20_000 && !this.staffInBack;
         if (firstIn) this.staffInBack = true;
         this.message(firstIn ? (this.ft ? this.ft("↩ You're in, as one of him. They don't know where you came down.") : "↩ You're in, as one of him. They don't know where you came down.") : mine ? "You're back. They don't know where." : this.role === 'verity' ? `${who} is back.` : this.vs.length > 1 ? `${who} is back. Somewhere.` : "He's back. Somewhere.", 2600, mine || this.role !== 'verity' ? 'bad' : '');
         break;
@@ -1479,7 +1476,7 @@ class RunGame {
         if (this.pings.length > 12) this.pings.shift();
         if (A) A.ping([p.x, p.y, p.z]);
         break;
-      case 'broughtIn': { // (staff brought someone in: server bringin.js. Yours is said by staffInSay)
+      case 'broughtIn': {
         if (p.id === me) {
           if (this.role === 'hider' && p.as === 'hider') { this.status = 'alive'; this.dying = null; this.black = 0; this.red = 0; this.knock = null; this.nukeDead = null; this.el.dead.classList.remove('open'); this.flash = 0.4; if (A) A.revived(null); }
         } else this.message(this.ft ? this.ft(`↩ ${this.nameOf(p.id)} is in the round now${p.as === 'verity' ? ', as one of him' : ''}.`) : `↩ ${this.nameOf(p.id)} is in the round now.`, 2600, p.as === 'verity' ? (this.role === 'verity' ? 'good' : 'bad') : (this.role === 'verity' ? 'bad' : 'good'));

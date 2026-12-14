@@ -31,7 +31,6 @@ export function StaffView({ navigate }) {
     topbar({ navigate, center: h('div.room-title', h('h1', '🛡️ Staff panel')) }),
     h('div.staff-layout', nav, content));
 
-  // ------------------------------------------------------------ data
   let fetching = false;
   let queued = false;
   async function refresh() {
@@ -49,14 +48,13 @@ export function StaffView({ navigate }) {
   const poll = setInterval(() => (tab === 'rooms' || tab === 'dashboard' || tab === 'players') && refresh(), 3000);
   cleanups.push(() => clearInterval(poll));
 
-  // ------------------------------------------------------------ tabs
   function renderNav() {
     clear(nav);
     for (const [id, icon, label] of TABS) {
       nav.append(h(`button.staff-tab${id === tab ? '.on' : ''}`, {
         onclick: () => {
           tab = id;
-          try { localStorage.setItem('bullis.staffTab', id); } catch { /* ignore */ }
+          try { localStorage.setItem('bullis.staffTab', id); } catch {}
           renderNav();
           renderTab();
         },
@@ -64,10 +62,9 @@ export function StaffView({ navigate }) {
     }
   }
 
-  // Each tab has static parts (forms) and a live part re-rendered when data changes.
   let live = null;
   let liveRender = null;
-  let stopTab = null; // (a tab with live parts of its own: the Computers tab)
+  let stopTab = null;
   cleanups.push(() => stopTab && stopTab());
   function renderTab() {
     if (stopTab) { stopTab(); stopTab = null; }
@@ -85,7 +82,6 @@ export function StaffView({ navigate }) {
   }
   const head = (title, sub) => h('div.section-head', h('div', h('h2', title), sub && h('p', sub)));
 
-  // ------------------------------------------------------ dashboard
   function dashboard() {
     const text = h('input.input', { placeholder: 'Announcement to everyone online…', maxlength: 160 });
     const style = h('select.select', { style: { width: 'auto' } },
@@ -122,13 +118,11 @@ export function StaffView({ navigate }) {
     };
   }
 
-  // ------------------------------------------------------ computers (helper computers: staffComputers.js)
   function computers() {
     add(content, head('🖥️ Computers', 'Every computer in rooms that use helper computers: how powerful it is, whether its player agreed to help, and who\'s drawing for whom. Only staff see this.'));
     stopTab = computersTab(content);
   }
 
-  // ------------------------------------------------------ lag (what the lag checks found: server core/Lag.js)
   function lag() {
     const list = h('div');
     const load = async () => {
@@ -150,7 +144,6 @@ export function StaffView({ navigate }) {
     load();
   }
 
-  // ---------------------------------------------------------- rooms
   function rooms() {
     add(content, head('🚪 Rooms', 'Every room, including private ones. Force-join, rig games, close rooms.'), live);
     liveRender = (root) => {
@@ -189,9 +182,7 @@ export function StaffView({ navigate }) {
     };
   }
 
-  // -------------------------------------------------------- players
   function players() {
-    // accounts (usernames and passwords), online or not: find one to set a new password or change the username
     const q = h('input.input', { placeholder: 'Find an account by username…', maxlength: 20, 'aria-label': 'Find an account' });
     const found = h('div.staff-accounts');
     const search = async () => {
@@ -240,7 +231,6 @@ export function StaffView({ navigate }) {
     };
   }
 
-  // ---------------------------------------------------------- troll
   function troll() {
     const kind = h('select.select', { style: { width: 'auto' } },
       h('option', { value: 'all' }, '🌍 Everyone online'), h('option', { value: 'room' }, '🚪 A room'), h('option', { value: 'player' }, '👤 A player'));
@@ -275,7 +265,6 @@ export function StaffView({ navigate }) {
     };
   }
 
-  // ---------------------------------------------------------- tools
   function tools() {
     add(content, head('🧩 Game tools', 'Per-game staff tools, like Word Bomb\'s dictionary.'));
     const games = (boot && boot.games.filter((g) => g.staffTools)) || [];
@@ -290,14 +279,10 @@ export function StaffView({ navigate }) {
     }
   }
 
-  // ------------------------------------------------------- settings
   function settings() {
-    // Rendered once (not live) so typing isn't wiped by refreshes.
     const root = h('div');
     add(content, head('⚙️ Settings', 'Sign-in, staff access, and data.'), root);
     {
-      // the season (server/core/Season.js): winter's colours, decorations, music, and in Run from Verity snow, presents
-      // and the Christmas hat. Everyone connected follows at once; a round already going keeps what it started with.
       const box = h('div');
       const show = () => {
         const on = Boolean(store.state.season && store.state.season.id);
@@ -319,8 +304,6 @@ export function StaffView({ navigate }) {
       show();
     }
     {
-      // 🧗 Run from Verity parkour practice (server/core/Parkour.js): open or closed, its money limits (all off to
-      // start: blank is no limit), the knock-off reward, and resetting its leaderboard
       const box = h('div');
       const FIELDS = [['dayMoney', 'Money a day ($)'], ['runMoney', 'Money a run ($)'], ['dayJumps', 'Paid jumps a day'], ['runJumps', 'Paid jumps a run'], ['knockPay', 'Knock-off reward ($)'], ['knockDay', 'Paid knock-offs a day']];
       const show = async (r0 = null) => {
@@ -350,7 +333,6 @@ export function StaffView({ navigate }) {
       show();
     }
     {
-      // the internet link (ngrok): for people whose devices can't reach this computer over the Wi-Fi
       const box = h('div');
       const show = async () => {
         const r = await staff.settings('tunnelStatus', {}, { quiet: true });
@@ -446,7 +428,6 @@ export function StaffView({ navigate }) {
       h('code.staff-key', key), h('button.btn.btn-sm', { onclick: () => { copyText(key); toast('Copied', 'success'); } }, 'Copy')));
   }
 
-  // ------------------------------------------------------------- log
   function log() {
     add(content, head('📜 Audit log', 'Every staff action, newest first (also saved to data/staff-log.jsonl).'), live);
     liveRender = (root) => root.append(h('div.card.card-pad', logList(data.log)));
@@ -458,7 +439,6 @@ export function StaffView({ navigate }) {
       h('span.muted', new Date(e.t).toLocaleTimeString()), h('b', e.by.replace(/ <.*>$/, '')), h('span', e.action))));
   }
 
-  // ------------------------------------------------------------ boot
   async function reboot() {
     const b = await staff.bootstrap();
     if (!b.ok) {

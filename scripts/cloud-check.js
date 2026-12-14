@@ -1,10 +1,6 @@
 #!/usr/bin/env node
 'use strict';
 
-/**
- * npm run cloud:check — is this computer set up for cloud-linked accounts (README, "Cloud accounts")? Signs in with the
- * key, writes a tiny test value, reads it back and deletes it. Touches no account, and never prints the key.
- */
 const crypto = require('crypto');
 const { CloudDb, loadConfig } = require('../server/core/CloudDb');
 

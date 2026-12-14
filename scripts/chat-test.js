@@ -1,11 +1,6 @@
 #!/usr/bin/env node
 'use strict';
 
-/**
- * Chat commands + "previous word" test. Start a server first, then:
- *   node scripts/chat-test.js            (URL=… and STAFF_KEY=… to override)
- */
-
 const fs = require('fs');
 const path = require('path');
 const { io } = require('socket.io-client');
@@ -101,7 +96,6 @@ async function client(name) {
   const seat = alice.state.players.find((p) => p.id === cur.id);
   assert(seat.lastWord === word && seat.lastPrompt, `previous word kept on the seat: ${word.toUpperCase()}`);
 
-  // ---- staff chat commands
   const sky = await client('Sky');
   await sky.req('auth:staffKey', { key: STAFF_KEY });
   await sky.req('profile:set', { id: sky.id, name: 'Sky', avatar: '🦊', color: '#ff5d5d' });

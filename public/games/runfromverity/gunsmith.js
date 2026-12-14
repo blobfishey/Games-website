@@ -1,24 +1,3 @@
-// Run from Verity — the Gunsmith: your gun up close on a workbench in a workshop, to turn round and fit with parts
-// (optic, laser, magazine, muzzle, grip, stock, finish: engine/attachments.js says what each is and does; the models are
-// engine/attachmodels.js). A full-screen overlay with one WebGL canvas and a side panel.
-//
-// The viewer: drag to turn round it (left button; the tilt is clamped), scroll or pinch to zoom, right-drag or two
-// fingers to pan a little; it eases out after you let go, turns slowly by itself after a few seconds alone, and a
-// double-click puts the view back. Hover a part to see it lit and named; click it for its slot (the camera moves to look
-// at that part: close behind an optic, so you see its reticle). A swap slides the old part off its anchor and the new one
-// on, with a click. 🔦 Laser test: the beam through the dust, its dot on the target on the far wall. 👁 Look through (an
-// optic): behind the sight, zoomed as it is in a round.
-//
-// The panel: your money; the slots (one a gun hasn't got says so); the chosen slot's parts (yours: Fit; not yours: try it
-// on first, then Buy, which asks first; a part that needs another first says which); the gun's numbers before → after
-// (green better, red worse). Save, Reset to default (as it came), Cancel; Esc closes. Every key it uses goes through
-// keys.js (the 'other' set). The server checks and keeps everything (wallet:gunsmith → the game's static onGunsmith).
-//
-// One renderer while it's open, drawing only while it's open and the tab is showing, at most 2× the pixels; everything
-// it made is disposed when it closes (geometry, materials, textures, render targets, the renderer and its context).
-//
-// openGunsmith({ gun, onClose }) → the screen (one at a time; opened again it switches to that gun).
-
 import { h, toast } from '/js/core/ui.js';
 import { touchNow } from './touchtext.js';
 import { net, store } from '/js/core/net.js';
@@ -180,14 +159,12 @@ class Gunsmith {
     this.start().catch((err) => { console.error(err); this.fail('The 3D view couldn\'t start on this computer.'); });
   }
 
-  // ------------------------------------------------------------ the wallet
   wallet() { return store.state.wallet || { money: 0, owned: {}, equip: {}, staff: false }; }
   ownedList() { const w = this.wallet(); return (w.owned && w.owned[GID]) || []; }
   ownsGun(id) { const g = GUNS[id]; const w = this.wallet(); return Boolean(g) && (g.price === 0 || w.staff || this.ownedList().includes(id)); }
   ownsPart(gun, slot, part) { const w = this.wallet(); return AT.priceOf(gun, slot, part) === 0 || Boolean(w.staff) || this.ownedList().includes(AT.itemId(gun, slot, part)); }
   saved(gun) { const w = this.wallet(); const a = (w.attachments && w.attachments[GID]) || {}; return AT.cleanKit(gun, a[gun], (item) => { const f = AT.fromItem(item); return f ? this.ownsPart(f.gun, f.slot, f.part) : false; }); }
   kit(gun = this.gun) { return this.draft[gun] || (this.draft[gun] = { ...this.saved(gun) }); }
-  /** The wallet changed (a buy, another tab): parts not tried on follow what's saved. */
   syncSaved() { for (const g of Object.keys(this.draft)) if (!this.dirty(g)) this.draft[g] = { ...this.saved(g) }; }
   dirty(gun = this.gun) { const d = this.draft[gun]; if (!d) return false; const s = this.saved(gun); return AT.slotsOf(gun).some((sl) => d[sl] !== s[sl]); }
   unowned(gun = this.gun) { const d = this.kit(gun); return AT.slotsOf(gun).filter((sl) => !this.ownsPart(gun, sl, d[sl])); }

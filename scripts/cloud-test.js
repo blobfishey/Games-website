@@ -1,13 +1,6 @@
 #!/usr/bin/env node
 'use strict';
 
-/**
- * Cloud-linked accounts test (server/core/CloudSync.js) against a FAKE database in this process (localhost only, with
- * ETags and a token endpoint). The real Firebase is never touched and no real data file is read or written: every file
- * is in a temp folder.
- *   node scripts/cloud-test.js            (in-process parts, then two real servers on ports 3141 and 3142; ~30 s)
- *   node scripts/cloud-test.js --quick    (in-process parts only)
- */
 const { spawn } = require('child_process');
 const crypto = require('crypto');
 const fs = require('fs');
@@ -37,9 +30,7 @@ let fails = 0; let passes = 0;
 const ok = (c, m) => { if (c) passes++; else fails++; console.log(c ? '✅' : '❌', m); };
 const eq = (a, b, m) => ok(JSON.stringify(a) === JSON.stringify(b), `${m}${JSON.stringify(a) === JSON.stringify(b) ? '' : ` (got ${JSON.stringify(a)}, wanted ${JSON.stringify(b)})`}`);
 
-// ------------------------------------------------------------ the fake database
 const { publicKey, privateKey } = crypto.generateKeyPairSync('rsa', { modulusLength: 2048 });
-/** Firebase keeps no empty objects, arrays or nulls. */
 function prune(v) {
   if (v === null || typeof v !== 'object') return v;
   const out = {};
@@ -92,12 +83,11 @@ const server = http.createServer((req, res) => {
     const value = JSON.parse(body);
     write(parts, value);
     fake.puts.push(parts.join('/'));
-    if (fake.dropPut && parts[1] === 'accounts') { fake.dropPut--; return req.socket.destroy(); } // (it landed; the answer didn't)
+    if (fake.dropPut && parts[1] === 'accounts') { fake.dropPut--; return req.socket.destroy(); }
     return send(200, value);
   });
 });
 
-// ------------------------------------------------------------ two "servers" in this process
 let registry;
 const stubAuth = { issue: () => 't', resume: () => null };
 const logs = [];
@@ -108,7 +98,6 @@ function setUp(name) {
   fs.writeFileSync(path.join(dir, 'cloud-key.json'), JSON.stringify({ client_email: 'test@example.test', private_key: privateKey.export({ type: 'pkcs8', format: 'pem' }), token_uri: `${fake.url}/token` }));
   return dir;
 }
-/** A server's data, loaded from its folder (again: a restart). */
 function boot(name) {
   const dir = tmp(name);
   const s = {
@@ -124,7 +113,6 @@ function boot(name) {
   s.cloud.log = (m) => logs.push(`${name}: ${m}`);
   return s;
 }
-/** Sign up as RoomManager._createAccount does: claim the name, make it, move in what they had. */
 async function signUp(s, id, username, password = 'secret123') {
   if (s.cloud) await s.cloud.claimName(username, id);
   await s.accounts.create({ id, username, password });
@@ -133,7 +121,6 @@ async function signUp(s, id, username, password = 'secret123') {
   return id;
 }
 const signIn = async (s, name, password = 'secret123') => { await s.cloud.pullName(name); return s.accounts.signIn(name, password, null); };
-// (list: false, so what's fetched is found the usual way, by the "look again" notes)
 const sync = async (...list) => { for (const s of list) { s.cloud.downAt = 0; await s.cloud.cycle({ pull: true }); } };
 const both = async (a, b) => sync(a, b, a, b);
 const money = (s, id) => s.wallet.data.players[id].money;
@@ -188,7 +175,7 @@ async function inProcess() {
   eq([money(A, pat), money(B, pat)], [m + 80, m + 80], 'earned on both: both amounts count');
   m = money(A, pat);
   A.wallet.add(pat, -20); B.wallet.add(pat, 70);
-  fake.slowRead = 100; // (so both read the same copy before either writes)
+  fake.slowRead = 100;
   await Promise.all([sync(A), sync(B)]);
   fake.slowRead = 0;
   await both(A, B);
@@ -239,7 +226,7 @@ async function inProcess() {
   eq([money(A, pat), money(B, pat)], [m + 10, m + 20], 'each keeps going on its own copy');
   const kim = await signUp(B, 'u_kim', 'Kim');
   fake.offline = false;
-  B = boot('B'); // (a restart while still not synced)
+  B = boot('B');
   await both(A, B);
   eq([money(A, pat), money(B, pat)], [m + 30, m + 30], 'back online: both amounts, after a restart too');
   ok((await signIn(A, 'Kim')).ok && money(A, kim) === 100, 'an account made while offline arrives');
@@ -255,10 +242,10 @@ async function inProcess() {
   await sync(A).catch(() => {});
   A.wallet.add(pat, 1); A.wallet.saveNow();
   B.cloud.downAt = 0; B.wallet.add(pat, 100); await sync(B);
-  A = boot('A'); // (stopped before it could try again)
+  A = boot('A');
   await both(A, B);
   eq([money(A, pat), money(B, pat)], [m + 148, m + 148], 'nor after a restart, with more earned on both meanwhile');
-  A.cloud.db.put = async () => { const e = new Error('cut off'); e.name = 'CloudError'; throw e; }; // (the note can't be written)
+  A.cloud.db.put = async () => { const e = new Error('cut off'); e.name = 'CloudError'; throw e; };
   A.wallet.add(pat, 2);
   await sync(A).catch(() => {});
   delete A.cloud.db.put;
@@ -280,7 +267,7 @@ async function inProcess() {
   ok((await signIn(B, 'Sam', 'password-a')).account.id === 'u_samA', 'while the other Sam signs in as usual');
   eq(await B.cloud.claimName('Pat', 'u_other'), 'taken', 'a taken name can\'t be claimed from the other server');
 
-  fake.noNullTag = true; // (in case the real database sends no ETag for an empty spot)
+  fake.noNullTag = true;
   eq([await A.cloud.claimName('Newname', 'u_1'), await B.cloud.claimName('Newname', 'u_2'), await B.cloud.claimName('Sam', 'u_2')], ['ok', 'taken', 'taken'], 'claims still hold with no ETag on empty spots');
   fake.noNullTag = false;
 
@@ -308,7 +295,7 @@ async function inProcess() {
   eq([wb(B, pat).stats[sumKey], wb(B, pat).stats[maxKey]], [s0 + 7, 50], 'totals add, records keep the best');
   B.stats.data.players.guest_b = { name: 'G', games: { wordbomb: { played: 9, wins: 0, stats: {} } } };
   A.stats.reset('wordbomb');
-  play(B, pat, 'Patricia', true); // (B hasn't heard yet)
+  play(B, pat, 'Patricia', true);
   await both(A, B);
   eq([wb(A, pat), wb(B, pat)], [null, null], 'a reset on A: B\'s older board doesn\'t bring it back');
   ok(B.stats.data.players.guest_b.games.wordbomb.played === 9, '(B\'s guests stay B\'s own)');
@@ -329,7 +316,7 @@ async function inProcess() {
   m = money(A, pat);
   A.wallet.add(pat, 3); B.wallet.add(pat, 4); A.wallet.saveNow(); B.wallet.saveNow();
   G.walletMigration = { version: 6, why: 'refund', run: (data) => { for (const e of Object.values(data.players)) e.money += 1000; return {}; } };
-  A = boot('A'); // (A pulls the new code first: its wallets move, $1000 each)
+  A = boot('A');
   await sync(A);
   G.walletMigration = was;
   B = boot('B');
@@ -361,7 +348,6 @@ async function inProcess() {
   ok(c.code === 1 && c.out.includes('key file isn\'t there'), 'a missing key file is explained');
 }
 
-// ------------------------------------------------------------ two real servers
 async function servers() {
   const { io } = require('socket.io-client');
   console.log('\n— two real servers (3141, 3142) —');
@@ -373,10 +359,12 @@ async function servers() {
       BULLIS_CLOUD_FILE: path.join(dir, 'cloud.json'), BULLIS_CLOUD_TICK_MS: '300', BULLIS_CLOUD_PULL_MS: '900' };
     delete env.BULLIS_CLOUD_STATE_FILE;
     for (const [k, f] of Object.entries(OVERRIDES)) env[k] = path.join(dir, f);
+    env.BULLIS_OWNER_KEY_FILE = path.join(dir, 'owner.key'); env.BULLIS_OWNER_HASH_FILE = path.join(dir, 'owner.hash');
+    require('../server/core/Owner').make(env.BULLIS_OWNER_KEY_FILE, env.BULLIS_OWNER_HASH_FILE);
     const out = fs.openSync(path.join(dir, 'server.log'), 'a');
-    procs.push(spawn(process.execPath, ['server/index.js'], { cwd: path.join(__dirname, '..'), stdio: ['ignore', out, out], env }));
+    procs.push(spawn(process.execPath, ['server/index.js'], { cwd: require('./test-site')(), stdio: ['ignore', out, out], env }));
     for (let i = 0; i < 100; i++) {
-      try { if ((await fetch(`http://localhost:${port}/api/health`)).ok) return; } catch { /* not yet */ }
+      try { if ((await fetch(`http://localhost:${port}/api/health`)).ok) return; } catch {}
       await sleep(100);
     }
     throw new Error(`server ${port} didn't start (see ${dir}/server.log)`);

@@ -1,20 +1,11 @@
 'use strict';
 
-// The three-way merge for cloud-linked accounts (core/CloudSync.js). Pure: base (what this server and the database
-// last agreed on), local (this server now) and remote (the database now) → what both should have. An account's "parts"
-// are { account, wallet, stats, parkour } (its entries in accounts.json, wallets.json, stats.json, parkour.json).
-//
-// The rules: money and counters add each side's change (never below 0); owned things merge both sides' additions and
-// removals; progress and records never lose the better value; a value only one side changed takes that side; both
-// changed: the newer one (a time kept beside it), else the database's. A missing part never means "delete".
-
 const { mergeAdvent } = require('./Advent');
 
 const MAX_MONEY = 1_000_000_000;
 const PARTS = ['account', 'wallet', 'stats', 'parkour'];
 
 const clone = (v) => (v === undefined || v === null ? v : JSON.parse(JSON.stringify(v)));
-/** JSON with the keys in order, for "is this the same?". */
 function canon(v) {
   if (Array.isArray(v)) return `[${v.map(canon).join(',')}]`;
   if (v && typeof v === 'object') return `{${Object.keys(v).filter((k) => v[k] !== undefined).sort().map((k) => `${JSON.stringify(k)}:${canon(v[k])}`).join(',')}}`;
@@ -24,7 +15,6 @@ const same = (a, b) => canon(a) === canon(b);
 const num = (v) => (Number.isFinite(v) ? v : 0);
 const obj = (v) => (v && typeof v === 'object' && !Array.isArray(v) ? v : {});
 
-/** One value. theirs: who wins when both changed it ('local' | 'remote'). */
 function value(b, l, r, theirs = 'remote') {
   if (same(l, r)) return l;
   if (same(l, b)) return r;
@@ -32,7 +22,6 @@ function value(b, l, r, theirs = 'remote') {
   return theirs === 'local' ? l : r;
 }
 
-/** Every key of the three, each merged by fn (default: value). A key merged to undefined is gone. */
 function map(b, l, r, fn = (k, x, y, z) => value(x, y, z)) {
   const out = {};
   for (const k of new Set([...Object.keys(obj(r)), ...Object.keys(obj(l)), ...Object.keys(obj(b))])) {
@@ -42,7 +31,6 @@ function map(b, l, r, fn = (k, x, y, z) => value(x, y, z)) {
   return out;
 }
 
-/** A counter: both sides' changes added. first (never synced, so no telling what's shared): the bigger one. */
 function count(b, l, r, first = false) {
   if (first) return Math.max(num(l), num(r));
   if (l === undefined) return num(r);
@@ -50,7 +38,6 @@ function count(b, l, r, first = false) {
   return Math.max(0, num(l) + num(r) - num(b));
 }
 
-/** A set (a list of ids): both sides' additions, and either side's removals. */
 function set(b, l, r, key = (x) => x) {
   if (l === undefined && r === undefined) return undefined;
   if (l === undefined) return r;
@@ -68,7 +55,6 @@ function set(b, l, r, key = (x) => x) {
 
 const newer = (lat, rat) => (num(lat) > num(rat) ? 'local' : 'remote');
 
-// ------------------------------------------------------------------ account
 function account(B, L, R) {
   if (!L) return clone(R);
   if (!R) return clone(L);
@@ -78,8 +64,6 @@ function account(B, L, R) {
   out.since = Math.min(num(L.since) || Date.now(), num(R.since) || Date.now());
   out.last = Math.max(num(L.last), num(R.last));
 
-  // the password: a higher pv (a reset) wins. Both reset to different ones: the later, and pv goes up once more, so
-  // nothing signed in with either old one carries on
   const lpv = L.pv || 1; const rpv = R.pv || 1;
   let from = R; let pv = rpv;
   if (lpv > rpv) { from = L; pv = lpv; } else if (lpv === rpv && !same(L.pw, R.pw)) {
@@ -91,7 +75,6 @@ function account(B, L, R) {
   out.pw = from.pw; out.pv = pv;
   if (from.pwAt) out.pwAt = from.pwAt; else delete out.pwAt;
 
-  // the username goes together
   const NAME = ['username', 'key', 'ownName', 'nameAt', 'renamedFrom'];
   const pick = (a) => Object.fromEntries(NAME.map((k) => [k, a && a[k] !== undefined ? a[k] : null]));
   const name = first ? pick(R) : value(pick(base), pick(L), pick(R), newer(L.nameAt, R.nameAt));
@@ -99,8 +82,6 @@ function account(B, L, R) {
   return out;
 }
 
-// ------------------------------------------------------------------- wallet
-/** Run from Verity's missions (missions.runfromverity): { active: [≤3], recent, done, paid, swapDay, fresh }. */
 function missions(B, L, R, first) {
   if (!L) return R;
   if (!R) return L;
@@ -115,7 +96,7 @@ function missions(B, L, R, first) {
   let active = [];
   for (const k of new Set([...ri.keys(), ...li.keys()])) {
     const b = bi.get(k); const l = li.get(k); const r = ri.get(k);
-    if (b && (!l || !r)) continue; // (finished, swapped or reset on one side: gone)
+    if (b && (!l || !r)) continue;
     const a = { ...(l || {}), ...(r || {}) };
     if (l && r) {
       a.p = b && l.p === b.p ? r.p : b && r.p === b.p ? l.p : Math.max(num(l.p), num(r.p));
@@ -123,7 +104,6 @@ function missions(B, L, R, first) {
     }
     active.push({ a, kept: Boolean(b) });
   }
-  // (both sides drew into the same slot: keep the ones already there, then the further on)
   const cap = Math.max((L.active || []).length, (R.active || []).length);
   const rank = [...active].sort((x, y) => (y.kept - x.kept) || (num(y.a.p) - num(x.a.p)) || (num(y.a.at) - num(x.a.at)));
   const keep = new Set(); const ids = new Set();
@@ -153,7 +133,6 @@ function wallet(B, L, R) {
   if (L.gifts || R.gifts) out.gifts = lists('gifts');
 
   out.equip = map(base.equip, L.equip, R.equip, (k, b, l, r) => value(b, l, r, later(`equip:${k}`)));
-  // (something taken back or refunded on one side isn't left equipped)
   for (const [k, item] of Object.entries(out.equip)) {
     const g = k.split(':')[0];
     const was = [...((obj(L.owned)[g]) || []), ...((obj(R.owned)[g]) || []), ...((obj(base.owned)[g]) || [])];
@@ -173,8 +152,6 @@ function wallet(B, L, R) {
   }
   if (L.missions || R.missions) out.missions = map(base.missions, L.missions, R.missions, (g, b, l, r) => missions(b, l, r, first));
 
-  // (buys: what was paid for each thing bought while linked. Both sides bought the same one since the last sync:
-  // it's theirs once, so one price goes back)
   if (L.buys || R.buys) {
     let back = 0;
     out.buys = map(base.buys, L.buys, R.buys, (k, b, l, r) => {
@@ -183,14 +160,11 @@ function wallet(B, L, R) {
     });
     out.money = Math.min(MAX_MONEY, out.money + back);
   }
-  // (the advent calendar: opened doors are a union, a door both opened pays once; holiday skins: core/Advent.js)
   mergeAdvent(B, L, R, out);
   if (Object.keys(at).length) out.at = at;
   return out;
 }
 
-// -------------------------------------------------------------------- stats
-/** Leaderboard stats. mode(gameId, key) → 'max' | 'sum' | null (a stat this code doesn't know). */
 function stats(B, L, R, mode) {
   if (!L) return clone(R);
   if (!R) return clone(L);
@@ -200,7 +174,7 @@ function stats(B, L, R, mode) {
   const out = map(base, L, R, (k, b, l, r) => value(b, l, r, theirs));
   out.lastSeen = Math.max(num(L.lastSeen), num(R.lastSeen));
   out.games = map(base.games, L.games, R.games, (game, b, l, r) => {
-    if (!l) return r; // (only a reset takes a game away, and that's done before the merge: CloudSync)
+    if (!l) return r;
     if (!r) return l;
     const g = map(b, l, r);
     g.played = count(b && b.played, l.played, r.played, first);
@@ -221,8 +195,6 @@ function stats(B, L, R, mode) {
   return out;
 }
 
-// ------------------------------------------------------------------ parkour
-/** { best: { name, score, at }, days: { day, money, jumps, knocks } } (either can be missing). */
 function parkour(B, L, R) {
   if (!L) return clone(R);
   if (!R) return clone(L);
@@ -241,7 +213,6 @@ function parkour(B, L, R) {
   return out;
 }
 
-/** All four parts. A base of null for a part: that part has never been synced (nothing's subtracted). */
 function merge(base, local_, remote, { mode = () => null } = {}) {
   const b = base || {};
   return {

@@ -1,7 +1,3 @@
-// Run from Verity's winter (the site's season: server/core/Season.js, a staff switch; a round keeps what it started
-// with: state.season). Shared by the server (presents: server/games/runfromverity/season.js) and the browsers (the
-// presents' look and words, and the snow: snowfx.js).
-
 /**
  * Presents: wrapped boxes lying about each floor, opened with the use key by hiders (people; bots leave them), paying
  * at the end of the round to whoever's still in it. No limit on how many one player opens (the owner's ask,

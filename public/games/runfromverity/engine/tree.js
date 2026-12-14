@@ -1,30 +1,3 @@
-// Run from Verity — Upgrade Development: one tree of everything you can buy (the guns, the Verity types, the hiders'
-// abilities) and the upgrades to each. Shared by the server (which sells them, checks every purchase and applies
-// every effect: core/Wallet.js, server/games/runfromverity/index.js and gear.js) and the browsers (which draw it:
-// upgrades.js; and use the numbers the server sends them back: hider.js, gearfx.js, client.js), like guns.js.
-//
-// You start in the middle (core). Three branches come out of it: 🔫 Guns, 🫥 Veritys, ✨ Abilities, and each splits
-// again and again. A node needs every one of its parents bought first. A node is either an item (a gun, a type or an
-// ability: the armory equips those, and its id is the item's) or an upgrade (an effect: always on once it's yours).
-//
-//   id, branch, parents (all of them needed), name, icon, desc, price (dollars; 0: everyone has it; null: staff only)
-//   item: { kind: 'gun' | 'type' | 'gear', id } (the name, icon and price come from guns.js / vtypes.js / gear.js)
-//   effect: { stat, amount }: what the stat is and how amounts add up is STATS, by the stat's last part ('mul': × (1 +
-//     the amounts added together); 'add': + the amounts; 'set': the last one's, in tree order). Small steps: 5–10%, or
-//     a round or two. The stats:
-//       gun.<gun>.<field>   that gun only (mag, reloadMs, climb, spread, fireMs, spinMs, sight, adsSpeed, speed, dmg)
-//       guns.<field>        every gun you carry (laser, laserTint, loud, spare, box)
-//       gear.<ability>.<f>  that ability's own number in gear.js (any of them: n, cd, ms, every, range, mul, ...)
-//       v.<field>           playing him, whichever type (senseMs, senseFar, ball, crawl, lunge, lungeMs, grabMs, and
-//                           <ability>Cd for any of his abilities' cooldowns: senseCd, noclipCd, blackoutCd, ...)
-//       type.<type>.<f>     that type only (dodge, disguiseMs, speed)
-//
-// Upgrades are per gun for the gun's own parts (sights, magazines, reloads, kick, spread), and for every gun for your
-// laser, how loud you are and your ammo. Bots never get upgrades (in real rooms; the balance sims can hand them every
-// one: the room setting botUps). Staff own every node (and get every effect). Prices start around $250 next to the
-// middle and rise further out, to the rare ★ ones at the tips ($5,000–$9,000). Prompt 15 had them at a tenth of that
-// by mistake (P15_PRICES: what was paid then, for the refund: moveWallet3 in the server).
-
 import { GUNS } from './guns.js';
 import { VTYPES } from './vtypes.js';
 import { GEAR } from './gear.js';
@@ -333,11 +306,6 @@ for (const n of NODES) {
 
 export const NODE = Object.fromEntries(NODES.map((n) => [n.id, n]));
 
-/**
- * The season's branch (server/core/Season.js; a staff switch): drawn, sold and worn only while its season is on. Kept
- * out of NODES on purpose, so nothing that counts or walks the tree (the lobby's "x of y", the wallet moves, missions,
- * part Z) changes, on or off. What's bought stays bought when the season ends, and comes back with it.
- */
 export const HAT = 'xmas-hat';
 export const NO_HAT = 'nohat';
 export const SEASON_BRANCHES = {
@@ -353,11 +321,6 @@ export const SEASON_NODE = Object.fromEntries(SEASON_NODES.map((n) => [n.id, n])
 export const nodesFor = (season) => (season ? NODES.concat(SEASON_NODES.filter((n) => n.season === season)) : NODES);
 /** A node of the tree, or of a season's branch. */
 export const anyNode = (id) => NODE[id] || SEASON_NODE[id] || null;
-/**
- * The part nodes the tree used to have (sights, magazines, lasers), as they were: moved to the Gunsmith on 2026-11-30
- * (engine/attachments.js MOVED; the wallet move version 5 turns what anyone bought into Gunsmith parts). Kept so the
- * older moves (moveWallet3: P15_PRICES) still know them.
- */
 export const OLD_NODES = [
   up('guns', 'carbine-mag', ['carbine'], 'Carbine: extended magazine', '📏', 250, 'A longer magazine: one more round before you reload.', 'gun.carbine.mag', 1),
   up('guns', 'carbine-mag2', ['carbine-mag'], 'Carbine: extended magazine II', '📏', 600, 'Longer still: another round in every magazine.', 'gun.carbine.mag', 1),
@@ -430,10 +393,6 @@ export function canBuy(id, owned) {
   return Boolean(n) && !has.has(id) && !isFree(id) && n.price != null && n.parents.every((p) => has.has(p) || isFree(p));
 }
 
-/**
- * The effects of everything someone owns: { stat: total } ('set' stats: the last one in tree order). owned: ids (or a
- * Set); 'all' for staff (every node).
- */
 export function effectsOf(owned) {
   const has = owned === 'all' ? null : owned instanceof Set ? owned : new Set(owned || []);
   const fx = {};
@@ -498,7 +457,6 @@ export function gearWith(def, fx) {
   return out || def;
 }
 
-/** For the shop (core/Wallet.js): every node, as an item (requires: its parents; upgrades can't be equipped). */
 export function shopItems() {
   const slots = { gun: null, type: 'verity', gear: 'ability' };
   const out = NODES.filter((n) => !n.link).map((n) => ({
@@ -507,7 +465,6 @@ export function shopItems() {
   }));
   // (going without an ability: free, never drawn in the tree)
   out.push({ id: 'none', name: GEAR.none.name, icon: GEAR.none.icon, price: 0, staffOnly: false, slot: 'ability', requires: [] });
-  // (the season's: bought and worn only while it's on: core/Wallet.js checks `season`. The hat's own slot; no hat: free)
   const hat = SEASON_NODE[HAT];
   out.push({ id: HAT, name: hat.name, icon: hat.icon, price: hat.price, staffOnly: false, slot: 'hat', season: 'winter', cosmetic: true, requires: [] });
   out.push({ id: NO_HAT, name: 'No hat', icon: '🙅', price: 0, staffOnly: false, slot: 'hat', season: 'winter', cosmetic: true, requires: [] });
@@ -578,11 +535,6 @@ export function nodeLines(id, fx, owned = false) {
   return [{ name, stat, before, after, text: `${name}: ${statText(stat, before)} → ${statText(stat, after)}` }];
 }
 
-/**
- * The gun an item is for, if that gun is unavailable right now (GUNS[id].off: being reworked), or null: the gun itself,
- * an upgrade for it in the tree (gun.<id>.*), or a Gunsmith part for it. Nobody buys, equips or fits those, except staff
- * and anyone staff gave the gun to (core/Wallet.js: gifts).
- */
 export function offGunOf(id) {
   const p = fromItem(id);
   const n = NODE[id];

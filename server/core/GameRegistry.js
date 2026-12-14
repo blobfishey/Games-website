@@ -6,11 +6,6 @@ const BaseGame = require('./BaseGame');
 
 const GAMES_DIR = path.join(__dirname, '..', 'games');
 
-/**
- * Discovers games in server/games/<id>/index.js. Folders starting with "_" or "."
- * are skipped (e.g. the _template starter). Each module must export a class that
- * extends BaseGame and has a static `meta` object (see _template/index.js).
- */
 class GameRegistry {
   constructor() {
     this.games = new Map();
@@ -28,7 +23,6 @@ class GameRegistry {
       if (typeof GameClass.init === 'function') await GameClass.init();
       loaded.push(GameClass);
     }
-    // meta.order controls the home page order (lower first); then alphabetical.
     loaded.sort((a, b) => (a.meta.order ?? 99) - (b.meta.order ?? 99) || a.meta.name.localeCompare(b.meta.name));
     for (const GameClass of loaded) {
       this.register(GameClass);
@@ -67,7 +61,6 @@ class GameRegistry {
     return out;
   }
 
-  /** Staff-only metadata (staff actions, global tools). */
   staffMeta() {
     return [...this.games.values()].map((G) => ({
       id: G.meta.id,
@@ -77,14 +70,10 @@ class GameRegistry {
       staffTools: fs.existsSync(path.join(__dirname, '..', '..', 'public', 'games', G.meta.id, 'staff.js'))
         ? `/games/${G.meta.id}/staff.js` : null,
       hasCommands: typeof G.onStaffCommand === 'function',
-      helpers: Boolean(G.meta.helpers), // (helper computers: core/Helping.js)
+      helpers: Boolean(G.meta.helpers),
     }));
   }
 
-  /**
-   * Metadata sent to clients. Players who aren't staff never see staff-only things: shop items marked staffOnly, or
-   * howToPlay lines written as { staff: true, text } (staff get those as plain lines).
-   */
   list({ staff = false } = {}) {
     return [...this.games.values()].map((G) => {
       const { id, name, tagline, description, icon, accent, minPlayers, maxPlayers,
@@ -92,13 +81,12 @@ class GameRegistry {
       return {
         id, name, tagline, description, icon, accent, minPlayers, maxPlayers,
         joinInProgress: Boolean(joinInProgress), leaderboard: leaderboard !== false, decorations: decorations || [],
-        helpers: Boolean(G.meta.helpers), // (helper computers can draw it for slow ones: core/Helping.js)
-        supportsBots: Boolean(supportsBots), settings: (settings || []).filter((f) => !f.hidden), stats, tags: tags || [], // (a hidden setting is only for tests: never shown)
+        helpers: Boolean(G.meta.helpers),
+        supportsBots: Boolean(supportsBots), settings: (settings || []).filter((f) => !f.hidden), stats, tags: tags || [],
         howToPlay: (howToPlay || []).filter((l) => staff || !(l && l.staff)).map((l) => (typeof l === 'string' ? l : l.text)),
         client: `/games/${id}/client.js`,
         style: fs.existsSync(path.join(__dirname, '..', '..', 'public', 'games', id, 'style.css'))
           ? `/games/${id}/style.css` : null,
-        // a panel of the game's own in the room lobby (e.g. Run from Verity's armory)
         lobby: fs.existsSync(path.join(__dirname, '..', '..', 'public', 'games', id, 'lobby.js'))
           ? `/games/${id}/lobby.js` : null,
         shop: G.meta.shop ? { items: G.meta.shop.items.filter((it) => staff || !it.staffOnly) } : null,

@@ -129,7 +129,57 @@ class Dictionary {
     writeList(PROFANITY_FILE, HEADERS.profanity, [...this.profane, ...this.profaneRoots.map((r) => `*${r}`)]);
   }
 
-  /** Staff panel commands. Every change is applied live and saved to data/*.txt. */
+  viewCommand(cmd, params = {}, state = {}) {
+    const words = parseWords(params.words);
+    const valid = words.filter((w) => /^[a-z]{2,50}$/.test(w));
+    const invalid = words.filter((w) => !/^[a-z]{2,50}$/.test(w));
+    const of = (list) => (state[list] ||= { add: new Set(), drop: new Set() });
+    const add = (list, ws) => { for (const w of ws) { of(list).add.add(w); of(list).drop.delete(w); } };
+    const drop = (list, ws) => { for (const w of ws) { of(list).drop.add(w); of(list).add.delete(w); } };
+    const listed = (list, real) => [...new Set([...real, ...of(list).add])].filter((w) => !of(list).drop.has(w)).sort();
+    const custom = () => listed('custom', this.custom);
+    const banned = () => listed('banned', this.banned);
+    switch (cmd) {
+      case 'summary': {
+        const s = this.staffCommand('summary');
+        return { ...s, custom: custom().length, banned: banned().length, words: s.words + custom().length - this.custom.size };
+      }
+      case 'check': {
+        const r = this.staffCommand('check', params);
+        const w = r.word;
+        const isCustom = custom().includes(w); const isBanned = banned().includes(w);
+        return { ...r, custom: isCustom, banned: isBanned, valid: !isBanned && (r.inBaseList || isCustom) };
+      }
+      case 'explore': return this.staffCommand('explore', params);
+      case 'listCustom': return { items: custom() };
+      case 'listBanned': return { items: banned() };
+      case 'listProfanity': return { items: listed('profanity', this.staffCommand('listProfanity').items) };
+      case 'addWords': add('custom', valid); drop('banned', valid); return { added: valid, invalid, log: `Added words: ${valid.join(', ')}` };
+      case 'removeWords': {
+        const removed = valid.filter((w) => custom().includes(w));
+        drop('custom', removed);
+        return { removed, log: `Removed custom words: ${removed.join(', ')}` };
+      }
+      case 'banWords': {
+        const n = valid.filter((w) => this.words.has(w) && !banned().includes(w)).length;
+        add('banned', valid);
+        return { banned: valid, removedFromDictionary: n, invalid, log: `Banned words: ${valid.join(', ')}` };
+      }
+      case 'unbanWords': {
+        const unbanned = valid.filter((w) => banned().includes(w));
+        drop('banned', unbanned);
+        return { unbanned, log: `Unbanned words: ${unbanned.join(', ')}` };
+      }
+      case 'addProfanity': {
+        const entries = words.filter((w) => /^\*?[a-z]{2,50}$/.test(w));
+        add('profanity', entries);
+        return { added: entries, log: `Added to work-friendly filter: ${entries.join(', ')}` };
+      }
+      case 'removeProfanity': drop('profanity', words); return { removed: words, log: `Removed from work-friendly filter: ${words.join(', ')}` };
+      default: return this.staffCommand('', params); // (unknown: the same answer as ever)
+    }
+  }
+
   staffCommand(cmd, params = {}) {
     const words = parseWords(params.words);
     const valid = words.filter((w) => /^[a-z]{2,50}$/.test(w));

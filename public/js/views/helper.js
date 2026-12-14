@@ -1,8 +1,3 @@
-// /helper: a helper tab (prompt 26). Someone opens it in a second window on a fast computer: it never plays, it only
-// draws slower computers' games and streams them to them (core/helping.js; the server pairs it: core/Helping.js). It
-// helps in the room its player is in (their other tab), or one staff send it to. Keep the window visible: a hidden
-// or minimised window isn't drawn by the browser, so it can't help (the server hands its players back).
-
 import { h, add, clear } from '../core/ui.js';
 import { store } from '../core/net.js';
 import { topbar } from './shared.js';

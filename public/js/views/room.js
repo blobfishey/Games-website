@@ -21,7 +21,7 @@ export function RoomView({ code, navigate }) {
   // ------------------------------------------------------------ skeleton
   const titleEl = h('h1', `Room ${code}`);
   const codeChip = h('button.code-chip', { title: 'Copy invite link', onclick: () => copyInvite() }, code, h('span', '🔗'));
-  const holdSlot = h('span'); // (staff: a chip when everyone is being held here)
+  const holdSlot = h('span');
   const stage = h('section.stage');
   const playerList = h('div.player-list');
   const playerCount = h('span.count');
@@ -171,7 +171,6 @@ export function RoomView({ code, navigate }) {
   }
   cleanups.push(() => clearInterval(cdTimer));
 
-  // ---------------------------------------------------------- staff drawer
   let drawer = null;
   let drawerSettingsOpen = false;
   let drawerLive = null;
@@ -196,7 +195,6 @@ export function RoomView({ code, navigate }) {
   }
   function renderDrawer() {
     if (!drawer || !room || !kit || kit.busy()) return;
-    // Don't rebuild while the staffer is typing into a drawer field.
     if (drawer.contains(document.activeElement) && /INPUT|SELECT|TEXTAREA/.test(document.activeElement.tagName)) return;
     kit.staffMeta().then((meta) => {
       if (!drawer || !meta) return;
@@ -308,7 +306,6 @@ export function RoomView({ code, navigate }) {
   const showLeave = () => { leaveBtn.style.display = heldHere() ? 'none' : ''; nameBtn.style.display = heldHere() ? '' : 'none'; };
   showLeave();
   cleanups.push(store.on('home', showLeave));
-  // (staff) the chip and the drawer follow what's being held
   const showHold = async () => {
     clear(holdSlot);
     const hold = store.state.hold;
@@ -321,8 +318,8 @@ export function RoomView({ code, navigate }) {
   cleanups.push(store.on('hold', () => { showHold(); renderDrawer(); }));
 
   function renameMe() {
-    const acct = store.state.account; // (signed in: your username is your name)
-    const named = Boolean(store.state.named) || Boolean(acct); // (staff gave you this name: it stays, as on the home page)
+    const acct = store.state.account;
+    const named = Boolean(store.state.named) || Boolean(acct);
     const input = h('input.input', {
       value: (store.state.profile || {}).name || '', maxlength: 20, placeholder: 'Your name', 'aria-label': 'Your name', disabled: named,
     });
@@ -480,7 +477,6 @@ export function RoomView({ code, navigate }) {
     const sendSetting = (key, value) => {
       sound.play('click');
       if (isStaff()) {
-        // Staff edits skip the schema's limits (e.g. a 0.1s fuse).
         net.request('staff:room', { code, action: 'settings', params: { settings: { [key]: value } } })
           .then((r) => !r.ok && toast(r.error || 'Could not change that.', 'error'));
       } else {

@@ -5,42 +5,26 @@ const path = require('path');
 const crypto = require('crypto');
 const { pathToFileURL } = require('url');
 
-// 🧗 Parkour practice (Run from Verity): an endless jumping course in a quick "subserver" inside this same server. One
-// shared instance per room (its own course) for people waiting in its lobby or out of its round, and one public one for
-// the home page. Nothing here touches the room itself: you keep your seat, its countdown, rejoin and helpers carry on.
-//
-// The server decides every paid jump. Your browser sends its inputs (60 frames a second, in batches: move, jump,
-// sprint, where you look); the server replays them through the same moves (engine/parkour.js step) and pays only when
-// that lands you on a platform further on than you've been this run ($1 a jump, +$1 every 10). Inputs can't run ahead
-// of real time (a token bucket), so a forged message can only ever be inputs: no jumping on the spot or back and forth
-// for money, no teleports. Punches are the server's too (it knocks you in its own replay; your browser catches up).
-//
-// Saved in BULLIS_PARKOUR_FILE (else data/parkour.json): everyone's best (the leaderboard), the staff limits (all off
-// to start: money a day / a run, paid jumps a run / a day, the knock-off reward and how many a day pay), whether it's
-// open, and today's counts. Real wallet money (core/Wallet.js), the same for guests as the main game; nothing here
-// counts for the main game's missions or stats.
-
 const FILE = process.env.BULLIS_PARKOUR_FILE || path.join(__dirname, '..', '..', 'data', 'parkour.json');
 const ENGINE = path.join(__dirname, '..', '..', 'public', 'games', 'runfromverity', 'engine', 'parkour.js');
 const GID = 'runfromverity';
 const HAT = 'xmas-hat';
 const LIMITS = { dayMoney: null, runMoney: null, runJumps: null, dayJumps: null, knockPay: 10, knockDay: null };
-const TOKENS = 45; // (frames you can be ahead by: 0.75 s, for lag that comes in bursts)
-const IDLE_MS = 90_000; // (no input this long mid-run: it ends, saved)
-const PULL_MS = 3000; // (the warning before the room's round takes you)
-const KNOCK_MS = 4000; // (a fall this soon after a punch, without landing anywhere else since, is a knock-off)
-const RATE = 40; // (input messages a second)
+const TOKENS = 45;
+const IDLE_MS = 90_000;
+const PULL_MS = 3000;
+const KNOCK_MS = 4000;
+const RATE = 40;
 const E_DT = 1 / 60;
 
 class Parkour {
-  /** io and manager may be null (in-process tests); file defaults to BULLIS_PARKOUR_FILE. */
   constructor({ io = null, manager = null, wallet = null, file = null } = {}) {
     this.io = io; this.manager = manager; this.wallet = wallet || (manager && manager.wallet) || null;
     this.file = file || FILE;
     this.E = null;
-    this.instances = new Map(); // key ('public' or a room code) → { key, room, seed, epoch, course, runners }
-    this.bySocket = new Map(); // socket id → runner
-    this.cans = new Map(); // `${code}:${id}` → what their room's toolbar was last told (pk:can)
+    this.instances = new Map();
+    this.bySocket = new Map();
+    this.cans = new Map();
     this.data = this.load();
     this._saveTimer = null;
   }
@@ -55,16 +39,22 @@ class Parkour {
     return this;
   }
 
-  // ------------------------------------------------------------ the file
   load() {
     let d = {};
     try { if (fs.existsSync(this.file)) d = JSON.parse(fs.readFileSync(this.file, 'utf8')) || {}; } catch (err) {
       console.warn(`  ⚠️  ${this.file} unreadable: parkour starts fresh (${err.message})`);
-      try { fs.copyFileSync(this.file, `${this.file}.unreadable-${Date.now()}`); } catch { /* ignore */ }
+      try { fs.copyFileSync(this.file, `${this.file}.unreadable-${Date.now()}`); } catch {}
       d = {};
     }
-    // (cs, gen: cloud-linked accounts, core/CloudSync.js: what was last synced, and board resets)
     return { best: d.best || {}, limits: { ...LIMITS, ...(d.limits || {}) }, open: d.open !== false, days: d.days || {}, ...(d.cs ? { cs: d.cs } : {}), ...(d.gen ? { gen: d.gen } : {}) };
+  }
+
+  lockOut(on) {
+    if (on === Boolean(this._kept)) return;
+    if (!on) { this.data = this._kept; this._kept = null; return; }
+    if (this._saveTimer) this.saveNow();
+    this._kept = this.data;
+    this.data = { best: {}, limits: { ...this.data.limits }, open: this.data.open, days: {} };
   }
 
   save() {
@@ -75,8 +65,9 @@ class Parkour {
 
   saveNow() {
     clearTimeout(this._saveTimer);
+    if (this._kept) return;
     const today = dayOf(Date.now());
-    for (const [id, d] of Object.entries(this.data.days)) if (d.day !== today) delete this.data.days[id]; // (yesterday's counts: gone)
+    for (const [id, d] of Object.entries(this.data.days)) if (d.day !== today) delete this.data.days[id];
     try {
       fs.mkdirSync(path.dirname(this.file), { recursive: true });
       const tmp = `${this.file}.tmp`;
@@ -85,17 +76,14 @@ class Parkour {
     } catch (err) { console.warn(`  ⚠️  couldn't save parkour: ${err.message}`); }
   }
 
-  // ------------------------------------------------------------ entering
-  /** Why they can't practise from this room right now (null: they can). */
   notNow(room, id) {
     if (room.gameId !== GID) return 'Practice is part of Run from Verity.';
     if (room.status === 'lobby' && room.countdown) return 'The round is about to start.';
     if (room.status !== 'playing' || !room.game) return null;
     const g = room.game;
-    if (!g.participantIds.includes(id)) return null; // (watching this round)
+    if (!g.participantIds.includes(id)) return null;
     if (typeof g.outOf === 'function') {
-      const o = g.outOf(id); // (runfromverity/bringin.js: eaten, escaped, nuked, gone…)
-      // (a zombie, or one of him now, plays on; Warzone's dead are back in 5 s)
+      const o = g.outOf(id);
       if (o.ok && o.kind !== 'zombie' && o.kind !== 'verity' && !(g.eventId === 'warzone' && o.h && o.h.status === 'dead' && !o.h.warOut)) return null;
     }
     return "You're still in the round.";
@@ -118,7 +106,6 @@ class Parkour {
     return Boolean(S && S.active() === 'winter' && w && w.equipped(id, GID, 'hat') === HAT && w.owns(id, GID, HAT, staff));
   }
 
-  /** They put the Christmas hat on or took it off (wallet:equip): everyone practising with them sees it now. */
   onEquip(id) {
     for (const inst of this.instances.values()) {
       const r = inst.runners.get(id);
@@ -128,7 +115,6 @@ class Parkour {
     }
   }
 
-  /** pk:join { room } → the instance, your run, who's there, the board. */
   enter(sock, { room = null } = {}, now = Date.now()) {
     const p = sock.data && sock.data.profile;
     if (!p) return { ok: false, error: 'Say hello first.' };
@@ -141,7 +127,6 @@ class Parkour {
       if (why) return { ok: false, error: why };
     } else if (this.manager && this.manager.heldBy && this.manager.heldBy(sock)) return { ok: false, error: 'Not available right now.' };
     this.leave(sock, 'switch', now);
-    // (the same person in another tab: that one goes, as a room does)
     for (const other of [...this.bySocket.values()]) {
       if (other.id !== p.id) continue;
       other.sock.emit('pk:kicked', { reason: 'otherTab', text: 'You opened parkour in another tab.' });
@@ -174,9 +159,9 @@ class Parkour {
     r.seq = -1; r.tok = TOKENS; r.tokAt = now; r.lastIn = now; r.hit = null; r.ended = null; r.pull = null; r.punchAt = 0;
     r.run = { n: ++r.runs, at: now, best: 0, money: 0, paid: 0, knocks: 0, capped: null, flew: false };
     r.noFly = false;
+    r.ghost = false;
   }
 
-  /** pk:again: a new run from the start (after a fall). */
   again(sock, now = Date.now()) {
     const r = this.bySocket.get(sock.id);
     if (!r) return { ok: false, error: 'You\'re not in parkour.' };
@@ -192,8 +177,6 @@ class Parkour {
     return { ok: true, run: r.run.n, st: stateOut(r.s), now };
   }
 
-  // ------------------------------------------------------------ playing
-  /** pk:in { r: run, s: first frame's number, tp: its platform time (s), f: [[mx, my, yaw, bits], …] } */
   input(sock, msg, now = Date.now()) {
     const r = this.bySocket.get(sock.id);
     if (!r || !r.run || !msg || msg.r !== r.run.n || !Array.isArray(msg.f) || msg.f.length > 90) return;
@@ -204,8 +187,8 @@ class Parkour {
     const nowTp = (now - r.inst.epoch) / 1000;
     let tp0 = Number(msg.tp);
     if (!Number.isFinite(tp0)) tp0 = nowTp;
-    tp0 = Math.min(nowTp + 0.5, Math.max(nowTp - 3, tp0)); // (a browser's clock can be off a little, not a lot)
-    if (r.s.tp != null) tp0 = Math.max(tp0, r.s.tp + E_DT); // (and never back: no rewinding a moving platform)
+    tp0 = Math.min(nowTp + 0.5, Math.max(nowTp - 3, tp0));
+    if (r.s.tp != null) tp0 = Math.max(tp0, r.s.tp + E_DT);
     r.tok = Math.min(TOKENS, r.tok + (now - r.tokAt) * 0.06);
     r.tokAt = now;
     const E = this.E; const course = r.inst.course;
@@ -213,19 +196,16 @@ class Parkour {
       const seq = seq0 + k;
       if (seq <= r.seq) continue;
       r.seq = seq;
-      if (r.tok < 1) continue; // (ahead of real time: dropped; the browser is put back where it really is)
+      if (r.tok < 1) continue;
       r.tok -= 1;
       const f = cleanFrame(msg.f[k]);
       if (f[3] & 4) {
-        // staff flight: only for staff (asked of the server each time: not what the browser says, or said at the start)
-        if (this.mayFly(r)) r.run.flew = true;
+        if (this.mayFly(r)) this.flew(r);
         else { f[3] &= 3; if (!r.noFly) { r.noFly = true; r.sock.emit('pk:nofly', {}); } }
       }
       r.bits = f[3];
       const ev = E.step(r.s, f, course, tp0 + k * E.PK.DT);
       if (ev >= 0) {
-        // (back on something: no knock-off now. Not a bump back down on the very platform the punch sent you skidding off,
-        // a moment later: that's still their knock-off)
         if (r.hit && (ev !== r.hit.on || now - r.hit.at > 1500)) r.hit = null;
         if (ev > r.run.best) this.landed(r, ev, now);
       }
@@ -237,20 +217,17 @@ class Parkour {
 
   ack(r) { if (r.run) r.sock.emit('pk:ack', { r: r.run.n, s: r.seq, st: stateOut(r.s) }); }
 
-  /** A platform further on than any this run: the jump's pay (and maybe a new best). */
   landed(r, i, now) {
     const was = r.run.best;
     r.run.best = i;
-    // (a run that's used staff flight: no money, no best, no board, no daily counts, from then on)
     if (r.run.flew) { r.sock.emit('pk:pay', { n: i, amt: 0, run: r.run.money, cap: 'flight', rate: 0 }); return; }
     let res = { amt: 0, why: 'skip' };
-    if (i <= was + 2) res = this.pay(r, 'jump', this.E.payFor(i), now); // (two at once can happen; more can't be a jump)
+    if (i <= was + 2) res = this.pay(r, 'jump', this.E.payFor(i), now);
     r.sock.emit('pk:pay', { n: i, amt: res.amt, run: r.run.money, cap: res.why || null, rate: this.E.payFor(i + 1) });
     const b = this.data.best[r.id];
     if (!b || i > b.score) { this.data.best[r.id] = { name: r.name, score: i, at: now, ...(this.data.gen ? { gen: this.data.gen } : {}) }; this.save(); }
   }
 
-  /** Today's counts for someone (the server's own date). */
   today(id, now) {
     const day = dayOf(now);
     let d = this.data.days[id];
@@ -258,7 +235,6 @@ class Parkour {
     return d;
   }
 
-  /** Pay (kind 'jump' or 'knock') inside the staff limits → { amt, why (the limit that stopped or cut it) }. */
   pay(r, kind, amt, now) {
     const L = this.data.limits; const day = this.today(r.id, now); const run = r.run;
     let a = Math.max(0, Math.round(amt)); let why = null;
@@ -281,23 +257,22 @@ class Parkour {
     return { amt: a, why };
   }
 
-  /** Their money on every tab, at most once a second (quiet: the game shows its own +$ pops). */
   pushMoney(r, now, force = false) {
     if (!r.pushDue || !this.wallet || (!force && now - r.pushAt < 1000)) return;
     r.pushDue = false; r.pushAt = now;
     this.wallet.push(r.id, { why: 'parkour', quiet: true });
   }
 
-  /** pk:punch: a swing; the nearest person in front of you within reach is knocked. */
   punch(sock, now = Date.now()) {
     const r = this.bySocket.get(sock.id);
     const PK = this.E && this.E.PK;
     if (!r || !r.run || now - r.punchAt < PK.PUNCH_CD * 1000) return;
     r.punchAt = now;
+    if (r.ghost) { r.sock.emit('pk:swing', { id: r.id }); return; }
     const [fx, fz] = this.E.forward(r.s.yaw);
     let best = null; let bd = Infinity;
     for (const o of r.inst.runners.values()) {
-      if (o === r || !o.run || o.s.fly) continue; // (staff flying: not knocked)
+      if (o === r || !o.run || o.s.fly || o.ghost) continue;
       const dx = o.s.x - r.s.x; const dz = o.s.z - r.s.z; const dy = o.s.y - r.s.y;
       const d = Math.sqrt(dx * dx + dz * dz);
       if (d > PK.PUNCH_REACH || Math.abs(dy) > 1.9) continue;
@@ -307,18 +282,16 @@ class Parkour {
     this.toAll(r.inst, 'pk:swing', { id: r.id });
     if (!best) return;
     this.E.knock(best.s, fx, fz);
-    best.hit = { by: r.id, name: r.name, at: now, on: best.s.g >= 0 ? best.s.g : best.s.n, flew: Boolean(r.run.flew) }; // (flew: the puncher's run, as it was then)
-    this.ack(best); // (their browser puts them where the punch sent them)
+    best.hit = { by: r.id, name: r.name, at: now, on: best.s.g >= 0 ? best.s.g : best.s.n, flew: Boolean(r.run.flew) };
+    this.ack(best);
     this.toAll(r.inst, 'pk:hit', { id: best.id, by: r.id });
   }
 
-  /** Down at the ground: the run's over (a knock-off pays whoever did it). */
   fell(r, now) {
     let by = null;
     if (r.hit && now - r.hit.at <= KNOCK_MS) {
       by = r.hit.name;
       const k = r.inst.runners.get(r.hit.by);
-      // (no knock-off reward if either run used staff flight)
       const flew = r.run.flew || r.hit.flew || Boolean(k && k.run && k.run.flew);
       const res = flew ? { amt: 0, why: 'flight' } : this.pay(k || { id: r.hit.by, name: r.hit.name, run: null, sock: { emit() {} } }, 'knock', this.data.limits.knockPay || 0, now);
       if (k) k.sock.emit('pk:pay', { knock: r.name, amt: res.amt, run: k.run ? k.run.money : 0, cap: res.why || null });
@@ -327,7 +300,6 @@ class Parkour {
     this.endRun(r, 'fell', now, { by });
   }
 
-  /** The run's over (fell, restart, idle, round, closed, left…): saved, and they're told how it went. */
   endRun(r, reason, now, { by = null, quiet = false } = {}) {
     const run = r.run;
     if (!run) return null;
@@ -346,29 +318,26 @@ class Parkour {
     return summary;
   }
 
-  /** pk:end: they give up this run (e.g. their browser saw the fall first). */
   giveUp(sock, now = Date.now()) {
     const r = this.bySocket.get(sock.id);
     if (r && r.run) this.endRun(r, 'fell', now);
   }
 
-  /** Staff flight is for staff: this socket's sign-in now (core/Auth isStaff via RoomManager), never the browser's say. */
-  mayFly(r) { const p = r && r.sock && r.sock.data && r.sock.data.profile; return Boolean(p && p.staff); }
+  mayFly(r) { const p = r && r.sock && r.sock.data && r.sock.data.profile; return Boolean(p && (p.staff || p.staffView)); }
 
-  /**
-   * pk:fly { on }: staff asking to fly (E). → { ok } (non-staff: { ok: false }, and their flying frames are refused
-   * anyway). Turning it on marks the run: it earns nothing more and counts for no record. Flying itself is in the
-   * frames (bit 4), so it starts and stops on the right frame.
-   */
+  flew(r) {
+    r.run.flew = true;
+    if (!r.sock.data.profile.staff) r.ghost = true;
+  }
+
   fly(sock, { on = false } = {}) {
     const r = this.bySocket.get(sock.id);
     if (!r || !r.run) return { ok: false, error: 'You\'re not in parkour.' };
     if (!this.mayFly(r)) return { ok: false, refused: true, error: 'Flight is for staff.' };
-    if (on) r.run.flew = true;
+    if (on) this.flew(r);
     return { ok: true, on: Boolean(on), flew: r.run.flew };
   }
 
-  /** pk:leave / disconnect: out of parkour (a run going is saved). */
   leave(sock, reason = 'left', now = Date.now()) {
     const r = this.bySocket.get(sock.id);
     if (r) this.drop(r, reason, now);
@@ -384,15 +353,14 @@ class Parkour {
     else this.players(inst);
   }
 
-  // ------------------------------------------------------------ everyone in an instance
   toAll(inst, ev, data) { for (const r of inst.runners.values()) r.sock.emit(ev, data); }
   list(inst) { return [...inst.runners.values()].map((o) => ({ id: o.id, name: o.name, color: o.color, hat: o.hat, on: Boolean(o.run) })); }
   players(inst) { this.toAll(inst, 'pk:players', { list: this.list(inst) }); }
 
   bestOf(id) { const b = this.data.best[id]; return b ? b.score : 0; }
 
-  /** The server's top 10 (and where you are, if you're further down). */
   board(id = null, n = 10) {
+    if (this._kept) return { top: [], me: null, updateRequired: true };
     const all = Object.entries(this.data.best).map(([pid, b]) => ({ id: pid, name: b.name || 'Player', score: b.score, at: b.at || 0 }))
       .filter((b) => b.score > 0).sort((a, b) => b.score - a.score || a.at - b.at);
     const top = all.slice(0, n).map((b, i) => ({ rank: i + 1, name: b.name, score: b.score, me: b.id === id }));
@@ -402,15 +370,12 @@ class Parkour {
 
   publicLimits() { return { ...this.data.limits }; }
 
-  // ------------------------------------------------------------ every 100 ms
   tick(now = Date.now()) {
     for (const inst of [...this.instances.values()]) {
       const rm = inst.room ? this.manager && this.manager.getRoom(inst.room) : null;
       for (const r of [...inst.runners.values()]) {
         if (inst.room) {
-          // left the room (or another tab has it now): out of its parkour too
           if (!rm || r.sock.data.roomCode !== rm.code || !rm.getPlayer(r.id)) { r.sock.emit('pk:kicked', { reason: 'left', text: 'You left the room.' }); this.drop(r, 'left', now); continue; }
-          // the room's round is coming (or they're back in it): a 3 s warning, then the run's saved and they go
           const want = rm.status === 'lobby' && rm.countdown ? Math.max(0, rm.countdown.endsAt - now)
             : rm.status === 'playing' && this.notNow(rm, r.id) ? PULL_MS : null;
           if (want == null) { if (r.pull) { r.pull = null; r.sock.emit('pk:pull', { ms: null }); } } else if (!r.run) {
@@ -430,15 +395,13 @@ class Parkour {
         if (r.pushDue) this.pushMoney(r, now);
       }
       if (!this.instances.has(inst.key)) continue;
-      // where everyone is (10 a second)
       const list = [];
       for (const o of inst.runners.values()) {
-        if (!o.run) continue;
+        if (!o.run || o.ghost) continue;
         const s = o.s;
         list.push([o.id, r2(s.x), r2(s.y), r2(s.z), Math.round(s.yaw * 1000) / 1000, (s.g >= 0 ? 1 : 0) | (o.bits & 2) | (s.lad ? 4 : 0) | (s.fly ? 8 : 0)]);
       }
       if (list.length) this.toAll(inst, 'pk:tick', { t: now, r: list });
-      // free the course behind everyone (kept: a little behind the slowest, the start, ahead of the fastest)
       if (now - inst.keptAt > 5000) {
         inst.keptAt = now;
         inst.course.keep([[0, 40], ...[...inst.runners.values()].filter((o) => o.run).map((o) => [o.s.n - 20, o.s.n + 60])]);
@@ -447,7 +410,6 @@ class Parkour {
     if (!this._canAt || now - this._canAt >= 500) { this._canAt = now; this.canTick(); }
   }
 
-  /** Mid-round, each person's room toolbar is told when Practice becomes possible for them (eaten, out…) or not. */
   canTick() {
     if (!this.manager) return;
     const seen = new Set();
@@ -464,8 +426,20 @@ class Parkour {
     for (const k of this.cans.keys()) if (!seen.has(k)) this.cans.delete(k);
   }
 
-  // ------------------------------------------------------------ staff (Settings → 🧗 Parkour practice)
-  /** op: 'get' | 'set' { limits } | 'open' { on } | 'resetBoard'. → { log, info } */
+  nextLimits(current, params = {}) {
+    const L = params.limits || {};
+    const next = { ...current };
+    for (const k of Object.keys(LIMITS)) {
+      if (!(k in L)) continue;
+      const v = L[k];
+      if (v === null || v === '' || v === undefined) { next[k] = k === 'knockPay' ? 0 : null; continue; }
+      const n = Math.floor(Number(v));
+      if (!Number.isFinite(n) || n < 0 || n > 1_000_000) throw new Error(`${k} has to be a whole number (or blank for no limit).`);
+      next[k] = n;
+    }
+    return next;
+  }
+
   staff(op, params = {}) {
     const info = () => ({
       open: this.data.open, limits: { ...this.data.limits },
@@ -474,16 +448,7 @@ class Parkour {
     });
     if (op === 'get') return { log: null, info: info() };
     if (op === 'set') {
-      const L = params.limits || {};
-      const next = { ...this.data.limits };
-      for (const k of Object.keys(LIMITS)) {
-        if (!(k in L)) continue;
-        const v = L[k];
-        if (v === null || v === '' || v === undefined) { next[k] = k === 'knockPay' ? 0 : null; continue; }
-        const n = Math.floor(Number(v));
-        if (!Number.isFinite(n) || n < 0 || n > 1_000_000) throw new Error(`${k} has to be a whole number (or blank for no limit).`);
-        next[k] = n;
-      }
+      const next = this.nextLimits(this.data.limits, params);
       const was = this.data.limits;
       this.data.limits = next;
       this.saveNow();
@@ -516,7 +481,6 @@ class Parkour {
     throw new Error('Unknown parkour setting.');
   }
 
-  /** An account was made from this browser: its best and today's counts go with it (RoomManager._createAccount). */
   moveTo(from, to) {
     if (!from || from === to) return;
     if (this.data.best[from] && !this.data.best[to]) this.data.best[to] = this.data.best[from];
@@ -526,7 +490,6 @@ class Parkour {
     this.save();
   }
 
-  // ------------------------------------------------------------ sockets
   wire(socket) {
     const ack = (cb, v) => typeof cb === 'function' && cb(v);
     const safe = (fn) => (...a) => { try { fn(...a); } catch (err) { console.error('[parkour]', err); } };
@@ -537,7 +500,6 @@ class Parkour {
     socket.on('pk:end', safe(() => this.giveUp(socket, Date.now())));
     socket.on('pk:fly', safe((d, cb) => ack(cb, this.fly(socket, d && typeof d === 'object' ? d : {}))));
     socket.on('pk:leave', safe(() => this.leave(socket, 'left', Date.now())));
-    // (a room's toolbar asking: can I practise now?)
     socket.on('pk:check', safe((d, cb) => {
       const p = socket.data.profile;
       const rm = p && d && this.manager && this.manager.getRoom(String(d.room || ''));

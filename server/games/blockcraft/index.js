@@ -501,7 +501,6 @@ class BullisCraft extends BaseGame {
     };
   }
 
-  // ---------------------------------------------------------------- staff
   staffSummary() {
     const f = this.dayFraction();
     const hours = Math.floor((f * 24 + 6) % 24);
@@ -601,14 +600,18 @@ class BullisCraft extends BaseGame {
       case 'gamemode': {
         const m = /^(c|creative|1)$/i.test(args) ? 'creative' : /^(s|survival|0)$/i.test(args) ? 'survival' : null;
         if (!m) return ctx.reply('Usage: /gamemode creative|survival');
-        if (!game.settings.allowModeSwitch && !canAdmin) return ctx.reply('The host turned off /gamemode.');
+        if (!game.settings.allowModeSwitch && !canAdmin) {
+          if (ctx.isStaffView) return ctx.echo(`🎮 ${ctx.player.name} switched to ${m}`, 'cmd-public');
+          return ctx.reply('The host turned off /gamemode.');
+        }
         game.setMode(me, m);
         return ctx.say(`🎮 ${ctx.player.name} switched to ${m}`);
       }
       case 'time': {
-        if (!canAdmin) return ctx.reply('Only the host (or staff) can change the time.');
+        if (!canAdmin && !ctx.isStaffView) return ctx.reply('Only the host (or staff) can change the time.');
         const key = String(args).toLowerCase();
         if (!(key in TIMES)) return ctx.reply(`Usage: /time ${Object.keys(TIMES).join('|')}`);
+        if (!canAdmin) return ctx.echo(`🕒 ${ctx.player.name} set the time to ${key}`, 'cmd-public');
         game.setTime(TIMES[key]);
         return ctx.say(`🕒 ${ctx.player.name} set the time to ${key}`);
       }

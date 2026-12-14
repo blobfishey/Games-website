@@ -1,4 +1,3 @@
-// Screen effects that staff can trigger on players ("troll zone"). Every effect is temporary.
 import { h, confetti } from './ui.js';
 import { sound } from './sound.js';
 

@@ -6,30 +6,17 @@ const G = require('../../launcher/git');
 const PushUpdate = require('./PushUpdate');
 const { shutdown } = require('./Shutdown');
 
-// Push updates. One computer is the publisher (data/update.json: { "publish": true }): its "Push update" button sends
-// its code to GitHub (PushUpdate.js). Every other server is a receiver: once a minute (or "Check for updates") it asks
-// GitHub for main, and if that has moved on it restarts into it straight away (launcher/run.js does the installing,
-// and undoes a version that won't start). Open pages reload when the server's version (its commit) changes.
-// Socket API: update:status, update:check, update:preview, update:push { token }; the server sends update:version,
-// update:status and update:restarting.
-
 const CHECK_MS = Number(process.env.BULLIS_UPDATE_CHECK_MS) || 60_000;
 const FIRST_MS = Number(process.env.BULLIS_UPDATE_FIRST_MS) || 5_000;
-const WARN_MS = 1200; // (the "Updating…" screen gets there before the server goes)
+const WARN_MS = 1200;
 const RESTART = 75;
 const short = (sha) => String(sha || '').slice(0, 7);
 const isData = (f) => /^"?data\//i.test(f);
 
-/** Test data files are set: someone's testing (as in CloudDb). */
 const testData = (env) => Object.keys(env).some((k) => env[k] && (k === 'BULLIS_STAFF_LOG' || /^BULLIS_\w+_FILE$/.test(k)));
 
 const LOOPBACK = /^(::1|(::ffff:)?127(\.\d{1,3}){3})$/;
 const PROXIED = ['x-forwarded-for', 'x-forwarded-host', 'x-forwarded-proto', 'forwarded', 'x-real-ip', 'cf-connecting-ip', 'cf-ray', 'true-client-ip', 'via'];
-/**
- * Is this connection a browser on this computer, on this computer's own address? The internet link and other proxies
- * also arrive from 127.0.0.1, so: a loopback address, no proxy headers, a localhost Host, and (a web page elsewhere
- * can open a socket to localhost) no Origin but this site's.
- */
 function fromThisComputer(handshake, port) {
   const h = handshake.headers || {};
   if (!LOOPBACK.test(handshake.address || '') || PROXIED.some((k) => h[k])) return false;
@@ -40,12 +27,12 @@ function fromThisComputer(handshake, port) {
 }
 
 class Updater {
-  constructor({ io, auth, port, tunnel = null, root = null, env = process.env, log = console.log }) {
-    Object.assign(this, { io, auth, port, tunnel, env, log });
+  constructor({ io, auth, port, tunnel = null, root = null, env = process.env, log = console.log, lock = null, locker = null }) {
+    Object.assign(this, { io, auth, port, tunnel, env, log, lock, locker });
     this.root = path.resolve(root || env.BULLIS_REPO_DIR || path.join(__dirname, '..', '..'));
-    this.version = G.headSha(this.root); // (what's running: read now, before anything moves)
-    this.off = null; // (why updates are off altogether)
-    this.blocked = null; // (why this copy can't use git: a ZIP download)
+    this.version = G.headSha(this.root);
+    this.off = null;
+    this.blocked = null;
     this.state = 'idle';
     this.message = '';
     this.busy = null;
@@ -57,7 +44,6 @@ class Updater {
 
   async setUp() {
     const { env } = this;
-    // (only under launcher/run.js: `node server/index.js`, as the tests run it, never pulls, pushes or restarts)
     if (env.BULLIS_SUPERVISED !== '1' || !process.send) { this.off = 'Updates need the site started with npm start.'; return; }
     const test = testData(env);
     if (test && !env.BULLIS_REPO_DIR) { this.off = 'Updates are off: test data files are set.'; return; }
@@ -67,13 +53,11 @@ class Updater {
       this.blocked = 'This copy was downloaded as a ZIP, so it can\'t update itself. To fix it: git clone the project into a new folder, copy your player files from data/ into it, then npm install and npm start.';
     }
     if (test && !this.blocked) {
-      // (and then only a repository whose origin is a folder on this computer: a test can't reach GitHub)
       const url = (await G.git(this.root, ['remote', 'get-url', 'origin'], { soft: true })).out;
       if (!url || !(path.isAbsolute(url) || url.startsWith('file://'))) this.off = 'Updates are off: test data files are set.';
     }
   }
 
-  /** Once the server's listening. */
   async start() {
     await this.ready;
     if (this.off) return;
@@ -84,7 +68,6 @@ class Updater {
     else this.log(config.auto ? '   ⬆️  Auto-update: ON (checks every minute; turn off in data/update.json)' : '   ⬆️  Auto-update: off (the "Check for updates" button still works)');
     const note = G.readState(this.root).note;
     if (note) this.log(`   ⬆️  ${note}`);
-    // (the config is read each time, so turning it off or on doesn't need a restart)
     this.first = setTimeout(() => this.check(), FIRST_MS);
     this.timer = setInterval(() => this.check(), CHECK_MS);
     this.first.unref(); this.timer.unref();
@@ -94,16 +77,16 @@ class Updater {
     const changed = state !== this.state || message !== this.message;
     this.state = state; this.message = message;
     if (!changed) return;
-    if (['skipped', 'failed'].includes(state)) this.log(`  ⬆️  ${message}`); // (the launcher says what it installs)
+    if (['skipped', 'failed'].includes(state)) this.log(`  ⬆️  ${message}`);
     for (const socket of this.io.sockets.sockets.values()) if (socket.data.updates) socket.emit('update:status', this.status(socket));
   }
 
-  /** manual: the button (it installs even with auto-update off, and tries a failed install again). */
   async check(manual = false) {
     await this.ready;
     if (this.off || this.restarting || this.pushing) return;
     this.busy ||= this._check(manual)
       .catch((err) => this.set('failed', `Couldn't check for updates: ${err.message}`))
+      .then(() => this.lock && this.lock.check())
       .finally(() => { this.busy = null; });
     await this.busy;
   }
@@ -142,9 +125,7 @@ class Updater {
     return this.restart(sha);
   }
 
-  /** What here would stop the update, or null. */
   async inTheWay(head, sha) {
-    // (the staff panel edits the word lists in data/, and npm can rewrite package-lock.json: neither counts as yours)
     const changed = (await G.changedFiles(this.root)).filter((f) => f !== 'package-lock.json');
     const code = changed.filter((f) => !isData(f));
     if (code.length) return `Not updated: files here have been changed (${code.slice(0, 3).join(', ')}${code.length > 3 ? '…' : ''}). Undo them (git stash) and it installs by itself.`;
@@ -157,7 +138,6 @@ class Updater {
     return null;
   }
 
-  /** Warn everyone, then exit for the launcher to start again (to: after installing that commit). */
   restart(to = null) {
     if (this.restarting) return;
     this.restarting = true;
@@ -168,15 +148,17 @@ class Updater {
     }, WARN_MS);
   }
 
-  // ------------------------------------------------------------------ sockets
   isStaff(socket) {
     return Boolean(socket.data.profile && socket.data.profile.staff && this.auth.isStaff(socket.data.auth));
   }
 
-  /** What this connection may see and do ({ ok: false }: nothing). */
+  maySee(socket) {
+    return Boolean(socket.data.profile && socket.data.profile.staffView && this.auth.isStaff(socket.data.auth));
+  }
+
   status(socket) {
     const local = fromThisComputer(socket.handshake, this.port);
-    const staff = this.isStaff(socket);
+    const staff = this.maySee(socket);
     if (!local && !staff) return { ok: false, error: 'Updates are for the server\'s own computer and staff.' };
     const config = this.off ? {} : G.readConfig(this.root);
     const publisher = Boolean(config.publish);
@@ -185,7 +167,8 @@ class Updater {
       role: this.off ? 'off' : publisher ? 'publisher' : 'receiver',
       auto: Boolean(config.auto),
       canPush: publisher && local && staff && !this.blocked,
-      // (on the pushing computer but not signed in as staff, or not on localhost: say how to get the button)
+      canLock: Boolean(publisher && local && !this.blocked && this.locker && this.locker.available && this.isStaff(socket)),
+      lockPending: Boolean(this.locker && this.locker.pending),
       pushHint: publisher && !(local && staff) ? (local ? 'Sign in as staff to push an update.' : 'Push from http://localhost on the server\'s computer.') : null,
       version: short(this.version) || null,
       state: this.off ? 'off' : this.state,
@@ -210,12 +193,14 @@ class Updater {
     on('update:check', async () => {
       if (!this.status(socket).ok) return this.status(socket);
       socket.data.updates = true;
+      if (!fromThisComputer(socket.handshake, this.port) && !this.isStaff(socket)) return { ...this.status(socket), state: 'current', message: 'Up to date.' };
       await this.check(true);
       return this.status(socket);
     });
-    // Push update: this computer, staff, publisher. All three, every time.
-    const publish = (fn) => async (data) => {
-      if (!this.status(socket).canPush) return { ok: false, error: 'Only staff on the publishing computer (at http://localhost) can push an update.' };
+    const publish = (fn, view) => async (data) => {
+      const refused = { ok: false, error: 'Only staff on the publishing computer (at http://localhost) can push an update.' };
+      if (!this.isStaff(socket)) return this.maySee(socket) ? view(this.status(socket)) : refused;
+      if (!this.status(socket).canPush) return refused;
       if (this.pushing || this.restarting || this.busy) return { ok: false, error: 'Busy with an update. Try again in a moment.' };
       this.pushing = true;
       try { return await fn(data); } finally { this.pushing = false; }
@@ -225,17 +210,27 @@ class Updater {
       const p = await PushUpdate.prepare(this.root, opts());
       if (p.nothing) return { ok: true, nothing: true };
       return { ok: true, files: p.files, token: p.token };
+    }, () => ({ ok: true, nothing: true })));
+    const locking = (fn) => publish(async (data) => {
+      if (!this.locker || !this.locker.available) return { ok: false, error: 'Lock needs cloud accounts, on the owner\'s computer.' };
+      return fn(data);
+    }, () => ({ ok: false, error: 'Only the owner can use Lock.' }));
+    on('update:lockPreview', locking(async () => ({ ok: true, ...await this.locker.preview() })));
+    on('update:lock', locking(async ({ token }) => {
+      const r = await this.locker.run(token);
+      this.set('current', 'Locked.');
+      return { ok: true, ...r };
     }));
     on('update:push', publish(async ({ token }) => {
+      if (this.locker && ['commit', 'push'].includes((this.locker.pending || {}).step)) throw new PushUpdate.Refused('A lock is half done: press Finish lock first.');
       const p = await PushUpdate.push(this.root, token, opts());
       this.log(`  ⬆️  Update pushed (${short(p.commit)}). Restarting to run it…`);
       this.set('installing', 'Pushed. Restarting…');
-      setTimeout(() => this.restart(), 800); // (after this answer's gone)
+      setTimeout(() => this.restart(), 800);
       return { ok: true, version: short(p.commit), count: p.files.length };
-    }));
+    }, (status) => ({ ok: true, version: status.version, count: 0 })));
   }
 
-  /** index.html with the version it was served by, so a page knows when the server has moved on. */
   shell(publicDir) {
     return (_req, res) => {
       const html = fs.readFileSync(path.join(publicDir, 'index.html'), 'utf8');

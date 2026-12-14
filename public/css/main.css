@@ -552,7 +552,6 @@ html.fx-flash body::after { content: ''; position: fixed; inset: 0; background: 
 .ban-screen .card { max-width: 480px; padding: 36px; }
 .ban-screen .big { font-size: 70px; }
 
-/* account / sign-in */
 .account-box { display: flex; align-items: center; gap: 10px; padding: 10px 12px; border-radius: 14px; background: var(--bg-2); border: 1px solid var(--border); }
 .account-pic { width: 36px; height: 36px; border-radius: 50%; display: grid; place-items: center; background: var(--surface-3); flex: none; object-fit: cover; }
 .google-slot { min-height: 44px; }
@@ -633,7 +632,6 @@ html.fx-flash body::after { content: ''; position: fixed; inset: 0; background: 
 
 /* ---- helper computers (core/helping.js): the badge, the Computers panel, the /helper tab ---- */
 .help-badge { position: fixed; left: 12px; bottom: 12px; z-index: 900; display: flex; align-items: center; gap: 6px; padding: 4px 4px 4px 12px; border-radius: 999px; background: var(--surface-2); border: 1px solid var(--border-strong); box-shadow: var(--shadow); font-weight: 800; font-size: 13px; }
-/* the staff panel's 🖥️ Computers tab (views/staffComputers.js) */
 .staffcomp { display: flex; flex-direction: column; gap: 16px; }
 .staffcomp-head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 10px; }
 .staffcomp-head h3 { margin: 0; }
@@ -688,11 +686,11 @@ html.fx-flash body::after { content: ''; position: fixed; inset: 0; background: 
   .linkish { min-height: 40px; padding: 8px 4px; }
 }
 
-/* ---- push updates (js/core/update.js) */
 .update-bar { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; padding: 10px 14px; margin-top: 18px; background: var(--surface); border: 1px solid var(--border); border-radius: 12px; }
 .update-bar[hidden] { display: none; }
 .update-text { min-width: 220px; font-weight: 700; font-size: 14px; }
 .update-files { list-style: none; padding: 0; margin: 10px 0 0; max-height: 40vh; overflow: auto; font-size: 13px; line-height: 2; word-break: break-all; }
+.lock-banner { position: sticky; top: 0; z-index: 1500; padding: 9px 16px; text-align: center; font-weight: 600; font-size: 14px; color: #1b1300; background: #ffcb47; }
 .update-overlay { position: fixed; inset: 0; z-index: 2000; display: grid; place-items: center; padding: 24px; text-align: center; background: rgba(5, 6, 15, 0.9); backdrop-filter: blur(6px); }
 .update-overlay .card { max-width: 420px; }
 .update-overlay .big { font-size: 56px; }

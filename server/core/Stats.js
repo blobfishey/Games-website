@@ -3,15 +3,8 @@
 const fs = require('fs');
 const path = require('path');
 
-// Override with BULLIS_STATS_FILE (e.g. to keep test runs out of the real leaderboard).
 const STATS_FILE = process.env.BULLIS_STATS_FILE || path.join(__dirname, '..', '..', 'data', 'stats.json');
-/**
- * Tiny JSON-file persistence for the cross-game leaderboard.
- * Keyed by the browser's persistent profile id (not the socket id), so a player's
- * history follows them across sessions on the same browser.
- */
 class Stats {
-  /** file: the stats file (default BULLIS_STATS_FILE, else data/stats.json). linked: core/CloudSync.js. */
   constructor(registry, file = null) {
     this.registry = registry;
     this.file = file || STATS_FILE;
@@ -35,12 +28,10 @@ class Stats {
     }
   }
 
-  /** One-time moves when a game changes id. Returns true if anything changed. */
   migrate() {
     let changed = false;
     for (const entry of Object.values(this.data.players)) {
       const g = entry.games && entry.games.verity;
-      // The first horror game ("Verity", pages + stare-downs) is now Granny; the new Verity has different stats.
       if (g && g.stats && ('pages' in g.stats || 'stare' in g.stats)) {
         const to = (entry.games.granny ||= { played: 0, wins: 0, stats: {} });
         to.played += g.played || 0;
@@ -53,6 +44,14 @@ class Stats {
     return changed;
   }
 
+  lockOut(on) {
+    if (on === Boolean(this._kept)) return;
+    if (!on) { this.data = this._kept; this._kept = null; return; }
+    if (this._saveTimer) this.saveNow();
+    this._kept = this.data;
+    this.data = { players: {} };
+  }
+
   save() {
     clearTimeout(this._saveTimer);
     this._saveTimer = setTimeout(() => this.saveNow(), 500);
@@ -60,17 +59,13 @@ class Stats {
 
   saveNow() {
     clearTimeout(this._saveTimer);
+    if (this._kept) return;
     fs.mkdirSync(path.dirname(this.file), { recursive: true });
     const tmp = `${this.file}.tmp`;
     fs.writeFileSync(tmp, JSON.stringify(this.data, null, 2));
     fs.renameSync(tmp, this.file);
   }
 
-  /**
-   * @param {string} gameId
-   * @param {object[]} players   participants (room member objects)
-   * @param {object} results     results passed to BaseGame#finish
-   */
   recordGame(gameId, players, results) {
     const GameClass = this.registry.get(gameId);
     if (!GameClass || results.practice) return;
@@ -84,7 +79,6 @@ class Stats {
       entry.avatar = p.avatar;
       entry.color = p.color;
       entry.lastSeen = Date.now();
-      // (gen: which leaderboard reset it's from, when accounts are cloud-linked)
       const gen = this.data.resets && this.data.resets[gameId];
       const g = (entry.games[gameId] ||= { played: 0, wins: 0, stats: {}, ...(gen ? { gen } : {}) });
       g.played += 1;
@@ -97,7 +91,6 @@ class Stats {
         const prev = g.stats[def.key] ?? 0;
         g.stats[def.key] = def.mode === 'max' ? Math.max(prev, v) : prev + v;
       }
-      // Text records (e.g. "longest word") — kept alongside the numeric max they belong to.
       if (results.playerRecords && results.playerRecords[p.id]) {
         g.records = g.records || {};
         for (const [key, rec] of Object.entries(results.playerRecords[p.id])) {
@@ -108,7 +101,6 @@ class Stats {
     this.save();
   }
 
-  /** Their name on the leaderboards now (staff renamed them, or gave them their own back). */
   rename(profileId, name) {
     const entry = this.data.players[profileId];
     if (!entry || !name || entry.name === name) return;
@@ -116,7 +108,6 @@ class Stats {
     this.save();
   }
 
-  /** Their record moves to another id (into the account they just made); the old id starts again. */
   moveTo(from, to) {
     const entry = this.data.players[from];
     if (!entry || from === to || this.data.players[to]) return false;
@@ -147,7 +138,6 @@ class Stats {
     return rows.slice(0, limit);
   }
 
-  /** Wipe one game's leaderboard. Writes a backup first; returns the backup file name. */
   reset(gameId) {
     const dir = path.dirname(this.file);
     fs.mkdirSync(dir, { recursive: true });
@@ -156,7 +146,6 @@ class Stats {
     for (const entry of Object.values(this.data.players)) {
       if (entry.games) delete entry.games[gameId];
     }
-    // (cloud-linked: counted, so the other server resets too and can't bring the old board back)
     if (this.linked) (this.data.resets ||= {})[gameId] = (this.data.resets[gameId] || 0) + 1;
     this.save();
     return path.basename(backup);

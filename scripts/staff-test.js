@@ -1,12 +1,6 @@
 #!/usr/bin/env node
 'use strict';
 
-/**
- * Staff panel + prompt-rotation test. Start a server first (ideally with
- * BULLIS_STATS_FILE=/tmp/x.json), then: node scripts/staff-test.js
- * Uses the staff key from data/staff-key.txt.
- */
-
 const fs = require('fs');
 const path = require('path');
 const { io } = require('socket.io-client');
@@ -24,7 +18,6 @@ const assert = (cond, msg) => {
 };
 
 
-/** Rounds start after a countdown (5 s by default; BULLIS_COUNTDOWN_MS on the server): wait it out. */
 async function untilPlaying(c, ms = 10_000) {
   const end = Date.now() + ms;
   while (Date.now() < end && !(c.room && c.room.status === 'playing')) await new Promise((r) => setTimeout(r, 50));
@@ -52,7 +45,6 @@ async function client(name, id = null) {
   const bob = await client('Bob');
   const staff = await client('Sam');
 
-  // ---- permissions
   assert(!(await alice.req('staff:overview', {})).ok, 'non-staff cannot use staff events');
   assert(!(await staff.req('auth:staffKey', { key: 'wrong' })).ok, 'wrong staff key rejected');
   const login = await staff.req('auth:staffKey', { key: STAFF_KEY });
@@ -64,13 +56,11 @@ async function client(name, id = null) {
   const boot = await staff.req('staff:bootstrap', {});
   assert(boot.ok && boot.games[0].staffActions.length > 10, `bootstrap lists ${boot.games[0].staffActions.length} Word Bomb staff actions`);
 
-  // ---- room setup
   const { code } = await alice.req('room:create', { gameId: 'wordbomb', name: 'Staff test', isPublic: false });
   await bob.req('room:join', { code });
   alice.socket.emit('room:settings', { minFuse: 2, maxFuse: 3, startingLives: 3, maxLives: 3, promptRotation: 'lap', showFuse: true });
   await sleep(200);
 
-  // ---- room actions
   assert((await staff.req('staff:room', { code, action: 'lock' })).ok, 'staff locked the room');
   const dave = await client('Dave');
   const denied = await dave.req('room:join', { code });
@@ -102,7 +92,6 @@ async function client(name, id = null) {
   await sleep(150);
   assert(dave.nav.some((n) => n.path === `/room/${code}`), 'summon sends a force-navigate');
 
-  // ---- ban
   await staff.req('staff:player', { playerId: dave.id, action: 'ban', params: { minutes: 1, reason: 'testing' } });
   await sleep(150);
   assert(dave.banned && dave.banned.reason === 'testing', 'banned player is notified');
@@ -111,11 +100,9 @@ async function client(name, id = null) {
   await staff.req('staff:player', { playerId: dave.id, action: 'unban' });
   assert((await dave.req('profile:set', { id: dave.id, name: 'Dave', avatar: '🦊', color: '#ff5d5d' })).ok, 'unban works');
 
-  // ---- dictionary tools
   const chk = await staff.req('staff:gameCommand', { gameId: 'wordbomb', cmd: 'check', params: { word: 'operator' } });
   assert(chk.ok && chk.valid, 'dictionary check via staff tools');
 
-  // ---- game rigging + prompt rotation
   alice.socket.emit('room:start');
   await untilPlaying(alice);
   await sleep(4200);
@@ -127,8 +114,6 @@ async function client(name, id = null) {
   await sleep(100);
   assert(heart.ok && alice.state.players.find((p) => p.id === alice.id).lives === 4, 'staff gave Alice a 4th heart');
 
-  // Nobody answers: with 2 players in "lap" mode, ZZ should survive the first explosion
-  // (passes to the other player) and change only after both have failed it.
   const explosions = [];
   const deadline = Date.now() + 20_000;
   while (explosions.length < 3 && Date.now() < deadline) {
@@ -155,8 +140,6 @@ async function client(name, id = null) {
   assert(alice.kicked && bob.kicked, 'closing the room sends everyone home');
   assert(!(await staff.req('staff:overview', {})).rooms.some((x) => x.code === code), 'closed room is gone');
 
-  // ---- a staff rename is for good: a new visit with their old saved name, a new room, their account (the wallet file,
-  // so a restart keeps it); and Restore their name/avatar gives them their own back
   bob.socket.close();
   await sleep(100);
   const bob2 = await client('Bob', bob.id);
@@ -177,9 +160,6 @@ async function client(name, id = null) {
   assert(me2().name === 'Bobby', 'and they can choose their own again');
   await staff.req('staff:room', { code: code2, action: 'close' });
 
-  // ---- helper computers (core/Helping.js, prompt 26): pairing picks the slow computer, its view is copied to the
-  // helper's frame (which only receives), only direct local candidates go through, never across sides, and staff
-  // pick, prefer and stop (logged). Skipped while no game uses them (on hold since 2026-12-03: RFV meta.helpers).
   if (!(boot.games || []).some((g) => g.id === 'runfromverity' && g.helpers)) console.log('⏸️  helper computers are on hold (runfromverity meta.helpers false): skipping their checks');
   else {
     const helpOf = (c) => {
@@ -200,7 +180,7 @@ async function client(name, id = null) {
     other.socket.emit('power:set', { score: 120, fps: 60 });
     slow.socket.emit('help:set', { want: true, can });
     fast.socket.emit('help:set', { agree: true, can });
-    other.socket.emit('help:set', { agree: false, can }); // (hasn't said yes)
+    other.socket.emit('help:set', { agree: false, can });
     const { code: hc } = await slow.req('room:create', { gameId: 'runfromverity', name: 'Helpers', isPublic: false });
     await fast.req('room:join', { code: hc });
     await other.req('room:join', { code: hc });
@@ -213,7 +193,6 @@ async function client(name, id = null) {
     assert(d && slow.links[0] && slow.links[0].link === d.link && /Rocket/.test(slow.links[0].helper), 'helpers: the fast computer that agreed is paired with the slow one as the round starts');
     assert(!other.draws.length && !fast.links.length, 'helpers: a computer whose player hasn\'t agreed is never used, and a fast one isn\'t helped');
 
-    // its hidden frame: the one-time token, then what the slow player gets
     const frame = { socket: io(URL, { transports: ['websocket'], forceNew: true }), states: [], events: [], signals: [] };
     frame.req = (ev, data) => new Promise((res) => frame.socket.timeout(5000).emit(ev, data, (err, r) => res(err ? { ok: false } : r)));
     frame.socket.on('game:state', (s) => frame.states.push(s));
@@ -234,7 +213,6 @@ async function client(name, id = null) {
     const ov = await staff.req('staff:overview', {});
     assert(!ov.players.some((p) => p.tabs > 1 && p.id === slow.id), 'helpers: the frame isn\'t a player (nothing it sends reaches the game)');
 
-    // the handshake: only direct local candidates
     const cand = (c) => ({ cand: { candidate: c, sdpMid: '0', sdpMLineIndex: 0 } });
     frame.socket.emit('help:signal', { link: d.link, data: cand('candidate:1 1 udp 2122260223 4f1c-77aa.local 54321 typ host generation 0') });
     frame.socket.emit('help:signal', { link: d.link, data: cand('candidate:2 1 udp 1686052607 203.0.113.9 54322 typ srflx raddr 0.0.0.0 rport 0 generation 0') });
@@ -244,7 +222,6 @@ async function client(name, id = null) {
     const got = slow.signals.flatMap((s) => (s.data.cands || []).map((c) => c.candidate));
     assert(got.some((c) => c.includes('.local')) && got.some((c) => c.includes('192.168.1.20')) && !got.some((c) => /srflx|8\.8\.8\.8/.test(c)), 'helpers: the handshake passes only direct local candidates (no STUN/TURN-style ones, no outside addresses)');
 
-    // the staff panel's Computers tab: staff only (players never see the computers or the links)
     slow.socket.emit('help:report', { link: d.link, state: 'streaming', delay: 42, fps: 58, w: 1280, h: 720 });
     await sleep(150);
     const pa = await slow.req('help:all', {}); const pc = await slow.req('help:computers', { code: hc });
@@ -254,7 +231,6 @@ async function client(name, id = null) {
     const sl = sv && sv.links.find((l) => l.id === d.link);
     assert(sl && sl.delay === 42 && sl.quality === '720p 58 fps' && sv.computers.some((c) => c.score === 140 && c.agreed), 'helpers: staff see every room\'s computers, links, delay, quality and scores');
 
-    // staff: prefer, load, trust (logged); picking a computer that hasn't agreed fails; pick one that has
     const comp = (name) => sv.computers.find((c) => c.name === name).id;
     assert((await staff.req('staff:room', { code: hc, action: 'helpPrefer', params: { computer: comp('Zoom'), value: true } })).ok, 'helpers: staff prefer a computer');
     assert((await staff.req('staff:room', { code: hc, action: 'helpLoad', params: { computer: comp('Rocket'), value: 2 } })).ok, 'helpers: staff set a computer\'s load');
@@ -268,12 +244,11 @@ async function client(name, id = null) {
     assert(frame.socket.disconnected, 'helpers: the old frame is cut off at once (its copy of their view stops)');
     const d2 = other.draws[0];
     const stop = await staff.req('staff:room', { code: hc, action: 'helpStop', params: { link: d2.link } });
-    await sleep(3500); // (a pairing pass)
+    await sleep(3500);
     assert(stop.ok && slow.unlinks.some((u) => u.link === d2.link && /staff/.test(u.why)) && slow.links.length === 2, 'helpers: staff stop a link, and it isn\'t paired again by itself');
     const log = (await staff.req('staff:overview', {})).log.map((l) => l.action).join('\n');
     assert(/Prefer Zoom/.test(log) && /Picked Zoom to carry Slowpoke/.test(log) && /Stopped Zoom drawing for Slowpoke/.test(log), 'helpers: staff\'s helper actions are in the staff log');
 
-    // never across sides: Rocket plays Verity next round, Zoom stops helping: no helper for the hider, till Rocket's trusted
     other.socket.emit('help:set', { agree: false, can });
     await staff.req('staff:room', { code: hc, action: 'forceEnd' });
     slow.socket.emit('room:settings', { seeker: 'auto' });

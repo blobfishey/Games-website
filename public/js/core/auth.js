@@ -1,5 +1,3 @@
-// Optional sign-in: Google Identity Services + staff key, and accounts (a username and a password). The server
-// issues our own session tokens: one for Google/the staff key, one for the account (a staffer can have both).
 import { net, store } from './net.js';
 import { toast } from './ui.js';
 
@@ -11,14 +9,13 @@ const write = (k, v) => {
   try {
     if (v) localStorage.setItem(k, v);
     else localStorage.removeItem(k);
-  } catch { /* ignore */ }
+  } catch {}
 };
 export const getSession = () => read(KEY);
 const setSession = (token) => write(KEY, token);
 export const getAccountToken = () => read(ACCOUNT_KEY);
 const setAccountToken = (token) => write(ACCOUNT_KEY, token);
 
-/** Run once per connection, before profile:set. */
 export async function resumeSession() {
   const token = getSession();
   const account = getAccountToken();
@@ -27,14 +24,12 @@ export async function resumeSession() {
     return;
   }
   const res = await net.request('auth:resume', { token, account });
-  if (res.error) return; // (no answer: keep both, the next connection tries again)
+  if (res.error) return;
   if (token && !res.ok) setSession(null);
   if (account) setAccountToken(res.account ? res.account.token : null);
   store.set({ auth: res.ok ? res.user : null });
 }
 
-// ------------------------------------------------------------ accounts
-/** Make an account with what you have now. Returns { ok, error? }. */
 export async function createAccount(username, password, reidentify) {
   const res = await net.request('account:create', { username, password }, 15000);
   if (!res.ok) return res;
@@ -60,7 +55,6 @@ export async function signOutAccount(reidentify, { quiet = false } = {}) {
   if (!quiet) toast('Signed out of your account.');
 }
 
-/** Staff reset your password (or the token stopped working): this browser isn't signed in any more. */
 export function dropAccount() {
   setAccountToken(null);
 }
@@ -90,7 +84,6 @@ export async function signOut(reidentify) {
   toast('Signed out.');
 }
 
-// ------------------------------------------------------------ Google
 let gsiPromise = null;
 function loadGsi() {
   if (!gsiPromise) {
@@ -107,7 +100,6 @@ function loadGsi() {
 }
 
 let initializedFor = null;
-/** Render the official "Sign in with Google" button into `el`. */
 export async function renderGoogleButton(el, reidentify) {
   const clientId = store.state.authConfig && store.state.authConfig.googleClientId;
   if (!clientId) return false;

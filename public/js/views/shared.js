@@ -8,7 +8,6 @@ import { music } from '../core/music.js';
 export async function setMyName(name) {
   const p = store.state.profile;
   const v = String(name || '').trim().slice(0, 20);
-  // (a name staff gave you stays: see app.js adoptName; signed in, your username is your name)
   if (!p || !v || store.state.named || store.state.account) return false;
   p.name = v;
   delete p.isNew;
@@ -34,10 +33,6 @@ export function soundButton() {
   return btn;
 }
 
-/**
- * 🎵 The season's music (core/music.js): your own volume, or off. Only while a season with music is on (the staff
- * switch); the 🔊 button beside it mutes everything, this too.
- */
 export function musicButton() {
   const pop = h('div.music-pop', { hidden: true });
   const btn = h('button.btn.btn-icon.btn-ghost.music-btn', { title: 'Music', 'aria-label': 'Music volume', 'aria-haspopup': 'true' });

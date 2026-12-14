@@ -1,9 +1,7 @@
-// Shared building blocks for the staff panel and the in-room staff drawer.
 import { h, toast, modal, menu, avatar, badges } from '../core/ui.js';
 import { net, store } from '../core/net.js';
 import { settingsForm } from '../core/settingsForm.js';
 
-// --------------------------------------------------------------- api
 async function call(event, data, { quiet = false } = {}) {
   const res = await net.request(event, data);
   if (!res.ok) toast(res.error || 'Failed', 'error', 4000);
@@ -25,10 +23,6 @@ export const staff = {
   account: (action, params, opts) => call('staff:account', { action, params }, opts),
 };
 
-/**
- * Set a new password for an account (staff type one, or leave it empty for a made-up one, shown here once: it's
- * never logged). Every browser signed in to it is signed out.
- */
 export async function resetPassword(id, name) {
   const v = await ask(`🔑 New password for ${name}`, [
     { key: 'password', label: 'New password (empty: make one up)', placeholder: 'at least 6 characters' },
@@ -51,21 +45,14 @@ export async function renameAccount(id, name) {
 }
 
 let metaPromise = null;
-let metaNow = null; // (what it resolved to: for the menus, which can't wait)
-/** Staff-only game metadata (cached). */
+let metaNow = null;
 export function staffMeta() {
   if (!metaPromise) metaPromise = staff.bootstrap().then((r) => (r.ok ? (metaNow = r) : (metaPromise = null)));
   return metaPromise;
 }
 
-/** True while the user is interacting with a menu/modal — skip live re-renders then. */
 export const busy = () => Boolean(document.querySelector('.menu, .modal-backdrop'));
 
-// ------------------------------------------------------------ dialogs
-/**
- * ask('Rename', [{ key, label, type: 'text'|'number'|'select'|'textarea'|'multi', options, default, placeholder }])
- * → Promise<values | null>   ('multi': pick any number of the options, in the order clicked → an array of values)
- */
 export function ask(title, fields, { confirmLabel = 'Go', danger = false, note = null } = {}) {
   return new Promise((resolve) => {
     let done = false;
@@ -76,7 +63,6 @@ export function ask(title, fields, { confirmLabel = 'Go', danger = false, note =
         input = h('select.select', f.options.map((o) => h('option', { value: o.value }, o.label)));
         if (f.default != null) input.value = f.default;
       } else if (f.type === 'multi') {
-        // a button per option: click to pick (numbered in the order picked), again to drop it
         const order = (f.default || []).filter((v) => f.options.some((o) => o.value === v));
         const btns = f.options.map((o) => h('button.btn.btn-sm', { type: 'button', onclick: () => { const i = order.indexOf(o.value); if (i >= 0) order.splice(i, 1); else order.push(o.value); paint(); } }));
         const paint = () => btns.forEach((b, i) => {
@@ -125,7 +111,6 @@ export function confirm(title, note, label = 'Do it') {
   return ask(title, [], { confirmLabel: label, danger: true, note }).then((v) => v !== null);
 }
 
-// ---------------------------------------------------------------- fx
 export const FX = [
   { type: 'confetti', icon: '🎉', label: 'Confetti' },
   { type: 'boom', icon: '💥', label: 'Fake explosion' },
@@ -149,7 +134,6 @@ export const FX_SOUNDS = [
   { sound: 'lose', icon: '🎺', label: 'Sad trombone' },
 ];
 
-/** Grid of troll buttons. `getTarget()` returns { kind: 'all'|'room'|'player', code?, playerId? }. */
 export function fxGrid(getTarget, { compact = false } = {}) {
   const duration = h('input', { type: 'range', min: 3, max: 30, value: 10, 'aria-label': 'Effect duration' });
   const durLabel = h('span.muted', '10s');
@@ -184,8 +168,6 @@ export function fxGrid(getTarget, { compact = false } = {}) {
   );
 }
 
-// ----------------------------------------------------------- players
-/** Menu of staff actions for one player. `room` is the room they're in (if any). */
 export function playerMenu(anchor, player, room = null) {
   const id = player.id;
   const myRoom = store.state.room && store.state.room.code;
@@ -223,7 +205,6 @@ export function playerMenu(anchor, player, room = null) {
     );
     if (!player.isBot) items.push({ label: '👑 Make host', onClick: () => staff.player(id, 'makeHost') });
   }
-  // (a game's actions on one person mid-round, flagged playerMenu: Run from Verity's 'bring in')
   const gm = room && room.status === 'playing' && metaNow && metaNow.games.find((g) => g.id === room.gameId);
   if (gm) for (const a of gm.staffActions.filter((x) => x.playerMenu)) items.push({ label: `${a.icon} ${a.label.replace(/…$/, '')}`, onClick: () => staff.game(room.code, a.id, { playerId: id }) });
   if (!player.isBot) {
@@ -270,8 +251,6 @@ export function playerChip(p, room) {
     }, '⋯'));
 }
 
-// ---------------------------------------------------------- settings
-/** The room's game settings with all limits removed. Changes apply instantly, even mid-round. */
 export function staffSettings(room, { idPrefix = 'staffset' } = {}) {
   const meta = store.game(room.gameId);
   if (!meta) return h('div.hint', 'Unknown game.');
@@ -296,7 +275,6 @@ export function openStaffSettings(room) {
   });
 }
 
-/** "Bot mode" for yourself — the server plays your turns. */
 export function autopilotControl(current) {
   const sel = h('select.select', { 'aria-label': 'Autopilot level' },
     [['', 'Off — I\'ll play myself'], ['easy', '🐢 Easy bot'], ['normal', '🤖 Normal bot'], ['hard', '🦾 Hard bot'], ['godlike', '⚡ Godlike (instant)'], ['hacker', '💻 Hacker (instant, longest word)']]
@@ -309,13 +287,10 @@ export function autopilotControl(current) {
   return h('div.autopilot-row', h('label.label', { style: { margin: 0 } }, '🤖 Autopilot (plays your turns)'), sel);
 }
 
-// -------------------------------------------------------------- rooms
-/** Staff-only chip by a room's name while Absolute holds everyone there (only staff ever see it). */
 export function holdChip(hold) {
   return h('span.chip.warn', { title: `Absolute: ${hold.by} is keeping everyone in this room (only staff can see this, and staff can still leave).` }, '🧲 Absolute');
 }
 
-/** room.absolute / hold: { by } while Absolute holds everyone there (staff overview / the in-room drawer). */
 export function roomControls(room, { inRoom = false, hold = null } = {}) {
   const held = hold || room.absolute;
   const r = (action, params) => staff.room(room.code, action, params);
@@ -327,8 +302,6 @@ export function roomControls(room, { inRoom = false, hold = null } = {}) {
       ? btn('⏹ End round', () => r('forceEnd'))
       : btn('▶ Force start', () => r('forceStart')),
     btn(room.locked ? '🔓 Unlock' : '🔒 Lock', () => r(room.locked ? 'unlock' : 'lock')),
-    // no rewards this round (by hand only; silent: the players aren't told). The overview knows if it's on; in the room
-    // (the players' snapshot doesn't carry it, on purpose) it's a menu of both
     room.status === 'playing' && ('tampered' in room
       ? btn(room.tampered ? '💰 Rewards back on' : '🚫 No rewards', () => r('noRewards', { value: !room.tampered }))
       : btn('🚫 Rewards…', (e) => menu(e.currentTarget, [
@@ -353,7 +326,6 @@ export function roomControls(room, { inRoom = false, hold = null } = {}) {
       const v = await ask('Max players', [{ key: 'value', label: 'Max (up to 64)', type: 'number', default: room.maxPlayers, min: 1, max: 64 }]);
       if (v) r('setMax', v);
     }),
-    // Absolute: hold everyone on the site in this room (turned on from inside it; staff aren't held)
     held
       ? btn('🧲 Absolute off', () => r('absolute', { on: false }), '.btn-go')
       : inRoom && btn('🧲 Absolute', async () => {
@@ -368,10 +340,6 @@ export function roomControls(room, { inRoom = false, hold = null } = {}) {
   );
 }
 
-/**
- * Buttons for a game's meta.staffActions, for a room that is mid-round (and, between rounds, the ones flagged
- * `lobby: true`, e.g. picking who plays a role next round).
- */
 export function gameActions(room, gameMeta) {
   const wrap = h('div.staff-game-actions');
   if (!gameMeta || !gameMeta.staffActions.length) return wrap;
@@ -381,7 +349,7 @@ export function gameActions(room, gameMeta) {
   if (!actions.length) return wrap;
   const participants = room.players.filter((p) => (room.participantIds || []).includes(p.id));
   const spectators = room.players.filter((p) => !(room.participantIds || []).includes(p.id));
-  const people = room.players.filter((p) => !p.isBot); // ('players': anyone in the room, for the next round)
+  const people = room.players.filter((p) => !p.isBot);
 
   const run = async (action) => {
     const params = {};
@@ -390,7 +358,7 @@ export function gameActions(room, gameMeta) {
         const pool = p.type === 'player' ? participants : spectators;
         return { key: p.key, label: p.label, type: 'select', options: pool.map((x) => ({ value: x.id, label: `${x.avatar} ${x.name}` })), _empty: !pool.length };
       }
-      if (p.type === 'out') { // (anyone in the room who isn't playing right now: the game says who (the staff panel's overview); without that list, everyone, and the game says no)
+      if (p.type === 'out') {
         const pool = Array.isArray(room.outIds) ? room.players.filter((x) => room.outIds.includes(x.id)) : room.players;
         return { key: p.key, label: p.label, type: 'select', options: pool.map((x) => ({ value: x.id, label: `${x.avatar} ${x.name}${x.isBot ? ' (bot)' : ''}${(room.participantIds || []).includes(x.id) ? '' : ' (watching)'}` })), _empty: !pool.length };
       }
@@ -413,18 +381,11 @@ export function gameActions(room, gameMeta) {
   return wrap;
 }
 
-// ------------------------------------------------------------ helper computers (the staff panel's 🖥️ Computers tab)
-/** Staff's switch for a room's helper computers (staffComputers.js). v: that room's view (server Helping.view). */
 export function helpRoomControls(code, v) {
   return h('div.row.wrap', { style: { gap: '6px' } },
     h('button.btn.btn-sm', { onclick: () => staff.room(code, 'helpRoom', { on: !v.on }) }, v.on ? '⏸ Helpers off in this room' : '▶ Helpers on in this room'));
 }
 
-/**
- * Staff's controls for one computer: pick it for particular players (over automatic pairing: the supercomputer for
- * the slowest), prefer it, set how many it may carry, trust it across sides, stop its links, and (a trusted helper
- * tab) send it to another room. Only a computer whose player agreed can be picked: that's theirs to switch on.
- */
 export function helperMenu(anchor, code, v, c) {
   const r = (action, params) => staff.room(code, action, { computer: c.id, ...params });
   const people = (v.people || []).filter((p) => p.id !== c.playerId);

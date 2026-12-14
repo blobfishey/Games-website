@@ -4,10 +4,11 @@ const crypto = require('crypto');
 const fs = require('fs');
 const path = require('path');
 const { OAuth2Client } = require('google-auth-library');
+const Owner = require('./Owner');
+const { fromThisComputer } = require('./Updater');
 
 const DATA_DIR = path.join(__dirname, '..', '..', 'data');
 const CONFIG_FILE = path.join(DATA_DIR, 'config.json');
-// (BULLIS_SECRET_FILE / BULLIS_STAFF_KEY_FILE: tests keep out of the real ones)
 const SECRET_FILE = process.env.BULLIS_SECRET_FILE || path.join(DATA_DIR, 'secret.key');
 const STAFF_KEY_FILE = process.env.BULLIS_STAFF_KEY_FILE || path.join(DATA_DIR, 'staff-key.txt');
 const STAFF_HASH_FILE = path.join(DATA_DIR, 'staff-key.hash');
@@ -28,7 +29,7 @@ function readOrCreate(file, make) {
       const v = fs.readFileSync(file, 'utf8').trim();
       if (v) return v;
     }
-  } catch { /* fall through */ }
+  } catch {}
   const v = make();
   fs.mkdirSync(path.dirname(file), { recursive: true });
   fs.writeFileSync(file, `${v}\n`, { mode: 0o600 });
@@ -42,7 +43,6 @@ const sha = (s) => crypto.createHash('sha256').update(s).digest('hex');
 const SCRYPT = { N: 2 ** 16, r: 8, p: 1, maxmem: 128 * 1024 * 1024 };
 const hashKey = (key, salt) => crypto.scryptSync(key, salt, 64, SCRYPT);
 
-/** The committed salted hash ("salt:hash" in hex), or null. */
 function readStaffHash() {
   try {
     const [salt, hash] = fs.readFileSync(STAFF_HASH_FILE, 'utf8').trim().split(':').map((h) => Buffer.from(h, 'hex'));
@@ -50,22 +50,13 @@ function readStaffHash() {
   } catch { return null; }
 }
 
-/**
- * Optional Google Sign-In + staff access.
- *
- *  - Google: the browser gets an ID token from Google Identity Services; we verify it here
- *    (signature, audience, expiry) and hand back our own signed session token.
- *  - Staff key: a random key in data/staff-key.txt (printed at startup) that grants staff
- *    without Google. Regenerating it signs out every key-based staff session.
- *  - Hashed mode: with no STAFF_KEY and no staff-key.txt (a fresh copy on another server),
- *    data/staff-key.hash is used. The key still signs in but can't be read, shown or
- *    regenerated there. Update it with `node scripts/hash-staff-key.js`.
- */
 class Auth {
-  constructor() {
+  constructor({ port = Number(process.env.PORT) || 3000, lock = null } = {}) {
+    this.port = port;
+    this.lock = lock;
+    this.owner = lock && !lock.hooked ? lock.owner : Owner.isOwner();
     this.secret = readOrCreate(SECRET_FILE, () => crypto.randomBytes(48).toString('hex'));
     this._staffHash = !process.env.STAFF_KEY && !fs.existsSync(STAFF_KEY_FILE) ? readStaffHash() : null;
-    // A hash file that can't be read must not fall through to making (and printing) a new key.
     if (!this._staffHash && !process.env.STAFF_KEY && !fs.existsSync(STAFF_KEY_FILE) && fs.existsSync(STAFF_HASH_FILE)) {
       throw new Error('data/staff-key.hash is damaged.');
     }
@@ -79,10 +70,6 @@ class Auth {
     try { return fs.statSync(STAFF_KEY_FILE).mtimeMs; } catch { return 0; }
   }
 
-  /**
-   * The current staff key. STAFF_KEY env var wins; otherwise data/staff-key.txt, re-read
-   * whenever the file changes, so you can set your own key by editing it (no restart).
-   */
   get staffKey() {
     if (process.env.STAFF_KEY) return process.env.STAFF_KEY.trim();
     const mtime = this._keyMtime();
@@ -94,7 +81,7 @@ class Auth {
           if (v !== this._staffKey) console.log('  🛡️  Staff key changed (data/staff-key.txt was edited).');
           this._staffKey = v;
         }
-      } catch { /* keep the previous key */ }
+      } catch {}
     }
     return this._staffKey;
   }
@@ -132,8 +119,6 @@ class Auth {
     return { googleClientId: this.googleClientId || null, allowedDomain: this.allowedDomain || null };
   }
 
-  // -------------------------------------------------------------- logins
-
   async verifyGoogle(credential) {
     if (!this.google) throw new Error('Google sign-in is not configured on this server.');
     if (typeof credential !== 'string' || credential.length > 5000) throw new Error('Invalid credential.');
@@ -164,8 +149,6 @@ class Auth {
     return this._staffKey;
   }
 
-  // ------------------------------------------------------------ sessions
-
   issue(user) {
     const body = b64(JSON.stringify({ ...user, exp: Date.now() + SESSION_DAYS * 864e5 }));
     const sig = crypto.createHmac('sha256', this.secret).update(body).digest('base64url');
@@ -190,13 +173,15 @@ class Auth {
     }
   }
 
-  // --------------------------------------------------------------- staff
-
   isStaff(user) {
-    if (!user) return false;
+    if (!user || (this.lock && this.lock.locked)) return false;
     if (user.kind === 'key') return user.keyVersion === this.keyVersion;
     if (user.kind === 'google') return this.envStaff.has(user.email) || this.config.staffEmails.includes(user.email);
     return false;
+  }
+
+  realStaff(socket) {
+    return Boolean(this.owner && socket && socket.handshake && this.isStaff(socket.data.auth) && fromThisComputer(socket.handshake, this.port));
   }
 
   staffEmails() {
@@ -219,7 +204,6 @@ class Auth {
     this.saveConfig();
   }
 
-  /** Stable player id for Google accounts, so stats follow you across devices. */
   playerIdFor(user) {
     return user && user.kind === 'google' ? `g_${sha(`google:${user.sub}`).slice(0, 30)}` : null;
   }

@@ -1,21 +1,3 @@
-// Run from Verity — 🧗 Parkour practice: the course and the moves, shared by the browser (it predicts your moves as
-// you make them) and the server (it replays the very same inputs, frame by frame, and decides every paid jump).
-//
-// The course runs toward +z from z = 0: platforms inside x −8…8 and tops at y −2…14; the ground (y −12) ends a run.
-// It's made from a seed one platform at a time, only with + − × ÷ and √ (which every browser and Node round the same
-// way: no sin/cos/pow), so a seed is the same course everywhere. Endless: anything far behind everyone is dropped and
-// made again from a checkpoint (every 64 platforms) if it's ever wanted. It starts very easy and gets steadily harder
-// (longer gaps, small blocks, thin beams, ladders, bounce pads, moving and crumbling platforms) to its hardest by
-// platform ~186; every 25th is a big rest platform. Every gap is kept inside what the jump can really do (reach): the
-// bot below (botPair) and scripts/parkour-test.js prove it across thousands of platforms, at every difficulty.
-//
-// A frame of input: [mx, my, yaw, bits]: mx strafe (−1…1, + is right), my forward (−1…1), yaw (0 looks along −z, as
-// the camera does), bits 1 jump, 2 sprint. 60 frames a second (PK.DT). The platform clock (moving platforms) is
-// seconds since the instance's epoch, the same for everyone in it.
-// Staff flight (the server strips it from anyone else): bit 4 flying, bit 8 down, and a 5th number, the camera's
-// pitch (+ looks up). Flying, you go where the camera looks (W/S), sideways (A/D), up (jump) and down (bit 8), faster
-// with sprint, ease to a stop when nothing's held, and pass through everything; the ground can't end it.
-
 export const PK = {
   DT: 1 / 60,
   G: 24, // gravity (m/s²)
@@ -33,7 +15,7 @@ export const PK = {
   REST: 25, // every 25th platform is a big rest one
   CK: 64, // a checkpoint every 64 platforms (to make freed ones again)
   EASY: 6, HARD: 186, // the first 6 are as easy as it gets; the hardest from about 186
-  FLY: 16, FLY_FAST: 48, FLY_EASE: 0.1, // staff flight: m/s, m/s with sprint, the share of the way to it each frame
+  FLY: 16, FLY_FAST: 48, FLY_EASE: 0.1,
   FLY_X: 22, FLY_YMAX: 40, FLY_ZMIN: -20, // (flight stays inside the tube, above the ground, not far behind the start)
 };
 
@@ -384,11 +366,6 @@ export function step(s, f, course, tp) {
   return ev;
 }
 
-/**
- * A frame of staff flight (step's bit 4): towards where the camera looks, easing in and out (a little acceleration,
- * a hover when nothing's held), through everything. s.n follows you along the course (the platforms near you, so the
- * course and the scenery keep being made ahead and behind, and you land properly when flight ends).
- */
 function flyStep(s, mx, my, yaw, pitch, bits, course) {
   const dt = PK.DT;
   s.fly = 1; s.g = -1; s.lad = 0; s.kn = 0; s.dead = 0;

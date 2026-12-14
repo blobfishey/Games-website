@@ -1,10 +1,3 @@
-// Run from Verity — Infection's zombies, in the browser (mixed into the game class: `this` is the game). Someone
-// caught who can't play him (staff's never-Verity) gets up as a zombie: still a hider in their own browser (status
-// 'zombie': first-person, their own movement keys), but green, slower than a sprint, and on his side. The server does
-// the rest (server/games/runfromverity/events.js zombify, zombieMove, updateZombies, zombieShot; ZOMBIE's numbers in
-// engine/events.js). Here: your own walk and view as one (a green tint, a banner), how everyone else's look
-// (figures.js setZombie: colours only, nothing new to compile), and their events.
-
 import * as M from './engine/maze.js';
 import { ZOMBIE } from './engine/events.js';
 

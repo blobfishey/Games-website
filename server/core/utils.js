@@ -2,7 +2,7 @@
 
 const crypto = require('crypto');
 
-const ROOM_CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ'; // no I/O to avoid confusion
+const ROOM_CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ';
 
 function randomCode(length = 4) {
   let code = '';
@@ -37,7 +37,6 @@ function clamp(n, min, max) {
   return Math.min(max, Math.max(min, n));
 }
 
-/** Trim, collapse whitespace, strip control chars, and cap length. */
 function cleanText(value, maxLength) {
   if (typeof value !== 'string') return '';
   return value
@@ -58,13 +57,6 @@ const COLORS = [
   '#2e86de', '#5f27cd', '#a55eea', '#ff6bcb', '#ee5a24', '#c8d6e5',
 ];
 
-/**
- * Validate & coerce a settings object against a game's settings schema.
- * Unknown keys are dropped; invalid values fall back to the previous/default value.
- * Only keys present in `incoming` are validated — untouched keys keep their previous value
- * (so a staff override like a 0.1s fuse survives the host changing some other setting).
- * `unbounded` (staff): numbers may be any finite value — no min/max/step.
- */
 function applySettingsSchema(schema, incoming, previous = {}, { unbounded = false } = {}) {
   const out = {};
   for (const field of schema || []) {

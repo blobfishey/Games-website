@@ -182,7 +182,6 @@ html.season-winter .toast { border-left: 4px solid var(--xmas-red); }
 html.season-winter .toast.success { border-left-color: var(--xmas-green); }
 html.season-winter .footer::before { content: '🎄 Happy holidays from Bullis Games 🎁'; display: block; margin-bottom: 6px; color: var(--muted); }
 
-/* staff panel */
 html.season-winter .stat-tile { border-top: 3px solid rgba(244, 251, 255, 0.6); }
 html.season-winter .staff-room { border-left: 3px solid var(--xmas-green-2); }
 

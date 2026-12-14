@@ -35,10 +35,6 @@ export function treeButton(h, label = '🧬 Upgrade Development', focus = null, 
   return h(cls, { title: 'Unlock guns, Verity types, abilities and upgrades', onclick: (e) => { e.stopPropagation(); openTree({ focus }); } }, label);
 }
 
-/**
- * A card's button for something you haven't got: it opens the tree at it ('next' if you can buy it now: its price;
- * locked: what it needs first). w: the wallet.
- */
 function unlockButton(h, w, gameId, id) {
   const n = NODE[id];
   if (!n) return h('button.btn.btn-sm', { disabled: true }, '—');
@@ -52,10 +48,6 @@ function unlockButton(h, w, gameId, id) {
   return btn;
 }
 
-/**
- * opts: { h, toast, net, store, gameId, title, current() → the gun you have now (or null: what you've picked),
- *   swapNow() → true while picking one hands it over straight away, onPick(id) (default: the wallet), compact }
- */
 export function mountArmory(root, opts) {
   const { h, net, store, gameId = 'runfromverity' } = opts;
   const toast = opts.toast || (() => {});
@@ -82,7 +74,6 @@ export function mountArmory(root, opts) {
   const render = () => {
     const w = wallet();
     const mine = picked(w);
-    // (staff-only guns aren't shown to anyone who doesn't have one: only staff, or someone staff gave one to)
     const fx = effectsOf(w.staff ? 'all' : (w.owned && w.owned[gameId]) || []);
     const cards = ORDER.filter((id) => !GUNS[id].staffOnly || owns(w, id)).map((id) => {
       const g = GUNS[id];
@@ -114,11 +105,6 @@ export function mountArmory(root, opts) {
   return { el, update: render, destroy: () => { off(); el.remove(); } };
 }
 
-/**
- * Which Verity you are when you play him: a card for each type, bought in order (each needs the one before; the Lord
- * is staff only), and the one you've picked (its own slot in your account: it's not instead of your gun).
- * opts: as mountArmory's (current() → the type you are now, or null: what you've picked).
- */
 export function mountTypes(root, opts) {
   const { h, net, store, gameId = 'runfromverity' } = opts;
   const toast = opts.toast || (() => {});
@@ -174,11 +160,6 @@ export function mountTypes(root, opts) {
   return { el, update: render, destroy: () => { off(); el.remove(); } };
 }
 
-/**
- * Your ability (engine/gear.js): a card for each, bought up the ladder (each needs the one before), and the one you've
- * picked (its own slot in your account, `ability`: beside your gun, not instead of it). Each card says what it does and
- * what it costs you. opts: as mountArmory's (current() → the one you have now, or null: what you've picked).
- */
 export function mountGear(root, opts) {
   const { h, net, store, gameId = 'runfromverity' } = opts;
   const toast = opts.toast || (() => {});

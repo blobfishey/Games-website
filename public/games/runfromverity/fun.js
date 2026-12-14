@@ -386,7 +386,6 @@ export const FunMixin = {
     this.funConfetti([this.p.pos[0] + f[0] * 1.2, 1.4, this.p.pos[2] + f[2] * 1.2], 24, 0.8, true);
   },
 
-  /** A jump scare (his face, his ghost's, the staff's), in Fun mode: confetti and a giggle instead. */
   funSurprise(kind) {
     if (this.audio) { this.audio.popper(null); this.audio.funGiggle(null); }
     const f = lookDir(this.viewYaw ?? this.p.yaw, 0);

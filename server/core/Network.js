@@ -3,31 +3,14 @@
 const http = require('http');
 const os = require('os');
 
-/**
- * Makes the server easy to reach on the office Wi-Fi without typing an IP:
- *
- *  1. mDNS: answers "bullis.local" queries on the local network with this machine's IP
- *     (same mechanism printers and AirPlay use). Works on Mac, iPhone, Windows 10+, Linux;
- *     some Android browsers don't support .local names — the QR code / IP link covers those.
- *  2. Port 80 → 3000 redirect, so people can type just "bullis.local" (no ":3000").
- *
- * Both are best-effort: if the network blocks multicast or port 80 is taken, the IP still works.
- * Change the name with BULLIS_HOSTNAME=games (→ games.local).
- */
-
 function lanAddress() {
   const candidates = Object.values(os.networkInterfaces()).flat()
     .filter((i) => i && i.family === 'IPv4' && !i.internal);
-  // Prefer typical Wi-Fi/Ethernet private ranges over VPN/virtual adapters.
   const score = (a) => (/^192\.168\./.test(a) ? 3 : /^10\./.test(a) ? 2 : /^172\.(1[6-9]|2\d|3[01])\./.test(a) ? 1 : 0);
   candidates.sort((a, b) => score(b.address) - score(a.address));
   return candidates[0] ? candidates[0].address : null;
 }
 
-/**
- * Log the first contact from each other device (once per 10 min per address), so you can tell
- * from the console whether coworkers' devices are reaching this machine at all.
- */
 const lastSeen = new Map();
 function logVisitor(address, what) {
   const ip = String(address || '').replace(/^::ffff:/, '');
@@ -58,7 +41,6 @@ function startMdns(hostname) {
       logVisitor(rinfo && rinfo.address, `📡 ${hostname} lookup from`);
     });
     mdns.on('ready', () => resolve({ ok: true, mdns }));
-    // multicast-dns has no "ready" in some versions — assume ok shortly after creation.
     setTimeout(() => resolve({ ok: true, mdns }), 300);
   });
 }

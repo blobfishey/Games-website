@@ -1,32 +1,3 @@
-// Run from Verity — missions: goals that pay a lot of money when you finish them. Shared by the server (which counts
-// everything from the round's real events and pays: server/games/runfromverity/missions.js) and the browsers (which
-// only show them: the Tab panel in a round, hud.js; the lobby's card, lobby.js).
-//
-// Everyone has three at a time (`ACTIVE`); the rest are hidden. Finish one and it pays (the reward table, `TIERS`), and
-// a new one is drawn in its place (`drawMission`: a mix of sides and difficulties, never one you've had lately). One
-// free swap a day (`SWAP`). Kept on each account in the wallet file (core/Wallet.js: `missions.runfromverity`).
-//
-// A mission:
-//   id, icon, name, text (what to do, in a line)
-//   side   'hider' | 'verity' | 'any': who can do it (what the draw mixes; the counting goes by what's counted)
-//   tier   1 easy · 2 medium · 3 hard · 4 elite: its reward (TIERS) and how often it's drawn
-//   count  what's counted (COUNTS: the round's real events, or how the round ended for you)
-//   n      how many
-//   over   'total' (adds up over every round: the default), 'round' (all in one round), 'floor' (all on one floor),
-//          'streak' (rounds in a row: a round that counts, played on that side, where it happened at least once; one
-//          where it didn't starts it again)
-//   if     only counts when: { level, event, floor (the floor's id: 'lift' 1, 'parts' 2 the warehouse, 'vault' 3,
-//          'exit' a one-floor round), gun (yours, as it happens), gear (your ability), type (which of him you are),
-//          was: true (you're one of him because he ate you before the elevator left) }
-//   needs  only drawn for someone who owns this node of the upgrade tree ('ability': any of USES), so nobody's given
-//          one they can't do
-//
-// How rounds count (anti-farming; the server's rules): a round with at least one other person in it counts in full; on
-// your own with only bots, everything counts half (½ a step: a mission finished there still pays in full); while staff
-// have 🚫 No rewards on for the round (BaseGame setNoRewards: by hand only, never automatic, and nobody's told) nothing
-// counts (what came before stays; it neither adds to a streak nor breaks one), and a practice round doesn't count.
-// A staff-picked Verity counts. Bots have no missions. Nothing the browser says counts.
-
 /**
  * The reward table: what a mission pays, by its tier (a round pays about $15–$150; the tree's first nodes are $250).
  * share: about how many of the missions drawn are of that tier (drawMission).

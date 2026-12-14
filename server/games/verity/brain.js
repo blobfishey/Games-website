@@ -1,25 +1,5 @@
 'use strict';
 
-/**
- * Verity's mind: Claude, through the official Anthropic SDK (@anthropic-ai/sdk).
- *
- * The game sends what's going on (the time, where everyone is, how he feels about each of them, what just
- * happened, what was said tonight) plus what someone just said to him. Claude answers with structured output, a
- * JSON object the API guarantees matches REPLY_SCHEMA: what he says out loud, his mood, how it changes his
- * feelings for that person, and at most one thing he does. The game clamps all of it and decides what's allowed.
- *
- * Setup (server side only; players never see the key):
- *   - put an Anthropic API key in data/anthropic-key.txt (one line), or set ANTHROPIC_API_KEY
- *   - or an OpenAI key in data/openai-key.txt, or OPENAI_API_KEY (used when there's no Claude key; Chat Completions
- *     with a strict JSON schema; the model is the newest chat model the key can list, or VERITY_OPENAI_MODEL)
- *   - optional: VERITY_MODEL to pick another Claude model (default below); VERITY_PROVIDER=openai|anthropic
- * No key: `enabled` is false and the game uses its scripted replies instead.
- *
- * On the default model (Claude Opus 5.5) thinking is always on; effort is set to "low" so he answers quickly, and
- * max_tokens leaves room for that thinking. A safety-classifier decline is retried server-side on Anthropic's
- * recommended model (fallbacks: "default"); if the whole chain declines, the game falls back to a scripted line.
- */
-
 const fs = require('fs');
 const path = require('path');
 const sdk = require('@anthropic-ai/sdk');

@@ -1,19 +1,3 @@
-// Run from Verity — the Gunsmith's parts (gun attachments). Shared by the server (which sells them, checks what you can
-// fit and works out what they do to your gun: core/Wallet.js, server/games/runfromverity/index.js) and the browsers
-// (which draw them: engine/attachmodels.js, gunsmith.js, figures.js; and aim with the numbers the server sends back).
-//
-// Seven slots: optic, laser, magazine, muzzle, grip, stock and finish. Each gun takes the slots that make sense on it
-// (FITS: the first part in each list is what it comes with, its factory part: free, and the gun's own numbers are
-// with it on). Every part is a trade-off: it changes the gun's numbers RELATIVE to its factory part (a part's numbers
-// are against a bare gun, so a suppressor on a gun that came with a brake is worked out from the brake: part ÷ factory).
-// Nothing is better at everything; the finish is looks only.
-//
-// Bought per gun (a scope for the rifle doesn't give you one for the sniper): an item each in the shop (itemId:
-// 'gs.<gun>.<slot>.<part>', requires the gun and the part it needs first). What you've fitted is kept per account,
-// per gun (wallet entry `attachments.runfromverity[gun] = { optic, laser, … }`), and the server only lets you fit parts
-// you own that fit that gun. Its effect reaches the gun through tree.js gunWith (a 'gun.<id>.kit' entry in your
-// upgrades), so it's everywhere the gun's numbers are used.
-
 import { GUNS } from './guns.js';
 
 export const GID = 'runfromverity';
@@ -185,7 +169,6 @@ export function needsOf(gun, slot, part) {
   return n && factoryOf(gun, slot) !== part && fits(gun, slot, n) && factoryOf(gun, slot) !== n ? n : null;
 }
 
-/** For the shop (core/Wallet.js): every part on every gun (requires: the gun, and the part it needs first). */
 export function partItems() {
   const out = [];
   for (const gun of GUN_ORDER) {
@@ -217,10 +200,6 @@ export function cleanKit(gun, kit, owns = null) {
 /** Is this the gun as it came (nothing changed)? */
 export const isFactory = (gun, kit) => slotsOf(gun).every((s) => !kit || !kit[s] || kit[s] === factoryOf(gun, s));
 
-/**
- * Everyone's kits as upgrade effects (tree.js gunWith reads 'gun.<id>.kit'): attachments { gun: kit } from the wallet,
- * cleaned (owns: as cleanKit). Only guns with something changed.
- */
 export function kitsFx(attachments, owns = null) {
   const fx = {};
   for (const gun of Object.keys(attachments || {})) {
@@ -288,10 +267,6 @@ export function kitFromCode(gun, code) {
   return out;
 }
 
-/**
- * The part nodes that used to be in the upgrade tree (engine/tree.js OLD_NODES), and the Gunsmith parts they became
- * (wallet move version 5: moveWallet5). '*' = every gun the part fits. Whatever was in effect is what's fitted after.
- */
 export const MOVED = {
   'pistol-dot': [['pistol', 'optic', 'reflex']],
   'revolver-dot': [['revolver', 'optic', 'reflex']],

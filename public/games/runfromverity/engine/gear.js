@@ -1,22 +1,3 @@
-// Run from Verity — the hiders' abilities ("abilities" on the screen; GEAR in the code, because ABILITY is already his
-// on the server). Shared by the server (which decides every cooldown, charge and effect: server/games/runfromverity/
-// gear.js) and the browsers (which only show them: gearfx.js, hacker.js, the HUD, the armory), like guns.js.
-//
-// Each player has one equipped at a time (its own slot in the armory, `ability`, beside their gun), unlocked with the
-// money they earn in Upgrade Development's ✨ branch (engine/tree.js: five lines of three, each needing the one before
-// it, the weaker ones cheap and the strongest dear; the upgrades to them there too). Staff own them all. Bots get a
-// random one each round.
-//
-// The aim (the owner's): not easier or harder, just more. So the strong ones cost something: a cooldown, charges, once
-// a floor, a downside (noise, speed, light), or a counter he has. Every one's numbers are here.
-//
-//   key: what uses it ('gear': the "Use your ability" key, H; 'nvg': its own key too, N); hold: held down (the laptop)
-//   perk: what it does, in a line; cost: what it costs you (the armory card's second line)
-//   per: 'floor' (charges back on every floor), 'run' (charges for the whole run), null (no charges)
-//
-// Fifteen in all (prompt 14 added the Barricade Kit, the Motion Tracker, the Med Kit, the Noisemaker, the Toolkit and
-// the Adrenaline Shot): each a different way to play, none a must-have (the bot sims: handoff/RFV-HANDOFF.md).
-
 export const GEAR = {
   none: {
     id: 'none', name: 'No ability', icon: '▫️', price: 0,

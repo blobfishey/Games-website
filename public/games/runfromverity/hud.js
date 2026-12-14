@@ -168,7 +168,6 @@ export const HudMixin = {
     const gamma = h('input', { type: 'range', min: 0.7, max: 1.8, step: 0.05, value: this.prefs.gamma, oninput: (e) => { this.prefs.gamma = Number(e.target.value); this.save(); } });
     const sens = h('input', { type: 'range', min: 0.0006, max: 0.005, step: 0.0001, value: this.prefs.sens, oninput: (e) => { this.prefs.sens = Number(e.target.value); this.save(); } });
     const mins = s.endsAt && s.huntAt ? mmss(s.endsAt - s.huntAt) : '7:00';
-    // (staff made you a type nobody can pick, by command: the first you hear of it is now, as the round loads)
     if (role === 'verity' && s.vForced && !this.forcedTold) { this.forcedTold = true; const FT = typeOf(this.v && this.v.type); this.message(`${FT.icon} You're ${FT.name} this round.`, 4200, 'good'); }
     const verityName = this.verityNames();
     const many = (s.veritys || []).length > 1;
@@ -482,11 +481,6 @@ export const HudMixin = {
     return names.length > 1 ? `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}` : names[0];
   },
 
-  /**
-   * What you bring, on your start screen: your gun and ability (hiding) or which of him you are (counting). Only to
-   * look at (the owner's ask): they're unlocked and picked in Upgrade Development, in the lobby. Kept up to date as the
-   * round's gun or ability changes (hider.js calls loadoutUi.update) and the wallet does.
-   */
   loadoutChips(role) {
     const h = this.h;
     if (!this.loadoutUi) {

@@ -1,10 +1,3 @@
-// Run from Verity staff tools: everyone's money, guns, abilities, Verity types and upgrades (any node of the upgrade
-// tree, engine/tree.js: giving one gives the way to it too; taking one takes what's after it). Mounted in the staff panel's "Game tools" tab;
-// talks to RunFromVerity.onStaffCommand on the server (which reaches the site's wallet: core/Wallet.js). To hand someone
-// a gun in a round that's going on right now, use the room's "Give a gun…" action instead ("Give an ability…" for an
-// ability, and "Change a Verity's type…" to make one of a round's Veritys another type). And their 🎯 missions: see the
-// three and how far along, reset them (three new ones), or complete one (paid, as if they'd done it): logged.
-
 import { MISSION, TIERS, progressText, rewardOf } from './engine/missions.js';
 
 export default {
@@ -77,7 +70,6 @@ export default {
           h('button.btn.btn-sm', { onclick: () => act('grant', { playerId: a.id, gear: gear.value, equip: true }) }, '⭐ Give ability'),
           node,
           h('button.btn.btn-sm', { title: 'Give this upgrade (and everything on the way to it in the tree)', onclick: () => act('grant', { playerId: a.id, node: node.value }) }, '🧬 Give upgrade')),
-        // 🎯 their missions: the three, how far along; complete one (✓: paid), or three new ones
         h('div.row.wrap', { style: { gap: '6px', marginTop: '6px', alignItems: 'center' } },
           h('span.hint', `🎯 Missions${a.missions ? ` (${a.missions.done} done, $${(a.missions.paid || 0).toLocaleString()} paid)` : ''}:`),
           ...((a.missions && a.missions.list) || []).map((m) => {
@@ -91,7 +83,6 @@ export default {
           h('button.btn.btn-sm.btn-ghost', { title: 'Three new missions, from nothing', onclick: () => act('missionReset', { playerId: a.id }) }, '🎯 Reset missions'),
           misPick, misSlot,
           h('button.btn.btn-sm.btn-ghost', { title: 'Give them this mission in place of the one in that slot (from nothing)', onclick: () => act('missionSet', { playerId: a.id, mission: misPick.value, slot: Number(misSlot.value) }) }, '🎯 Give')),
-        // toggles, kept on their account (they're never told)
         h('div.row.wrap', { style: { gap: '6px', marginTop: '6px' } },
           h(`button.btn.btn-sm${a.never ? '.btn-primary' : '.btn-ghost'}`, { title: 'They always hide: never Verity, whatever the setting, a pick or the elevator', 'aria-pressed': String(Boolean(a.never)), onclick: () => act('never', { playerId: a.id, on: !a.never }) }, a.never ? '🚫 Never Verity: on' : '🚫 Never Verity: off'),
           h(`button.btn.btn-sm${a.obesity ? '.btn-primary' : '.btn-ghost'}`, { title: 'Obesity whenever they play Verity (the same as /alwaysobesity)', 'aria-pressed': String(Boolean(a.obesity)), onclick: () => act('obesity', { playerId: a.id, on: !a.obesity }) }, a.obesity ? '🍩 Always Obesity: on' : '🍩 Always Obesity: off')));

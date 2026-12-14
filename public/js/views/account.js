@@ -1,9 +1,7 @@
-// The sign-up and sign-in screens for accounts (a username and a password). See server/core/Accounts.js.
 import { h, modal } from '../core/ui.js';
 import { store } from '../core/net.js';
 import { createAccount, signInAccount } from '../core/auth.js';
 
-/** A small form in a modal: Enter submits, errors show inside it (it stays open till it works). */
 function accountModal({ title, fields, note, submit, label, other }) {
   const err = h('div.form-error', { role: 'alert' });
   const inputs = fields.map((f) => h('input.input', {
@@ -40,10 +38,9 @@ function accountModal({ title, fields, note, submit, label, other }) {
   return close;
 }
 
-/** Create an account: keeps what this browser has now (money, unlocks, stats). */
 export function openSignUp(reidentify, { onDone = null } = {}) {
   const p = store.state.profile || {};
-  const named = Boolean(store.state.named); // (a staff-given name: it becomes the username)
+  const named = Boolean(store.state.named);
   const w = store.state.wallet;
   return accountModal({
     title: '🔑 Create an account',
@@ -70,7 +67,6 @@ export function openSignUp(reidentify, { onDone = null } = {}) {
   });
 }
 
-/** Sign in: this browser becomes your account (what it had stays here for when you sign out). */
 export function openSignIn(reidentify, { onDone = null } = {}) {
   return accountModal({
     title: '🔑 Sign in',

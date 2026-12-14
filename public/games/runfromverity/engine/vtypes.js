@@ -1,24 +1,3 @@
-// Run from Verity — the Verity types: him, and the variants of him that came after (the fans' Verity Variants, each
-// a colour and a nature: Lovity pink and loving, Falsity blue and lying, Cruelty red and hostile, Obesity black (his
-// colour on the HUD: orange), huge and always hungry; and the Lord, purple and gold, for staff). Shared by the server
-// (what each one does) and the browsers (how each looks and sounds, the armory's cards), like guns.js.
-//
-// Whoever plays Verity picks which one they are, in the armory (bought with the money they earn in Upgrade
-// Development's 🫥 branch, engine/tree.js: in this order, each dearer than the last); a bot Verity plays whichever the
-// room's setting says. A hidden type (Obesity) is in none of
-// that: not the armory, not the bots' lineup, not the staff's menus; only staff chat commands (/obesity,
-// /alwaysobesity: server/games/runfromverity/index.js) make someone him.
-//
-//   dodge: the share of the bullets that would hit her that just don't (they vanish into little hearts); blast: how much
-//     of a blast's damage still lands
-//   negate: the share of every hit that doesn't count
-//   speed: × his crawl, lunge and ball (every type ×0.9 of what it was on 2026-11-17, at the owner's ask, but Cruelty,
-//     already slowed to 0.88); kill: × how long a pin and a meal take; eat: × how long the meal takes (on top);
-//     fear: × how frightening he is close up; bulk: × how wide his body is (for bullets too)
-//   special: the ability on his special key ('disguise', 'jump' or 'decoys'); disguiseMs; decoys (how many)
-//   hidden: only by staff command (never listed, bought or picked)
-//   walls: he walks through walls (and they come down)
-
 export const VTYPES = {
   verity: {
     id: 'verity', name: 'Verity', short: 'VERITY', icon: '🫥', color: '#e8c33a', price: 0,
@@ -66,10 +45,8 @@ export const VTYPES = {
 
 /** The order they're shown (and unlocked) in. */
 export const VORDER = ['verity', 'lovity', 'baby', 'falsity', 'cruelty', 'lord']; // (not the hidden ones: Obesity)
-/** What a bot Verity can be (the Lord only if the staff make him one). */
 export const BOT_TYPES = ['verity', 'lovity', 'baby', 'falsity', 'cruelty'];
 export const DEFAULT_TYPE = 'verity';
-/** The most Veritys a round can have (only a room the staff made bigger than ten gets past three). */
 export const MAX_VERITYS = 2;
 
 export const typeOf = (id) => VTYPES[id] || VTYPES[DEFAULT_TYPE];

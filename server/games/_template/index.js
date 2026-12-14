@@ -34,7 +34,6 @@ class QuickDraw extends BaseGame {
     settings: [
       { key: 'rounds', label: 'Rounds', type: 'number', default: 3, min: 1, max: 10 },
     ],
-    // Numeric per-player stats aggregated on the leaderboard ('sum' or 'max').
     stats: [{ key: 'roundWins', label: 'Round wins', mode: 'sum' }],
   };
 

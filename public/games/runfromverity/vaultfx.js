@@ -67,7 +67,6 @@ export const VaultFxMixin = {
     this.level.vault.setLamps(this.map.vault.switches.filter((b) => (this.breakerState[b.id] || {}).done).length);
   },
 
-  /** Held open long enough (or the staff): its door swings open (and its doorway's a way in now). */
   vaultOpened(fx = true) {
     const vt = this.map.vault;
     if (!vt) return;

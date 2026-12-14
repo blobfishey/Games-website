@@ -31,7 +31,7 @@ const shuffle = (a) => { for (let i = a.length - 1; i > 0; i--) { const j = Math
 const FORM = {
   shrinkCd: 15_000, // once he's big, this long before he can shrink again (growing: no wait)
   growMs: 900, shrinkMs: 700, // how long the change takes
-  speed: 1.755, // the ball rolls this much faster than he crawls (1.3, then ×1.35 at the owner's ask, 2026-11-10)
+  speed: 1.755,
   r: 0.25, hitR: 0.3, // the ball's size, and how close a bullet has to come to it
 };
 /** His parcels. */

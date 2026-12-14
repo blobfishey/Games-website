@@ -1,14 +1,6 @@
 #!/usr/bin/env node
 'use strict';
 
-/**
- * Verity night test: the lab's pulse pistol (picking it up, one shot, a hit knocks him down and you're safe next
- * to him until he gets up, it drops when its holder is taken), the window he comes in through (never right by
- * anyone), and the corner he can't reach (he walks over; he never just appears next to you).
- * Start a server first (URL / STAFF_KEY env to override), then: node scripts/verity-night-test.js
- * (ONLY=A|B|C runs one part.)
- */
-
 const fs = require('fs');
 const path = require('path');
 const { pathToFileURL } = require('url');

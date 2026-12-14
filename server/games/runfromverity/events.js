@@ -1,41 +1,5 @@
 'use strict';
 
-/**
- * Run from Verity — the round's Event, on the server (mixed into the game: `this` is the game). The catalog (names,
- * what everyone's told) is public/games/runfromverity/engine/events.js; this is what each one does:
- *
- *   cardboard   unlimited blocks for everyone (a moment between each; the oldest crumble past a limit), and he rips
- *               through them in half a second
- *   crumbling   stretches of wall already down when the round starts; a section caves in every 30–40 s (a rumble
- *               2.5 s before, often near someone); a collapse on top of him stuns him
- *   mist        he can't see far (nor can the hider bots), but he hears further
- *   doppel      a hollow copy of him hunts too: it can't eat anyone, but it screams in their face and shows them to
- *               him; one bullet breaks it, and it re-forms 20 s later somewhere else
- *   payday      cash on the floor (into your account if you live; he hears every pickup; it spills out if he gets
- *               you), and the round pays half as much again
- *   roulette    a random gun each, spun again every 60 s (never the orbital strike cannon: that's staff only)
- *   dark        every panel dead (the level's built that way: maze.js 'pitch'); flashlights don't run out
- *   bloodmoon   he's faster, his tricks recharge twice as fast, and he howls (everyone shows for a moment) every
- *               50 s; but two carbine hits put him down and he's back in half the time
- *   drops       a supply drop every 40 s: ammo, almond water or boxes, and often a gun from the armory
- *   haunted     a wandering ghost every 30 s (up to five) that lasts till it's shot; his ghosts recharge faster
- *   adrenaline  hiders never tire and run faster; he crawls and lunges faster, and lunges more often
- *
- * The big ones (Prompt 29; engine/events.js: min players, goal, floors, vault, ammo):
- *   doubletrouble  one more of him than usual: a person from the hiders (a bot if that would leave no person hiding);
- *               unlimited ammo for everyone (refill), so what hits pay and count for missions is capped (payCaps)
- *   glitch      pieces of every level stitched into one map (engine/maps/glitch.js), with rifts that throw you to
- *               another rift (updateRifts); each piece's rules for him where he is (glitchRules)
- *   infection   nobody's out: whoever's caught gets up as a small Verity (infect, smallRise; INFECT's numbers): no
- *               tricks, a weak grip (any hit frees whoever it has: letGo), less health; the hiders win if anyone's still
- *               themselves at the end, or got out (eventEnd)
- *
- * The hooks index.js calls for every Event (a new one adds its cases here): eventSetup, eventWorld, eventStart,
- * updateEvent, eventAnnounce (as it starts), eventEaten (someone's been caught), eventCheckEnd (true: it ended the
- * round itself; Warzone: always, ./warzone.js), eventEnd (who won, the title, the ranking's order), eventTurnedLine (a turned player's results line),
- * payStats (a hider's stats as the pay sees them), eventPay (the money, last), refill (a reload, with unlimited ammo).
- */
-
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const rand = (a, b) => a + Math.random() * (b - a);
 const pick = (a) => a[Math.floor(Math.random() * a.length)];
@@ -60,7 +24,7 @@ const EventsMixin = {
     this.maxHp = this.G.HP;
     this.cdMul = {};
     this.runMul = 1;
-    this.breakMs = 1000; // (how long he takes to tear through a block: was 500, ×2 at the owner's ask 2026-11-17)
+    this.breakMs = 1000;
     this.eventAt = {};
     this.fake = null;
     this.rumble = null;
@@ -507,7 +471,6 @@ const EventsMixin = {
     return `🧟 A zombie from ${clock((h.eatenAt || 0) - this.huntAt)}${got ? ` · got ${got}` : ''}`;
   },
 
-  /** The money, last (playerMoney: id → $): an Event that changes it. Hunting Season: $25 for each life he kept, if he won. */
   eventPay(playerMoney, { played, verityWins }) {
     if (this.eventId === 'turncoat' && this.tc) this.tcPay(playerMoney, verityWins); // (the turncoat: paid as his side; the hiders, if they voted them out: ./turncoat.js)
     if (this.eventId === 'cashout') this.cashPay(playerMoney); // (./cashout.js)
@@ -1281,7 +1244,7 @@ const EventsMixin = {
   /** Caught a moment ago: they get up where they fell, as a small Verity (one of him now; nobody else's brain to save). */
   infect(h, now) {
     h.infectAt = 0;
-    if (!h.bot && this.constructor.neverVerity(this.room, h.id)) { this.zombify(h, now); return; } // (staff set them never to play him: they get up as a zombie instead, still a person. Bots never do: they're never set to that)
+    if (!h.bot && this.constructor.neverVerity(this.room, h.id)) { this.zombify(h, now); return; }
     if (!h.bot && !this.player(h.id)) return; // (gone)
     const p = this.player(h.id);
     const person = !h.bot && p && !p.isBot;
@@ -1314,14 +1277,6 @@ const EventsMixin = {
   },
 
   // ---------------------------------------------------------- Infection's zombies
-  /**
-   * Caught, and set never to play him (staff's 🚫 Never Verity): they get up where they fell as a zombie. Still a hider
-   * (status 'zombie': their own first-person view and keys, a person's size), but on his side: nothing of a human's
-   * (no gun, ability, building, breakers or exit; aliveHiders and inPlay leave them out, so nothing hunts them and the
-   * win check counts them as his). They walk (zombieMove), touch the humans (updateZombies), and a hit knocks them down
-   * for a moment (zombieShot). ZOMBIE: engine/events.js. A zombie who's left the room stays one, out of sight, till
-   * they're back (index.js onPlayerRejoin).
-   */
   zombify(h, now) {
     const Z = this.E.ZOMBIE;
     h.status = 'zombie';

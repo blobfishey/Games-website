@@ -126,29 +126,6 @@ export function bodyParts(o) {
   return out;
 }
 
-/**
- * mode: 'semi' (a shot per click), 'auto' (hold the trigger), 'pump' (a shot per click, then a pump), 'bolt' (one
- *   round loaded at a time: reloading chambers the next), 'spin' (hold: the barrels spin up, then a stream),
- *   'orbital' (paints a target for the satellite), 'flame' (hold: a stream of fire, worked out on the server every
- *   flame.tickMs along where you look: reach m long, cone [radius at the nozzle, + per metre], the stream's axis
- *   following your aim at up to steer rad/s; dmg is one tick at full heat on his head (G.HIT does the rest, the best
- *   part in it counting), the heat falling from 1 within flame.near to flame.end at its reach; a limb in it takes
- *   flame.limb of a tick on its own health; flame.burn × dmg a second for flame.burnMs after; a round is a tick of
- *   fuel, mag a tank, fullStart: you start with the tank full; flame.ignite ms to come up to heat, flame.tail ms of
- *   it dying away; a gunshot alert every flame.alert ms; one hit a target every flame.hitEvery ms for the stats),
- *   'rpg' (a rocket: it flies, and goes off where it lands; windMs into
- *   the trigger pull it leaves the tube, the rest is the launcher settling; rocket: { speed m/s, radius of the blast,
- *   hp: × his health a blast right on him takes, limb: what a limb right by it takes (LIMB.hp tears it out), push: how
- *   far it shoves you back (m, over pushMs), daze: how close you can be to it and not be knocked silly }).
- * dmg: per hit (per pellet, for pellets > 1); fireMs: the fastest it fires; mag; reloadMs (per shell when shells);
- * spread (radians): [hip, with the laser on, aiming]; bloom: [per shot from the hip, per shot aiming, most, settles
- *   per second]; climb: how far a shot kicks the barrel up [hip, aiming]; zoom: aiming narrows the view to
- *   (1 − zoom); sight: what aiming looks like ('scope', 'holo', 'sniper', 'irons', 'none'); adsSpeed: how fast it
- *   comes up; loud: how far away he hears it (m); ammo: how much you get, relative to the damage; perRound: the
- *   damage one round is worth, for the ammo sums (default dmg × pellets); box: rounds in an ammo box (fixed);
- *   speed: how fast you move carrying it; price: dollars (staffOnly: only staff can hand it out); pierce: what's left
- *   of a bullet after going through a limb or his body (default PIERCE).
- */
 export const GUNS = {
   carbine: {
     id: 'carbine', name: 'Laser Carbine', short: 'CARBINE', icon: '🔫', price: 0,
@@ -242,7 +219,6 @@ export const gunOf = (id) => GUNS[id] || GUNS[DEFAULT_GUN];
 /** Is it unavailable right now (off: being reworked)? Nobody can buy, pick, upgrade or carry it: they get the carbine. */
 export const gunOff = (id) => Boolean(GUNS[id] && GUNS[id].off);
 export const OFF_TEXT = 'Unavailable right now: it\'s being reworked.';
-/** Is it off for this player (their wallet view)? Off, and they're not staff and staff didn't give it to them. */
 export const gunBlocked = (w, id, gameId = 'runfromverity') => gunOff(id) && !(w && (w.staff || ((w.gifts || {})[gameId] || []).includes(id)));
 
 /** The damage one round of this gun is worth (for working out how much ammo it gets). */

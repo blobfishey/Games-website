@@ -1,33 +1,10 @@
 'use strict';
 
-/**
- * Run from Verity's missions (the list, the reward table and the draw: public/games/runfromverity/engine/missions.js).
- * Everyone has three; finish one and it pays, and the next is drawn in its place.
- *
- * Kept on each account in the wallet file (core/Wallet.js), as `missions.runfromverity`:
- *   { active: [{ id, p, best?, at }], recent: [ids drawn lately], done: n finished, paid: $ in all, swapDay: the day of
- *     the last free swap, fresh: [{ id, reward, at }] finished at the end of a round, till the lobby has celebrated }
- *   p: progress so far (missions that add up over rounds, and streaks); one-round and one-floor goals keep theirs on the
- *   round (best: the most they've managed).
- *
- * In a round (MissionsMixin): the server counts from its own real events, never the browser: each tick, what's new in a
- * player's stats (h.stats: hits, headshots, breakers…; his `v.ms`: pins, swats, smashes… only while they play him, not
- * while a bot drives him for them) goes to their active missions whose `if` fits (the level, the Event, the floor, their
- * gun, ability or type). How the round ended for them (made it, won, nuked him…) is counted as it ends (missionsEnd),
- * and streaks are settled then. A mission finished mid-round pays straight away (their browser celebrates); one
- * finished as it ends pays then (the results show it, and the lobby's card celebrates: `fresh`).
- *
- * No farming: a round with another person in it counts in full; on your own with only bots, half (MS.SOLO); while staff
- * have 🚫 No rewards on (setNoRewards: by hand only, never automatic, never shown) nothing counts (what came before
- * stays; no streak moves), and a practice round counts for nothing. A staff-picked Verity counts. Bots have none.
- */
-
 const GID = 'runfromverity';
-let MS = null; let GR = null; let TR = null; // (engine/missions.js, gear.js, tree.js: RunFromVerity.init hands them over)
+let MS = null; let GR = null; let TR = null;
 
 function setup(mods) { ({ MS, GR, TR } = mods); }
 
-/** An account's missions (made if it hasn't any yet, with create). */
 function storeOf(e, create = true) {
   if (!e || typeof e !== 'object') return null;
   if (!e.missions || typeof e.missions !== 'object') { if (!create) return null; e.missions = {}; }
@@ -38,19 +15,17 @@ function storeOf(e, create = true) {
   return st;
 }
 
-/** What they can be given (a mission's `needs`): a node of the tree they own ('ability': any ability). Staff: all. */
 function ownsFor(e, staff = false) {
   const mine = new Set((e && e.owned && Array.isArray(e.owned[GID])) ? e.owned[GID] : []);
   return (node) => {
     if (staff) return true;
-    if (node === 'ability') return [...mine].some((x) => MS.USES.includes(x)); // (one whose use counts)
-    const off = TR && TR.offGunOf && TR.offGunOf(node); // (a gun that's off right now, being reworked: not unless staff gave it to them)
+    if (node === 'ability') return [...mine].some((x) => MS.USES.includes(x));
+    const off = TR && TR.offGunOf && TR.offGunOf(node);
     if (off && !(e && e.gifts && Array.isArray(e.gifts[GID]) && e.gifts[GID].includes(off))) return false;
     return mine.has(node) || Boolean(TR && TR.isFree(node));
   };
 }
 
-/** A new one in slot i (or on the end): a mix, nothing they've had lately. Returns it, or null. */
 function drawInto(st, owns, i = st.active.length, now = Date.now(), not = []) {
   const others = st.active.filter((_, k) => k !== i);
   const mi = MS.drawMission(others, [...st.recent, ...not], { owns });
@@ -60,7 +35,6 @@ function drawInto(st, owns, i = st.active.length, now = Date.now(), not = []) {
   return mi;
 }
 
-/** Make sure they have three, all real ones (a mission taken out of the list since is replaced). Returns true if changed. */
 function ensure(e, staff = false, now = Date.now()) {
   if (!MS) return false;
   const st = storeOf(e);
@@ -72,7 +46,6 @@ function ensure(e, staff = false, now = Date.now()) {
   return changed;
 }
 
-/** Wallet move version 4: everyone who has an account gets their first three. Nothing else changes. */
 function moveWallet4(data) {
   let accounts = 0;
   for (const e of Object.values(data.players || {})) {
@@ -83,7 +56,6 @@ function moveWallet4(data) {
   return { missions: accounts, text: `${accounts} account${accounts === 1 ? '' : 's'} given their first three missions (nobody's money or unlocks changed)` };
 }
 
-/** The rooms where this player is in a Run from Verity round right now (its game counts their missions). */
 function roundsOf(manager, id) {
   const out = [];
   if (!manager || !manager.rooms) return out;
@@ -91,7 +63,6 @@ function roundsOf(manager, id) {
   return out;
 }
 
-/** Pay a mission, take it off, draw the next in its place. Returns { mi, reward, next } (next: the new mission). */
 function complete(wallet, id, e, st, i, { staff = false, now = Date.now() } = {}) {
   const a = st.active[i];
   const mi = a && MS.MISSION[a.id];
@@ -105,10 +76,6 @@ function complete(wallet, id, e, st, i, { staff = false, now = Date.now() } = {}
   return { mi, reward, next };
 }
 
-/**
- * The player's side of it (wallet:mission): 'swap' one (free once a day; not in the middle of a round), 'seen' (the
- * lobby celebrated what was finished at the end of a round), 'get' (make sure they've three).
- */
 function onMission(action, params, ctx) {
   const { wallet, playerId: id, staff } = ctx;
   const e = wallet.entry(id);
@@ -133,11 +100,6 @@ function onMission(action, params, ctx) {
   return { ok: false, error: 'Unknown.' };
 }
 
-/**
- * The staff panel's Game tools: see someone's missions (they're in the accounts list), reset them (three new ones, no
- * progress), complete one (paid, as if they'd done it), or give them a particular one (in place of one of theirs).
- * Logged in the staff log (the `log` line).
- */
 function staffCommand(cmd, params, ctx, nameOf) {
   const { wallet } = ctx;
   const id = typeof params.playerId === 'string' ? params.playerId : '';
@@ -157,7 +119,6 @@ function staffCommand(cmd, params, ctx, nameOf) {
     return { ok: true, message: `🎯 ${nameOf(id)} has three new missions: ${now3.join(', ')}.`, log: `Run from Verity: reset ${nameOf(id)}'s missions (were ${was.map((x) => x.name).join(', ') || 'none'}; now ${now3.join(', ')})` };
   }
   if (cmd === 'missionSet') {
-    // a particular one, in place of the one in that slot (0–2), from nothing
     const mi = MS.MISSION[String(params.mission || '')];
     if (!mi) return { ok: false, error: 'Pick a mission.' };
     if (st.active.some((a) => a.id === mi.id)) return { ok: false, error: `${nameOf(id)} has ${mi.name} already.` };
@@ -185,19 +146,17 @@ function staffCommand(cmd, params, ctx, nameOf) {
   return { ok: false, error: 'Unknown command.' };
 }
 
-// ------------------------------------------------------------------- in a round
 const H_KEYS = () => Object.keys(MS.COUNTS).filter((k) => MS.COUNTS[k].side === 'hider' && !MS.COUNTS[k].end);
 const V_KEYS = () => Object.keys(MS.COUNTS).filter((k) => MS.COUNTS[k].side === 'verity' && !MS.COUNTS[k].end);
 
 const MissionsMixin = {
-  /** Every person in the round (not bots): their three, and a tracker. At the end of the constructor. */
   missionsInit(players) {
     this.msn = new Map();
     const wallet = this.room && this.room.manager && this.room.manager.wallet;
     this.mWallet = wallet || null;
     if (!wallet || !MS) return;
     const humans = players.filter((p) => !p.isBot);
-    this.mWeight = this.practice ? 0 : humans.length >= 2 ? 1 : MS.SOLO; // (on your own with bots: half)
+    this.mWeight = this.practice ? 0 : humans.length >= 2 ? 1 : MS.SOLO;
     this.mOff = null;
     this.hKeys = H_KEYS(); this.vKeys = V_KEYS();
     for (const p of humans) {
@@ -208,13 +167,12 @@ const MissionsMixin = {
     }
   },
 
-  /** Their missions as they stand (the round's count for one-round and one-floor goals), for getState and the panel. */
   missionList(id) {
     const t = this.msn && this.msn.get(id);
     const st = t && this.mWallet && storeOf(this.mWallet.entry(id), false);
     if (!st) return null;
     return {
-      ...(this.mOff && this.mOff !== 'staff' ? { off: 1 } : {}), ...(this.mWeight < 1 ? { half: 1 } : {}), // (off: never for staff's No rewards)
+      ...(this.mOff && this.mOff !== 'staff' ? { off: 1 } : {}), ...(this.mWeight < 1 ? { half: 1 } : {}),
       list: st.active.map((a) => ({ id: a.id, p: this.missionShown(t, a), ...(a.best ? { best: a.best } : {}) })),
     };
   },
@@ -225,23 +183,17 @@ const MissionsMixin = {
     return mi.over === 'round' ? t.round[a.id] || 0 : mi.over === 'floor' ? t.floor[a.id] || 0 : a.p || 0;
   },
 
-  /** Staff (or a swap) changed them: their browser gets the new three. */
   missionsChanged(id) {
     const m = this.missionList(id);
     if (m) this.emit('missions', m, id);
   },
 
-  /**
-   * Staff's 🚫 No rewards (index.js setNoRewards): why 'staff', nothing more counts this round; null, it counts again
-   * (from then: missionScan keeps moving its marks while it's off). Silent: their browsers aren't told.
-   */
   missionsOff(why) {
     if (!this.msn || !this.msn.size || (this.mOff || null) === (why || null)) return;
-    this.missionScan(Date.now()); // (what they'd done before it still counts)
+    this.missionScan(Date.now());
     this.mOff = why || null;
   },
 
-  /** Whatever's new in everyone's stats since the last tick, to their missions. */
   missionScan(now = Date.now()) {
     if (!this.msn || !this.msn.size) return;
     for (const t of this.msn.values()) {
@@ -249,36 +201,30 @@ const MissionsMixin = {
       if (h) {
         const ctx = { level: this.levelId, event: this.eventId, floor: this.floorId, gun: h.gun, gear: h.gear };
         for (const k of this.hKeys) {
-          const cur = k === 'rode' ? h.rode || 0 : Math.min(h.stats[k] || 0, (this.payCaps && this.payCaps[k]) ?? Infinity); // (unlimited ammo: hits count only so far: ./events.js payCaps)
+          const cur = k === 'rode' ? h.rode || 0 : Math.min(h.stats[k] || 0, (this.payCaps && this.payCaps[k]) ?? Infinity);
           const was = t.last[k] || 0;
           if (cur > was) { t.last[k] = cur; this.missionCount(t, k, cur - was, ctx, now); }
         }
       }
-      const v = this.vs.find((o) => o.id === t.id && !o.off); // (off: a body staff took them out of: ./bringin.js)
+      const v = this.vs.find((o) => o.id === t.id && !o.off);
       if (v) {
         const ctx = { level: this.levelId, event: this.eventId, floor: this.floorId, type: v.type, was: Boolean(v.was) };
         for (const k of this.vKeys) {
-          const cur = Math.min(k === 'brains' ? this.paidBrains(v) : (v.ms && v.ms[k]) || 0, this.vCapAll ?? Infinity); // (Warzone: his counts stop early: everyone keeps coming back)
+          const cur = Math.min(k === 'brains' ? this.paidBrains(v) : (v.ms && v.ms[k]) || 0, this.vCapAll ?? Infinity);
           const was = t.last[`v.${k}`] || 0;
-          if (cur > was) { t.last[`v.${k}`] = cur; if (!v.bot) this.missionCount(t, k, cur - was, ctx, now); } // (a bot driving him for them: not theirs)
+          if (cur > was) { t.last[`v.${k}`] = cur; if (!v.bot) this.missionCount(t, k, cur - was, ctx, now); }
         }
       }
     }
   },
 
-  /**
-   * A hider's ability went off (index.js hiderAction 'gear', when gearAction says it did): counted as a use when it's
-   * something they set off, not switched off (the shield lowered, out of a parcel, the goggles off, the tracker
-   * switched either way, the laptop pressed again while it's open). was: { on, box, hack } before. Into their stats
-   * (gear, and boxed for Verity 2), like the rest.
-   */
   gearUsed(h, was) {
     const S = h.gs || {};
     const turnedOn = (k) => !was[k] && Boolean(S[k]);
-    if (!MS.USES.includes(h.gear)) return; // (not night vision, the shield or the tracker: on and off as often as you like)
+    if (!MS.USES.includes(h.gear)) return;
     if (h.gear === 'parcels') {
       if (!turnedOn('box')) return;
-      const seen = (h.msBoxes ||= new Set()); // (each parcel once: not in and out of the same one)
+      const seen = (h.msBoxes ||= new Set());
       if (seen.has(S.box)) return;
       seen.add(S.box);
       h.stats.boxed = (h.stats.boxed || 0) + 1;
@@ -287,16 +233,11 @@ const MissionsMixin = {
     h.stats.gear = (h.stats.gear || 0) + 1;
   },
 
-  /** One of his own counts (v.ms: pins, swats, smashes…; missionScan picks it up). */
   vCount(v, k, n = 1) {
     if (!v.id) return;
     (v.ms ||= {})[k] = (v.ms[k] || 0) + n;
   },
 
-  /**
-   * n more of `key` for this player's missions (end: as the round ends). Pays any that's done, and tells their browser
-   * (a little toast for progress; a celebration for a finished one).
-   */
   missionCount(t, key, n, ctx, now = Date.now(), end = false) {
     if (!this.mWeight || this.mOff || !(n > 0)) return;
     const wallet = this.mWallet;
@@ -308,7 +249,7 @@ const MissionsMixin = {
       const mi = MS.MISSION[a.id];
       if (!mi || mi.count !== key || !MS.matches(mi, ctx)) continue;
       changed = true;
-      if (mi.over === 'streak') { t.round[a.id] = (t.round[a.id] || 0) + n; continue; } // (settled as the round ends)
+      if (mi.over === 'streak') { t.round[a.id] = (t.round[a.id] || 0) + n; continue; }
       const w = n * this.mWeight;
       let p;
       if (mi.over === 'round') p = t.round[a.id] = (t.round[a.id] || 0) + w;
@@ -320,7 +261,6 @@ const MissionsMixin = {
     if (changed) wallet.save();
   },
 
-  /** Done: paid, and the next drawn in its place. Mid-round their browser celebrates; as the round ends, the lobby will. */
   missionDone(t, a, now, end) {
     const wallet = this.mWallet;
     const e = wallet.entry(t.id);
@@ -339,7 +279,6 @@ const MissionsMixin = {
     this.addFeed('🎯', `${this.nameOf(t.id)} finished a mission: ${r.mi.name}`);
   },
 
-  /** A new floor: one-floor goals start again (their best kept). */
   missionFloor() {
     if (!this.msn || !this.msn.size) return;
     this.missionScan(Date.now());
@@ -351,11 +290,6 @@ const MissionsMixin = {
     }
   },
 
-  /**
-   * The round's over (end(): before finish). How it ended for each of them (made it, won, nuked him…), then the
-   * streaks, then the bests. info: { reason, lives, verityWins, kept, safe, n, winnerIds, ranking }. Adds what they were
-   * paid to their row of the results.
-   */
   missionsEnd(info) {
     if (!this.msn || !this.msn.size) return;
     const now = Date.now();
@@ -375,7 +309,7 @@ const MissionsMixin = {
             teamSafe: safe && info.safe === info.n, nukeWin: safe && info.reason === 'nuke', floor3: (h.rode || 0) >= 2,
           };
           for (const [k, yes] of Object.entries(facts)) if (yes) this.missionCount(t, k, 1, ctx, now, true);
-        } else if (h) sides.add('hider'); // (eaten and turned: they hid, and didn't make it)
+        } else if (h) sides.add('hider');
         if (v) {
           sides.add('verity');
           const ctx = { level: this.levelId, event: this.eventId, floor: this.floorId, type: v.type, was: Boolean(v.was) };
@@ -391,7 +325,7 @@ const MissionsMixin = {
         if (mi.over === 'round' && t.round[a.id]) a.best = Math.max(a.best || 0, t.round[a.id]);
         if (mi.over === 'floor' && t.floor[a.id]) a.best = Math.max(a.best || 0, t.floor[a.id]);
         if (mi.over !== 'streak' || !counting) continue;
-        if (mi.side !== 'any' && !sides.has(mi.side)) continue; // (a round on the other side doesn't count, or break it)
+        if (mi.side !== 'any' && !sides.has(mi.side)) continue;
         if ((t.round[a.id] || 0) >= 1) {
           a.p = Math.min(mi.n, (a.p || 0) + this.mWeight);
           if (a.p >= mi.n - 1e-9) this.missionDone(t, a, now, true);

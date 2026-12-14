@@ -11,14 +11,9 @@ const BOT_NAMES = [
 const BOT_AVATARS = ['🤖', '👾', '🦾', '🛸', '🧩', '📟'];
 const HACKER_NAMES = ['xX_H4CK3R_Xx', 'sudo', 'root', '0xDEADBEEF', 'Neo', 'n00bslayer', 'Mainframe', 'l33t'];
 
-// How long the countdown before a round is (ms). Tests can set BULLIS_COUNTDOWN_MS=0.
 const COUNTDOWN_MS = Number.isFinite(Number(process.env.BULLIS_COUNTDOWN_MS)) && process.env.BULLIS_COUNTDOWN_MS !== '' ? Number(process.env.BULLIS_COUNTDOWN_MS) : 5000;
 
 class Room {
-  /**
-   * @param {object} opts
-   * @param {import('./RoomManager')} opts.manager
-   */
   constructor({ manager, code, name, isPublic, maxPlayers, gameId }) {
     this.manager = manager;
     this.io = manager.io;
@@ -32,19 +27,17 @@ class Room {
     this.settingsByGame = { [gameId]: this.registry.defaultSettings(gameId) };
     this.players = [];
     this.hostId = null;
-    this.status = 'lobby'; // lobby | playing | results
-    this.countdown = null; // in the lobby, counting down to a round: { endsAt, preview, gameId }
+    this.status = 'lobby';
+    this.countdown = null;
     this.game = null;
     this.results = null;
     this.chat = [];
     this.createdAt = Date.now();
     this.roundsPlayed = 0;
-    this.locked = false; // staff lock: nobody new can join (staff can still force-join)
+    this.locked = false;
     this._graceTimers = new Map();
     this._resultsTimer = null;
   }
-
-  // ------------------------------------------------------------ accessors
 
   get meta() {
     return this.registry.get(this.gameId).meta;
@@ -54,7 +47,6 @@ class Room {
     return this.settingsByGame[this.gameId];
   }
 
-  /** Staff's Absolute is holding everyone in this room: { by } (the staff member's name), or null. Staff-only: never in snapshot(). */
   get absolute() {
     const a = this.manager.absolute;
     return a && a.code === this.code ? { by: a.byName } : null;
@@ -72,16 +64,12 @@ class Room {
     return this.hostId === id;
   }
 
-  // ----------------------------------------------------------- messaging
-
   broadcast(event, data) {
     if (event === 'game:event' && this._paced(data)) return;
-    // (helper computers' hidden frames get the round and the room too: core/Helping.js)
     if (this.mirrors && this.mirrors.size && (event === 'game:event' || event === 'room:state')) this.io.to(this.channel).to(`${this.channel}:draw`).emit(event, data);
     else this.io.to(this.channel).emit(event, data);
   }
 
-  /** The sockets in this room whose connection is being paced (core/Lag.js), or null (nearly always). */
   _lagging() {
     const lag = this.manager.lag;
     if (!lag || !lag.sockets.size) return null;
@@ -89,11 +77,10 @@ class Room {
     return out.length ? out : null;
   }
 
-  /** A round's event with someone paced here: everyone else exactly as ever; theirs held and merged while they're behind. */
   _paced(data) {
     const slow = this._lagging();
     const game = slow && this.game && this.game.constructor;
-    if (!game || !game.mergeTick || (data.type !== 'tick' && data.type !== 'hit')) return false; // (anything else: the ordinary way, to them too)
+    if (!game || !game.mergeTick || (data.type !== 'tick' && data.type !== 'hit')) return false;
     const channels = this.mirrors && this.mirrors.size ? this.io.to(this.channel).to(`${this.channel}:draw`) : this.io.to(this.channel);
     channels.except(slow.map((s) => s.id)).emit('game:event', data);
     slow.forEach((s) => this.manager.lag.round(s, data, game));
@@ -105,10 +92,9 @@ class Room {
     const slow = p && event.startsWith('game:') && this._lagging();
     const sock = slow && slow.find((s) => s.id === p.socketId);
     const paced = sock && event === 'game:event' && this.game && this.game.constructor.mergeTick;
-    if (sock && event === 'game:state') this.manager.lag.flush(sock); // (a whole new state: nothing older after it)
+    if (sock && event === 'game:state') this.manager.lag.flush(sock);
     if (paced) this.manager.lag.round(sock, data, this.game.constructor);
     else if (p && p.socketId && p.connected) this.io.to(p.socketId).emit(event, data);
-    // (a helper computer drawing this player's view gets what they get of the round: core/Helping.js)
     if (this.mirrors && event.startsWith('game:')) { const m = this.manager.helping && this.manager.helping.mirrorsOf(this, playerId); if (m) this.io.to(m).emit(event, data); }
   }
 
@@ -133,7 +119,6 @@ class Room {
       return;
     }
     p._chatTimes.push(now);
-    // "/commands" (private ones still work while muted — public output is blocked inside).
     if (this.manager.commands.handle(this, p, text)) return;
     const mutedUntil = this.manager.moderation.mutedUntil(playerId);
     if (mutedUntil) {
@@ -141,10 +126,10 @@ class Room {
       this.sendTo(playerId, 'toast', { type: 'warn', text: `🔇 You're muted for ${mins} more minute${mins === 1 ? '' : 's'}.` });
       return;
     }
-    if (text.startsWith('//')) text = text.slice(1); // "//" escapes a leading slash
+    if (text.startsWith('//')) text = text.slice(1);
     this._pushChat({
       id: randomId(4), playerId, name: p.name, avatar: p.avatar, color: p.color, text, ts: now,
-      staff: p.staff && !p.incognito, verified: p.verified,
+      staff: p.staffView && !p.incognito, verified: p.verified,
     });
     if (this.game && this.status === 'playing') {
       try {
@@ -161,13 +146,9 @@ class Room {
     this.broadcast('room:chat', msg);
   }
 
-  // -------------------------------------------------------------- players
-
-  /** Add (or re-attach) a human player. Returns { ok, error }. `force` (staff/summon) skips full & locked checks. */
   join(profile, socket, { force = false } = {}) {
     const existing = this.getPlayer(profile.id);
     if (existing) {
-      // Reconnect, or the same browser profile opened a second tab.
       if (existing.connected && existing.socketId !== socket.id) {
         const old = this.io.sockets.sockets.get(existing.socketId);
         if (old) {
@@ -181,11 +162,11 @@ class Room {
       const wasDisconnected = !existing.connected;
       Object.assign(existing, {
         avatar: profile.avatar, color: profile.color,
-        verified: profile.verified, staff: profile.staff, incognito: profile.incognito,
+        verified: profile.verified, staff: profile.staff, staffView: profile.staffView, incognito: profile.incognito,
         socketId: socket.id, connected: true,
       });
-      if (socket.data && socket.data.power) existing.power = socket.data.power; // (this computer's power score: setPower)
-      if (profile.named) existing.forcedName = true; // (a name staff gave them: Wallet.staffName)
+      if (socket.data && socket.data.power) existing.power = socket.data.power;
+      if (profile.named) existing.forcedName = true;
       if (!existing.forcedName) existing.name = profile.name;
       socket.join(this.channel);
       if (wasDisconnected) {
@@ -197,10 +178,8 @@ class Room {
       return { ok: true };
     }
 
-    // Absolute (staff): everyone is let in, full or locked, and the cap grows to fit
     const absolute = Boolean(this.manager.absolute && this.manager.absolute.code === this.code);
     if (absolute) force = true;
-    // (left the round in progress, and the game can give them their place again: a locked room lets them back too)
     const back = Boolean(this.game && this.status === 'playing' && this.game.canRejoin && this.game.canRejoin(profile.id));
     if (!force && !back && this.locked) return { ok: false, error: 'This room is locked 🔒' };
     if (!force && this.players.length >= this.maxPlayers) return { ok: false, error: 'This room is full.' };
@@ -214,12 +193,13 @@ class Room {
       isBot: false,
       verified: Boolean(profile.verified),
       staff: Boolean(profile.staff),
+      staffView: Boolean(profile.staffView),
       incognito: Boolean(profile.incognito),
       socketId: socket.id,
       connected: true,
       joinedAt: Date.now(),
       ...(profile.named ? { forcedName: true } : {}),
-      ...(socket.data && socket.data.power ? { power: socket.data.power } : {}), // (setPower)
+      ...(socket.data && socket.data.power ? { power: socket.data.power } : {}),
     };
     this.players.push(player);
     if (absolute) this.maxPlayers = Math.max(this.maxPlayers, this.humans.length);
@@ -227,7 +207,6 @@ class Room {
     if (!this.hostId || !this.getPlayer(this.hostId) || this.getPlayer(this.hostId).isBot) {
       this.hostId = player.id;
     }
-    // Games with meta.joinInProgress (e.g. sandboxes) let newcomers play straight away.
     const dropIn = Boolean(this.game && this.meta.joinInProgress);
     if (dropIn && !this.game.participantIds.includes(player.id)) this.game.participantIds.push(player.id);
     this.systemMessage(
@@ -241,16 +220,11 @@ class Room {
     return { ok: true };
   }
 
-  /**
-   * A player's computer's latest power score (core/Power.js: { score, tier, load, fps, cores, mem, at }), from the
-   * socket they're playing on. In memory only; prompt 26 picks helper computers by it.
-   */
   setPower(playerId, power, socketId) {
     const p = this.getPlayer(playerId);
     if (p && !p.isBot && (!socketId || p.socketId === socketId)) p.power = power;
   }
 
-  /** Each person's latest power score: [{ id, name, power }] (power null if their browser hasn't sent one yet). */
   powers() {
     return this.players.filter((p) => !p.isBot).map((p) => ({ id: p.id, name: p.name, power: p.power || null }));
   }
@@ -276,7 +250,7 @@ class Room {
     if (!p || p.isBot) return;
     p.connected = false;
     p.socketId = null;
-    if (this.manager.helping) this.manager.helping.playerGone(this, p.id); // (a helper computer drawing for them stops)
+    if (this.manager.helping) this.manager.helping.playerGone(this, p.id);
     if (this.game) this.game.onPlayerDisconnect(p);
     this.pushState();
     this._graceTimers.set(p.id, setTimeout(() => {
@@ -300,10 +274,9 @@ class Room {
       }
     }
     if (this.manager.helping) this.manager.helping.playerGone(this, p.id, true);
-    if (this.game && this.game.noRejoin && reason !== 'left' && reason !== 'timed out') this.game.noRejoin(p.id); // (removed: no way back into this round)
+    if (this.game && this.game.noRejoin && reason !== 'left' && reason !== 'timed out') this.game.noRejoin(p.id);
     if (this.game) this.game.onPlayerLeave(p);
     this.systemMessage(`${p.avatar} ${p.name} ${reason}.`, 'leave');
-    // the staff member holding everyone here left (the room, or the site once their reconnect grace ran out)
     const abs = this.manager.absolute;
     if (abs && abs.code === this.code && abs.staffId === p.id) this.manager.absoluteOff(`${p.name} ${reason === 'timed out' ? 'left the site' : 'left the room'}`);
 
@@ -321,7 +294,6 @@ class Room {
 
   _maybeCleanup() {
     if (this.humans.every((h) => !h.connected)) {
-      // Everyone dropped — grace timers will remove them and destroy the room.
       this.manager.roomListChanged();
     }
   }
@@ -346,7 +318,6 @@ class Room {
     this.pushState();
   }
 
-  /** `allowHacker` is only set by the Staff module — hosts can't add hacker bots. */
   addBot(byId, difficulty = 'normal', { allowHacker = false } = {}) {
     if (!this.isHost(byId)) return;
     if (!this.meta.supportsBots) return;
@@ -383,6 +354,7 @@ class Room {
     p.color = profile.color;
     p.verified = Boolean(profile.verified);
     p.staff = Boolean(profile.staff);
+    p.staffView = Boolean(profile.staffView);
     p.incognito = Boolean(profile.incognito);
     if (profile.named) p.forcedName = true;
     if (profile.name && profile.name !== p.name && !p.forcedName) {
@@ -394,8 +366,6 @@ class Room {
     this.pushState();
     if (this.game) this.game.sync();
   }
-
-  // ---------------------------------------------------------- room config
 
   updateRoomOptions(byId, { name, isPublic, maxPlayers }) {
     if (!this.isHost(byId) || this.status !== 'lobby') return;
@@ -432,13 +402,6 @@ class Room {
     this.pushState();
   }
 
-  // ------------------------------------------------------------ game flow
-
-  /**
-   * The host pressed start: a countdown (BULLIS_COUNTDOWN_MS, default 5 s; the host can call it off), then the round.
-   * A game can show something during it with `static preview({ settings, room })` → { icon, title, text, … }
-   * (Run from Verity reveals the round's Event); the round gets it back as ctx.preview. now: skip the countdown.
-   */
   startGame(byId, { now = false } = {}) {
     if (!this.isHost(byId)) return;
     if (this.status !== 'lobby' || this.countdown) return;
@@ -457,7 +420,6 @@ class Room {
     this.pushState();
   }
 
-  /** The host calls the countdown off. */
   cancelStart(byId) {
     if (!this.isHost(byId) || !this.countdown) return;
     clearTimeout(this._countdownTimer);
@@ -474,7 +436,6 @@ class Room {
     return null;
   }
 
-  /** The round itself (after the countdown). */
   _launch(cd) {
     clearTimeout(this._countdownTimer);
     this.countdown = null;
@@ -489,7 +450,6 @@ class Room {
       this.game = new GameClass({ room: this, settings: { ...this.settings }, players: participants, preview });
       this.pushState();
       this.game.onStart();
-      // (helper computers paired now, so anyone who'll be helped knows before their browser starts loading the round)
       if (this.manager.helping) this.manager.helping.roundStart(this);
       this.game.sync();
     } catch (err) {
@@ -501,7 +461,6 @@ class Room {
     }
   }
 
-  /** Host can abort a round in progress. */
   stopGame(byId) {
     if (!this.isHost(byId) || this.status !== 'playing' || !this.game) return;
     this.systemMessage('The host ended the round early.');
@@ -510,7 +469,6 @@ class Room {
     this.pushState();
   }
 
-  /** Called by BaseGame#finish. */
   endGame(results) {
     const participants = this.game ? this.game.participantIds.map((id) => this.getPlayer(id)).filter(Boolean) : [];
     this.roundsPlayed += 1;
@@ -520,7 +478,7 @@ class Room {
       console.error('Failed to record stats', err);
     }
     try {
-      if (this.manager.wallet && !(this.game && this.game.tampered)) this.manager.wallet.payRound(this.gameId, participants, results); // (staff's 🚫 No rewards: BaseGame setNoRewards)
+      if (this.manager.wallet && !(this.game && this.game.tampered)) this.manager.wallet.payRound(this.gameId, participants, results);
     } catch (err) {
       console.error('Failed to pay out the round', err);
     }
@@ -551,7 +509,7 @@ class Room {
   }
 
   _teardownGame() {
-    if (this.manager.helping) this.manager.helping.roundEnd(this); // (every helper computer's link ends with the round)
+    if (this.manager.helping) this.manager.helping.roundEnd(this);
     if (this.game) {
       this.game._destroy();
       this.game = null;
@@ -567,9 +525,6 @@ class Room {
       console.error(`[${this.code}] action "${type}" crashed`, err);
     }
   }
-
-  // ---------------------------------------------------------------- staff
-  // Called by the Staff module, which has already checked permissions.
 
   staffSay(text) {
     this._pushChat({ id: randomId(4), system: true, kind: 'staff', text: `📢 ${cleanText(text, 300)}`, ts: Date.now() });
@@ -619,7 +574,6 @@ class Room {
     this.pushState();
   }
 
-  /** Start/stop regardless of who is host. */
   forceStart() {
     const was = this.hostId;
     if (this.status === 'results') this.backToLobby();
@@ -651,8 +605,6 @@ class Room {
     this.destroy();
   }
 
-  // ------------------------------------------------------------ snapshots
-
   snapshot() {
     return {
       code: this.code,
@@ -677,7 +629,7 @@ class Room {
         botDifficulty: p.botDifficulty,
         connected: p.connected,
         verified: Boolean(p.verified),
-        staff: Boolean(p.staff && !p.incognito),
+        staff: Boolean((p.staff || p.staffView) && !p.incognito),
       })),
     };
   }

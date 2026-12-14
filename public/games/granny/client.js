@@ -721,7 +721,6 @@ class GrannyGame {
     if (document.pointerLockElement) document.exitPointerLock();
   }
 
-  /** The jump scare: her face rushes at you, red flash, scream. real=false is a staff prank (you live). */
   jumpScare(real) {
     if (this.dying) return;
     const mild = this.state && this.state.jumpscares === 'mild';

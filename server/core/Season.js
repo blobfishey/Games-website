@@ -3,15 +3,8 @@
 const fs = require('fs');
 const path = require('path');
 
-// The site's season (its look, its music, and what the games add for it): a staff switch, saved here so it survives a
-// restart. Override the file with BULLIS_SEASON_FILE (tests: a temp file). No file at all: the first season below is on
-// (it was installed that way); once staff flip it, the file says.
 const FILE = process.env.BULLIS_SEASON_FILE || path.join(__dirname, '..', '..', 'data', 'season.json');
 
-/**
- * Every season the site knows. Another one later: an entry here (its look: public/css/<id>.css under html.season-<id>;
- * its music: public/js/core/music.js PIECES, the tunes in public/js/core/carols.js; whatever a game adds: the game reads `room.manager.season.active()`).
- */
 const SEASONS = {
   winter: { id: 'winter', name: 'Winter', icon: '🎄' },
 };
@@ -34,13 +27,10 @@ class Season {
     }
   }
 
-  /** The season that's on ('winter'), or null. */
   active() { return this.id; }
 
-  /** What every browser is told: { id, name, icon } or { id: null }. */
   info() { return this.id ? { ...SEASONS[this.id] } : { id: null }; }
 
-  /** Staff: a season on (its id), or off (null). Saved at once; everyone connected is told (onChange). */
   set(id, by = null) {
     const next = id && SEASONS[id] ? id : null;
     if (next === this.id) return false;

@@ -55,7 +55,6 @@ export function avatar(player, size = '') {
   return el;
 }
 
-/** Verified (Google) and staff badges for a player-like object. */
 export function badges(p) {
   return [
     p && p.verified && h('span.badge-verified', { title: 'Signed in with Google' }, '✓'),

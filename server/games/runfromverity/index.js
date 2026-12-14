@@ -13,45 +13,12 @@ const { RpgMixin } = require('./rpg'); // (the rocket launcher, and the quick me
 const { FlameMixin } = require('./flame'); // (the flamethrower)
 const { CashoutMixin } = require('./cashout'); // (the Cashout Event: the vault, the cash box, the cashout)
 const { WarzoneMixin } = require('./warzone'); // (Warzone: team against team, shared respawns)
-const { BringInMixin } = require('./bringin'); // (staff bring someone into a round in progress)
+const { BringInMixin } = require('./bringin');
 const { TurncoatMixin } = require('./turncoat'); // (The Turncoat Event: the turncoat's tricks, and the vote)
 const { SeasonMixin } = require('./season'); // (the site's winter: presents, the Christmas hat)
 const { SkinsMixin, toggleSkin } = require('./skins'); // (holiday gun skins from the advent calendar: looks only)
 const MI = require('./missions'); // (missions: goals that pay a lot: ./missions.js, engine/missions.js)
-
-/**
- * Run from Verity — asymmetric hide and seek in the Backrooms.
- *
- * Everybody noclipped out of the office and into the Backrooms: Level 0's yellow wallpaper, damp carpet and hum, or
- * one of the darker, tighter levels further in (Level 1's industrial complex, Level 2's sewers, Level 3's
- * Electrical Station, Level 5's Terror Hotel: engine/levels.js). Verity followed you in, and not the friendly ball:
- * his true form (from ThatMob's series), a 21-foot skeletal thing crawling under the ceiling with his mouth open.
- *
- * One player is Verity (or a bot is): one for every three playing, so a bigger room has two or three of him (two
- * already with five), and bots fill in when there aren't enough people for it. Everyone else hides. Hiders get a head
- * start while he counts, then he hunts. Whoever plays him picks which of him they are (unlocked in Upgrade Development, like the
- * guns: engine/vtypes.js): Verity himself; Lovity, who most bullets miss; Falsity, who can look like one of them;
- * Cruelty, a little slower but quicker to kill; or, for staff, Lord Verity, who walks through walls.
- * Hiders carry a gun (the laser carbine everyone starts with takes five headshots or ten to the body to put him down, then he's gone for a
- * while; the others are unlocked with the money you earn playing, in Upgrade Development: engine/tree.js), a few blocks to
- * wall off a corridor (he tears through them, but it costs him a second), a flashlight and almond water. They
- * win by surviving until time runs out, or by switching on the breakers and getting out through the exit. If Verity
- * reaches someone he pins them and eats their brain; shoot him off them in time and they get away (from a distance:
- * anyone else who gets in his reach meanwhile is swatted away and stunned). Staff carry the orbital strike cannon: a
- * crossfire of lasers from the sky that erases him and the walls around him. And somewhere there's a vault with a nuke
- * in it: find its hidden switches (one for each hider), hold its door open, and half of you press the button
- * together; in ten seconds the blast flattens most of the level, and he's gone, and so is anyone close to him.
- *
- * Verity has a kit to hunt with: a lunge, smashing a breaker that's on (once a minute: it's off till they fix it),
- * flickering the lights out, a ghost of himself that scouts and shrieks, noclipping through a wall, sensing everyone
- * at once, and a blackout. He can curl up into his ball (fast and small, but it can't take anyone) and grow back,
- * and send for his parcels and hide in one (./forms.js). Hiders who stay put too long, scream in fear, fire, or
- * switch a breaker give themselves away. Their bullets go through his arms, legs and body into whatever of him is
- * behind (G.PIERCE); his head stops them.
- *
- * The level (layout, sight lines, bullets, paths) is shared with the browsers: public/games/runfromverity/engine/maze.js.
- * The bots (Verity's AI, and room bots as hiders) are in ./bots.js.
- */
+const VS = require('./viewstaff');
 
 let M = null; // public/games/runfromverity/engine/maze.js (an ES module), loaded in init()
 let G = null; // public/games/runfromverity/engine/guns.js: the guns (shared with the browsers too)
@@ -227,8 +194,6 @@ class RunFromVerity extends BaseGame {
     supportsBots: true,
     joinInProgress: false,
     actionRate: 140,
-    // helper computers (a fast one draws a slow one's view and streams it: core/Helping.js, helpTeam). ON HOLD
-    // (2026-12-03, the owner's call): false means no pairing, no pop-up, no settings, no Help line. true brings it all back.
     helpers: false,
     howToPlay: [
       'One player is Verity (or a bot is). With more of you there\'s more of him: one Verity for every three playing (two with five; three with eight), bots filling in when there aren\'t enough people for it. Everyone else hides. Headphones on: you hear him before you see him.',
@@ -254,7 +219,6 @@ class RunFromVerity extends BaseGame {
       'Every round is somewhere in the Backrooms (the countdown says where, or pick one in the settings): Level 0\'s yellow halls; Level 1, the Habitable Zone (an endless industrial complex: warehouse halls of racking, loading bays, a car park, offices and service corridors in the fog, where the lights flicker out in whole stretches); Level 2, Pipe Dreams (the sewers: brick tunnels with water flowing down the middle, dark in blocks; wading through it is slower and louder, and gas puffing from the vents makes you cough, which he can hear); Level 3, the Electrical Station (a power station: the turbine hall, the control room, switchgear, cable tunnels, the transformer yard; sparks, arcs and whispers); Level 5, the Terror Hotel (one long hallway round and round in a loop, with rooms off both sides that only have one way out; a ballroom, jazz); Level B9, the Military Complex (an underground base: barracks, a mess hall, an armoury cage, a motor pool, corridors with blast doors and sandbagged checkpoints, a hangar where the searchlights sweep; now and then the alarm beacons spin); Level K3, the Larkmoor Annex (a containment site: white corridors with guide stripes, airlocks, labs, a server room, checkpoints with turnstiles, and strange harmless things behind the glass; now and then a lockdown turns the lights yellow, then red); Level 37, the Poolrooms (endless white tile, half under warm water: pool halls with deep ends nobody can go into, wading rooms full of pillars, a slide; brighter than the rest. Wading the shallow water is slower and louder, for him too); Level LG, the Abandoned Mall (a fountain still running in the atrium, shops with their shutters half down, some open, some locked, a food court, service corridors behind; the signs flicker, music plays from somewhere, a coin ride lights up on its own); Level N1, the Night Subway (a platform by a fenced-off tunnel where a train roars through now and then, a dripping maintenance corridor, old platforms across a disused track, a ticket hall with its gates; the strip lights flicker and the boards count down to stations nobody knows). The deeper levels are darker and tighter: you won\'t see him until he\'s close.',
       'Verity: click to grab (then you can\'t move or turn till you\'ve eaten them, or they shoot you off), Shift to lunge, Q smash a breaker that\'s on (once a minute, from 30 seconds into the hunt: get right up to it), E flicker the lights, R ghost, Space noclip through a wall, 2 sense everyone, 3 blackout, F your type\'s special, T taunt, M map. With more than one of you, smashing a breaker, the blackout and the parcels are shared: one of you using it uses it up for all of you.',
       'Which Verity you are, you pick in Upgrade Development (each one unlocked in its 🫥 branch, in order; then Be this one): Verity himself (free); 💗 Lovity (about a third of the bullets that would hit her vanish into little hearts); 🍼 Baby Verity (about half his size, so hard to hit, and quicker than him, but every hit counts ×1.5: two-thirds of his health; an Event that sets his size, speed or health itself, like Hunting Season, Colossus or Blood Moon, wins); 🎭 Falsity (F disguises him as one of the hiders for 15 s, their name over his head and all; a lunge or a grab (or holding F for 0.3 s) and he\'s himself again, and a shot ends it and hurts him a quarter more); 😈 Cruelty (a little slower, but more frightening, and a pin and a meal take three-quarters of the time). Bot Veritys play whichever the room\'s setting says.',
-      // (staff only: core/GameRegistry.js list() leaves these out for everyone else)
       { staff: true, text: '🛡️ Staff only: 👑 Lord Verity walks straight through walls (they come down), half of every hit doesn\'t count, and F calls 25 harmless copies of him all over the level, in whichever form he\'s in (F again sends them away). And the 🛰️ orbital strike cannon (give it in the staff tools): paint a target, and a crossfire of lasers from the sky erases him and the walls around him.' },
       'Verity can curl up into his ball (C): faster than anyone can run and hard to hit, but the ball can\'t grab anyone. Hold C (0.3 s) and he grows back at once; once he\'s big, it\'s 15 s before he can shrink again.',
       'Verity\'s parcels (B): fifteen boxes like the one he came in thump down all over the level, shaking. B next to one and he climbs in; B again to climb out, or click to burst out at whoever came too close. Hiders: you can\'t tell which one he\'s in. Shoot one (an empty one just bursts: that round\'s gone), or walk up and open it with E (an empty one has a surprise in it, and he hears where you are).',
@@ -391,32 +355,27 @@ class RunFromVerity extends BaseGame {
       { id: 'bot', icon: '🤖', label: 'Bot takes over Verity / give him back', description: 'Every Verity a person plays.' },
       { id: 'addTime', icon: '⏰', label: 'Add minutes', params: [{ key: 'minutes', type: 'number', label: 'Minutes (negative = less)', default: 2 }] },
     ],
-    // hidden (core/Commands.js): in nobody's list, staff's either; only staff can use them (onCommand)
     commands: [
       { name: 'obesity', aliases: [], args: '<name | 1–4> [off]', description: 'Make one of this round\'s Veritys Obesity now', hidden: true },
       { name: 'alwaysobesity', aliases: [], args: '<name> [off]', description: 'Someone is Obesity whenever they play Verity', hidden: true },
     ],
   };
 
-  /**
-   * The hidden staff commands (Obesity is in no list, bought or picked: these are the only way). /obesity <name |
-   * which> [off]: that Verity is Obesity right now (off: back to what they'd be). /alwaysobesity <name> [off]: whenever
-   * they play Verity they're Obesity (kept on their account, where they can't see it; they aren't told: they find out
-   * when a round loads with them as him). Anyone else typing them gets "Unknown command", as if they didn't exist.
-   */
   static onCommand(name, args, ctx) {
-    if (!ctx.isStaff) return ctx.reply(`Unknown command /${name}. Type /help for the list.`);
+    if (!ctx.isStaff && !ctx.isStaffView) return ctx.reply(`Unknown command /${name}. Type /help for the list.`);
+    const fake = !ctx.isStaff;
     const { room } = ctx;
     const manager = room.manager; const wallet = manager && manager.wallet;
     const words = args.split(/\s+/).filter(Boolean);
     const off = words.length > 1 && /^(off|no|stop)$/i.test(words[words.length - 1]);
     const who = (off ? words.slice(0, -1) : words).join(' ');
-    const log = (text) => manager && manager.moderation && manager.moderation.record(`${ctx.player.name} (staff, via chat)`, text);
+    const by = `${ctx.player.name} (staff, via chat)`;
+    const log = (text) => manager && manager.moderation && (fake ? manager.moderation.blocked(by, text) : manager.moderation.record(by, text));
     if (name === 'alwaysobesity') {
       const t = ctx.findPlayer(who);
       if (!t || t.isBot) return ctx.reply(`Usage: /alwaysobesity <name> [off] (nobody here called "${who}").`);
       if (!wallet) return ctx.reply("There are no accounts on this server.");
-      wallet.setForced(t.id, 'runfromverity', 'verity', off ? null : 'obesity');
+      if (!fake) wallet.setForced(t.id, 'runfromverity', 'verity', off ? null : 'obesity');
       log(off ? `${t.name} picks their own Verity again` : `${t.name} is always Obesity (Run from Verity)`);
       return ctx.reply(off ? `${t.name} picks their own Verity again, from their next round.` : `🍩 ${t.name} is Obesity every time they play Verity, from their next round. They haven't been told: they'll find out when it loads.`);
     }
@@ -433,24 +392,18 @@ class RunFromVerity extends BaseGame {
     if (v.type === type) return ctx.reply(`${g.vName(v)} is ${VT.VTYPES[type].name} already.`);
     const pl = v.id && room.players.find((p) => p.id === v.id);
     const was = pl ? pl.name : g.vName(v);
-    if (off) v.forced = false;
-    g.setType(v, type);
-    g.markTampered();
+    if (!fake) {
+      if (off) v.forced = false;
+      g.setType(v, type);
+      g.markTampered();
+    }
     log(`${was} made ${VT.VTYPES[type].name} in ${room.code}`);
     return ctx.reply(`${VT.VTYPES[type].icon} ${was} is ${VT.VTYPES[type].name} now.`);
   }
 
-  /**
-   * Everyone's account moving on (core/Wallet.js runs it once, on the first start with it, after copying the wallet
-   * file to a dated backup). Version 2: onto the upgrade tree (moveWallet). Version 3: every price ten times what prompt
-   * 15 made it (moveWallet3). A file that never had the tree goes straight to 3 (the tree's move, at today's prices:
-   * there's nothing bought at the old tree prices to pay back).
-   */
   static walletMigration = {
     version: 5, why: 'gunsmith',
     run: (data, ctx = {}) => {
-      // (version 4: everyone's first three missions. Version 5: the gun parts bought in the tree become the Gunsmith's
-      // (moveWallet5). A file from before: the earlier moves first)
       const from = ctx.from || 1;
       const before = from < 2 ? RunFromVerity.moveWallet(data) : from < 3 ? RunFromVerity.moveWallet3(data, ctx) : null;
       const r = from < 4 ? MI.moveWallet4(data) : null;
@@ -460,14 +413,6 @@ class RunFromVerity extends BaseGame {
     },
   };
 
-  /**
-   * Version 5 (2026-11-30): the gun parts move out of the upgrade tree into the Gunsmith (engine/attachments.js). Every
-   * part node anyone bought in the tree (the sights, the bigger magazines, the lasers: TR.OLD_NODES) becomes the
-   * Gunsmith part it was (attachments.js MOVED: a laser bought for every gun is that laser on every gun it fits), owned,
-   * with no money changing hands either way; and what it did is what's fitted after (the red dot on the pistol, the
-   * extended magazine, the green laser), so nothing changes in their next round. A note tells them (the Gunsmith shows
-   * it). Nothing else on the account changes.
-   */
   static moveWallet5(data) {
     const GID = 'runfromverity';
     let accounts = 0; let parts = 0;
@@ -499,12 +444,6 @@ class RunFromVerity extends BaseGame {
     return { accounts, parts, text: `${accounts} account${accounts === 1 ? '' : 's'}' gun parts moved from the tree into the Gunsmith (${parts} part${parts === 1 ? '' : 's'}, fitted as they were; nothing paid either way)` };
   }
 
-  /**
-   * The Gunsmith (wallet:gunsmith; gunsmith.js): buy a part for a gun (the shop's own checks: its price, their money,
-   * the gun and the part it needs first, not twice; and here, that it fits that gun), which fits it straight away;
-   * fit one part ('fit'), a whole kit ('save') or put it back as it came ('reset'). Only parts they own that fit that
-   * gun. ctx.game: the round they're in (a change while they hide at the start is theirs at once: onKit).
-   */
   static onGunsmith(action, { gun, slot, part, kit }, { wallet, playerId, staff, game }) {
     const GID = 'runfromverity';
     if (!AT.FITS[gun] || !G.GUNS[gun]) return { ok: false, error: 'Pick a gun.' };
@@ -522,7 +461,7 @@ class RunFromVerity extends BaseGame {
     };
     if (action === 'buy') {
       if (!AT.fits(gun, slot, part)) return { ok: false, error: AT.slotsOf(gun).includes(slot) ? `That doesn't fit the ${gunName}.` : 'Not available on this gun.' };
-      const it = wallet.buy(playerId, GID, AT.itemId(gun, slot, part), staff); // (throws: the price, the money, what it needs first, already theirs)
+      const it = wallet.buy(playerId, GID, AT.itemId(gun, slot, part), staff);
       const k = save({ ...current(), [slot]: part });
       return { ok: true, bought: it.id, kit: k, when: when() };
     }
@@ -545,13 +484,10 @@ class RunFromVerity extends BaseGame {
     return { ok: false, error: "The Gunsmith can't do that." };
   }
 
-  /** An account seen (core/Wallet.js view): its three missions, the first time (./missions.js). */
   static walletSeen(e, ctx = {}) { return MI.ensure(e, Boolean(ctx.staff)); }
 
-  /** The player's own missions (wallet:mission): swap one (free once a day), the lobby's celebration seen. */
   static onMission(action, params, ctx) { return MI.onMission(action, params, ctx); }
 
-  /** What someone's account comes to on the tree (moveWallet): what they own, what they've equipped, and the way to it. */
   static treeOwned(e) {
     const GID = 'runfromverity';
     const had = e && e.owned && Array.isArray(e.owned[GID]) ? e.owned[GID] : [];
@@ -566,15 +502,6 @@ class RunFromVerity extends BaseGame {
     return { had, added, set };
   }
 
-  /**
-   * Everyone's account onto the upgrade tree (engine/tree.js). Nobody loses anything: everything they own stays theirs
-   * (each item is a node of the tree now, with the same id), and so is every node on the way to it in the tree, free;
-   * what they've equipped counts as theirs too (but not a staff-only thing they don't own: they only had it while
-   * they were staff). Prices dropped, so every item they owned is paid back the difference between what it cost
-   * before (TR.OLD_PRICES) and now. There's no telling what was bought from what staff gave, so it's for all of it.
-   * Their money otherwise, what they've equipped, what staff forced (Obesity, Never Verity), their names and everything
-   * else stays as it was. A note on the account tells them (Upgrade Development shows it till they've read it).
-   */
   static moveWallet(data) {
     const GID = 'runfromverity';
     let accounts = 0; let paid = 0; let given = 0;
@@ -592,16 +519,6 @@ class RunFromVerity extends BaseGame {
     return { accounts, paid, given, text: `${accounts} account${accounts === 1 ? '' : 's'} moved onto the upgrade tree (${given} node${given === 1 ? '' : 's'} given free on the way to what they had; $${paid.toLocaleString()} paid back for the lower prices)` };
   }
 
-  /**
-   * Prompt 16: every price went up ten times (prompt 15 started them at $25 by mistake: $250 was meant). Everything
-   * bought in the tree at those prices is paid back (TR.P15_PRICES) and taken off them. What they had the day before
-   * (the wallet file as it was just before the tree's move: its backup, named in the file's `migrations`) stays theirs,
-   * with the way to it in the tree (as the tree's move gave it: treeOwned). If that backup can't be read there's no
-   * knowing what was whose before, so everything in the tree they own is paid back and taken off them (but the staff-only
-   * things: no price was ever paid, and staff gave them on purpose). Their money otherwise, names, what staff forced, and
-   * the tree's move's own refund stay as they are; what they had equipped of what was taken goes back to the default. A
-   * note tells them (the tree shows it till they've read it). ctx.dir: the wallet file's folder (where the backup is).
-   */
   static moveWallet3(data, ctx = {}) {
     const GID = 'runfromverity';
     const fs = require('fs');
@@ -622,7 +539,7 @@ class RunFromVerity extends BaseGame {
       e.owned[GID] = left;
       for (const k of [GID, `${GID}:verity`, `${GID}:ability`]) {
         const x = e.equip && e.equip[k];
-        if (x && gone.includes(x)) delete e.equip[k]; // (only what was taken: staff equip what they don't own)
+        if (x && gone.includes(x)) delete e.equip[k];
       }
       if (back) e.money = Math.min(1_000_000_000, Math.max(0, Math.round((Number(e.money) || 0) + back)));
       e.notes = { ...(e.notes || {}), [`${GID}:prices`]: { back, took: gone, known: Boolean(before) } };
@@ -652,11 +569,7 @@ class RunFromVerity extends BaseGame {
     for (const id of E.EVENT_ORDER) evSetting.options.push({ value: id, label: `${E.EVENTS[id].icon} ${E.EVENTS[id].name}` });
     const lvSetting = RunFromVerity.meta.settings.find((f) => f.key === 'level');
     for (const id of LV.LEVEL_ORDER) lvSetting.options.push({ value: id, label: `${LV.LEVELS[id].icon} Level ${LV.LEVELS[id].num}: ${LV.LEVELS[id].name}` });
-    // what's for sale (see core/Wallet.js): every node of the upgrade tree (engine/tree.js): the guns, which Verity you
-    // are (its own slot), the hiders' abilities (theirs), and the upgrades to each (always on); the staff's lists
     RunFromVerity.meta.shop = { items: TR.shopItems().concat(AT.partItems()) }; // (and the Gunsmith's parts, per gun: engine/attachments.js)
-    // (a gun that's off right now, being reworked (G.GUNS[id].off), and its upgrades and parts: nobody buys or equips
-    // them but staff and anyone staff gave the gun to: core/Wallet.js isOff)
     for (const it of RunFromVerity.meta.shop.items) { const off = TR.offGunOf(it.id); if (off) Object.assign(it, { off, offText: `The ${G.GUNS[off].name} is unavailable right now: it's being reworked.` }); }
     const give = RunFromVerity.meta.staffActions.find((a) => a.id === 'gun');
     if (give) give.params[1].options = G.ORDER.map((id) => ({ value: id, label: `${G.GUNS[id].icon} ${G.GUNS[id].name}` }));
@@ -688,12 +601,6 @@ class RunFromVerity extends BaseGame {
     return { event: id, level, place, kicker: "This round's Event", icon: e.icon, title: e.name, text: e.text, color: e.color };
   }
 
-  /**
-   * Staff picking who plays Verity next round (🎯, from the staff panel or the room's staff drawer; between rounds, or
-   * during one for the next): any number of people in the room, in order. The first of them still here when it starts
-   * play him, as many as the round has Veritys (chooseVeritys); the setting fills any left. Picking nobody clears it
-   * (the "Who plays Verity" setting decides again). Kept on the room, for the next round only.
-   */
   static pickVerity(room, staff, params = {}) {
     const ids = (Array.isArray(params.playerIds) ? params.playerIds : [params.playerIds]).map((x) => String(x || '')).filter(Boolean);
     const all = [...new Map(ids.map((id) => room.getPlayer(id)).filter((p) => p && !p.isBot).map((p) => [p.id, p])).values()].slice(0, 10);
@@ -710,17 +617,11 @@ class RunFromVerity extends BaseGame {
     return { ok: true, message: (names.length === 1 ? `${list} plays Verity next round.` : `Next round's Veritys: ${list}, in that order (as many of them as the round has Veritys: one for every three playing).`) + skipNote };
   }
 
-  /**
-   * Staff set this person to never play Verity (the staff panel's Game tools: 🚫 Never Verity). Kept on their account
-   * (core/Wallet.js forced, slot 'never'), never shown to them. They always hide: no setting, pick or rotation makes
-   * them him, and if he eats them before the elevator leaves they stay out (spectating) instead of becoming one of him.
-   */
   static neverVerity(room, id) {
     const wallet = room && room.manager && room.manager.wallet;
     return Boolean(id && wallet && wallet.forced(id, 'runfromverity', 'never'));
   }
 
-  /** For the staff panel between rounds (core/Staff.js): who they've picked to play Verity next. */
   static lobbySummary(room) {
     return room.rfvPick ? [RunFromVerity.pickLine(room)] : [];
   }
@@ -730,7 +631,6 @@ class RunFromVerity extends BaseGame {
     return `🎯 Next round's Verity (staff pick): ${names.join(', ') || 'nobody still here'}`;
   }
 
-  /** Staff actions that work between rounds too (meta.staffActions[].lobby; core/Staff.js). */
   static onLobbyStaffAction(room, staff, actionId, params = {}) {
     if (actionId === 'pickVerity') return RunFromVerity.pickVerity(room, staff, params);
     return { ok: false, message: 'Only during a round.' };
@@ -739,7 +639,6 @@ class RunFromVerity extends BaseGame {
   /** How big a level fits this many hiders (the Level size setting's Auto). */
   static sizeFor(n) { return n <= 2 ? 'small' : n <= 5 ? 'medium' : 'large'; }
 
-  /** The staff's picks (pickVerity) who are here and human, in order. Used up either way. */
   static takePicks(room, all) {
     const pick = room.rfvPick;
     delete room.rfvPick;
@@ -747,12 +646,6 @@ class RunFromVerity extends BaseGame {
     return pick.ids.filter((id) => all.some((p) => p.id === id && !p.isBot));
   }
 
-  /**
-   * Who plays the round's n Veritys (the people: a slot with nobody in it is a bot Verity). The staff's picks first (in
-   * order); then the "Who plays Verity" setting for the rest: random people ('auto') or people in turn ('rotate'), but
-   * someone always hides; the host ('host'), and bots for any more; bots ('bot'). On your own you always hide.
-   * Returns { ids, picked } (picked: the staff's picks are in it).
-   */
   static chooseVeritys(room, s, all, n) {
     const picks = RunFromVerity.takePicks(room, all);
     const ids = [];
@@ -784,11 +677,12 @@ class RunFromVerity extends BaseGame {
     return { ids, picked };
   }
 
-  /**
-   * The staff panel's tools (public/games/runfromverity/staff.js): everyone's money, and any node of the upgrade tree
-   * (engine/tree.js: a gun, a Verity type, an ability or an upgrade). Giving one gives everything on the way to it too,
-   * and taking one away takes everything after it that needs it (the tree stays whole).
-   */
+  static viewStaffCommand(cmd, params, ctx) {
+    return VS.command(cmd, params, ctx, { G, VT, GR, TR, MS, read: (c) => RunFromVerity.onStaffCommand(c, {}, ctx) });
+  }
+
+  static viewGunsmith(action, args, ctx) { return VS.gunsmith(action, args, ctx, { AT }); }
+
   static onStaffCommand(cmd, params, ctx = {}) {
     const wallet = ctx.wallet;
     if (!wallet) return { ok: false, error: 'There is no wallet on this server.' };
@@ -837,7 +731,6 @@ class RunFromVerity extends BaseGame {
         const had = new Set(wallet.ownedIn(id, GID));
         const way = [...TR.ancestors(item).filter((x) => !TR.isFree(x)).reverse(), item];
         for (const x of way) wallet.grant(id, GID, x);
-        // (a gun that's off right now stays usable for whoever staff give it to: the gun itself, or the gun an upgrade is for)
         const offGun = TR.offGunOf(item);
         if (offGun) wallet.gift(id, GID, offGun);
         if (params.equip && n.item) wallet.equip(id, GID, item, true);
@@ -859,7 +752,6 @@ class RunFromVerity extends BaseGame {
         return { ok: true, message: `Took ${name} from ${nameOf(id)}${after.length ? ` (and the ${after.length} after it)` : ''}`, log: `Run from Verity: took ${name} from ${nameOf(id)}${after.length ? ` (and after it: ${after.map((x) => TR.NODE[x].name).join(', ')})` : ''}` };
       }
       case 'never': {
-        // 🚫 never plays Verity (on: true / false; kept on their account, where they can't see it: neverVerity)
         if (!id) return { ok: false, error: 'Pick a player.' };
         const on = Boolean(params.on);
         wallet.setForced(id, GID, 'never', on ? 'yes' : null);
@@ -928,8 +820,6 @@ class RunFromVerity extends BaseGame {
     const all = ctx.players;
     const humans = all.filter((p) => !p.isBot);
     this.taskMode = humans.length >= 2; // (on your own, it's hold E, as it always was)
-    // who's Verity: one for every three playing (two with five: VT.veritysFor); whoever the staff picked (if they're
-    // here), then the setting, and a bot for each one still to fill (chooseVeritys)
     this.maxV = s.maxVeritys === '1' ? 1 : VT.MAX_VERITYS;
     let nV = VT.veritysFor(all.length, this.maxV, clamp(Math.round(num(Number(s.twoFrom), 5)), 2, 10));
     const nUsual = nV; // (how many of him the room would have had: his health below, with Infection's one)
@@ -1003,7 +893,6 @@ class RunFromVerity extends BaseGame {
     this.missionsInit(all); // (everyone's three missions, and what counts toward them: ./missions.js)
   }
 
-  /** A hider as the round starts them (sp: where). Also staff's 'bring in' for someone with no record yet (./bringin.js). */
   newHider(p, sp, now) {
     const ammo = this.carbineAmmo; const blocks = this.startBlocks;
     return {
@@ -1230,8 +1119,6 @@ class RunFromVerity extends BaseGame {
       this.gearFloor(h); // (a new shield, the laptop and invisibility back; flashbangs left come up too: ./gear.js)
       if (FL.BALANCE.resupply) { const [a, r] = G.startAmmo(h.gun, this.carbineAmmo, this.gunFor(h).mag); h.ammo = Math.max(h.ammo, a); h.reserve = Math.max(h.reserve, this.spareOf(h, h.gun, r)); h.reloadUntil = 0; } // (a box of it in the car)
     }
-    // the dead: one of him from now on
-    // (except anyone staff set to never play him: they stay out, watching)
     for (const h of dead) if (!h.bot && RunFromVerity.neverVerity(this.room, h.id)) { h.brain = null; h.reviving = null; this.brainGone(h.id); }
     // (and never more than two of him, or one with "Always one": anyone past that stays out, watching)
     let room = (this.maxV || VT.MAX_VERITYS) - this.vs.filter((v) => !v.left).length;
@@ -1349,10 +1236,6 @@ class RunFromVerity extends BaseGame {
     this.sync();
   }
 
-  /**
-   * Staff: the elevator goes up now, with everyone alive (wherever they are: they're carried into it). Nothing if this
-   * is the last floor.
-   */
   skipFloor(now) {
     if (this.floorI >= this.plan.length - 1 || this.ride || !this.map.lift) return false;
     M.openLift(this.map);
@@ -1386,10 +1269,6 @@ class RunFromVerity extends BaseGame {
     return v;
   }
 
-  /**
-   * Which Verity someone plays: what staff have made them always be (a hidden command), else what they picked in the
-   * armory (if it's theirs); a bot, what the setting says.
-   */
   typeFor(id) {
     if (!id) {
       const want = this.settings.botType;
@@ -1398,7 +1277,7 @@ class RunFromVerity extends BaseGame {
     const p = this.player(id);
     const wallet = this.room.manager && this.room.manager.wallet;
     if (!p || !wallet) return VT.DEFAULT_TYPE;
-    const forced = wallet.forced(id, 'runfromverity', 'verity'); // (staff: /alwaysobesity)
+    const forced = wallet.forced(id, 'runfromverity', 'verity');
     if (forced && VT.VTYPES[forced]) return forced;
     const want = wallet.equipped(id, 'runfromverity', 'verity');
     return want && VT.VTYPES[want] && wallet.owns(id, 'runfromverity', want, p.staff) ? want : VT.DEFAULT_TYPE;
@@ -1507,10 +1386,6 @@ class RunFromVerity extends BaseGame {
   /** His ball's speed (m/s): × his crawl (FORM.speed), and his upgrades. */
   ballOf(v) { return this.crawlOf(v) * FORM.speed * TR.mulOf(v.up, 'v.ball'); }
 
-  /**
-   * Someone's upgrades for this round (engine/tree.js: { stat: amount }): everything they own (staff: every node). Bots
-   * never get any. Bought mid-round, they count from the next round.
-   */
   upsFor(id, seeker = false) {
     const p = id ? this.player(id) : null;
     if (p && p.isBot) return this.botUps(seeker ? 'verity' : 'hiders');
@@ -1519,10 +1394,6 @@ class RunFromVerity extends BaseGame {
     return { ...TR.effectsOf(p.staff ? 'all' : wallet.ownedIn(id, 'runfromverity')), ...(seeker ? {} : this.kitUps(id)) };
   }
 
-  /**
-   * The parts someone's fitted in the Gunsmith, as upgrade effects ('gun.<id>.kit': engine/attachments.js; tree.js
-   * gunWith puts them on the gun): only parts they own that fit (staff own them all). Bots: none.
-   */
   kitUps(id) {
     const p = id ? this.player(id) : null;
     const wallet = this.room.manager && this.room.manager.wallet;
@@ -1575,7 +1446,6 @@ class RunFromVerity extends BaseGame {
     return want && G.GUNS[want] && wallet.owns(id, 'runfromverity', want, p.staff) && RunFromVerity.gunOk(wallet, id, want, p.staff) ? want : G.DEFAULT_GUN;
   }
 
-  /** Can they carry this gun? Not one that's off right now (being reworked), unless they're staff or staff gave it to them. */
   static gunOk(wallet, id, gun, staff = false) { return !G.gunOff(gun) || Boolean(staff) || Boolean(wallet && wallet.gifted(id, 'runfromverity', gun)); }
 
   /** Spare rounds someone starts with: more with an ammo pouch (engine/tree.js), never past what they can carry. */
@@ -1599,10 +1469,6 @@ class RunFromVerity extends BaseGame {
     if (!h.bot) this.emit('mine', this.mine(h), h.id);
   }
 
-  /**
-   * They picked something in the armory (core/Wallet.js) mid-round: a gun (while they're hiding, it's theirs now), or
-   * which Verity they are (while he counts, he's that one now).
-   */
   onEquip(playerId, gunId) {
     if (gunId === TR.HAT || gunId === TR.NO_HAT) { this.hatEquip(playerId); return; } // (the Christmas hat: ./season.js)
     if (GR.GEAR[gunId]) {
@@ -1627,10 +1493,6 @@ class RunFromVerity extends BaseGame {
     this.arm(h, gunId);
   }
 
-  /**
-   * He's another type now (picked while he counts, or the staff): whatever his old one was doing stops (a disguise, the
-   * Lord's decoys), and everyone's told.
-   */
   setType(v, type, by = null) {
     if (!VT.VTYPES[type]) return false;
     const now = Date.now();
@@ -1639,7 +1501,7 @@ class RunFromVerity extends BaseGame {
     v.type = type;
     v.cds.disguise = 0; v.cds.decoys = 0; v.cds.jump = 0;
     if (v.form === 'big' && v.state === 'hunt') this.roomFor(v); // (a wider one: room for him where he is)
-    this.emit('vtype', { vi: v.i, type }); // (never who did it: players aren't told about staff tools)
+    this.emit('vtype', { vi: v.i, type });
     if (v.id && !v.bot) this.emit('cds', { cds: v.cds, vi: v.i }, v.id);
     this.dirty = true;
     this.sync();
@@ -2216,7 +2078,6 @@ class RunFromVerity extends BaseGame {
     } else if (now - D.sentAt > 250) { D.sentAt = now; this.emit('vaultDoor', { by: h.id, p: round2((now - D.at) / ms), working: true }); }
   }
 
-  /** The vault's door swings open (held long enough, or the staff), and the button's there for anyone who gets to it. */
   openVault(now, by = null) {
     const vt = this.vault;
     if (!vt || vt.open) return;
@@ -2613,7 +2474,7 @@ class RunFromVerity extends BaseGame {
     h.status = 'grabbed';
     h.grabbedAt = now;
     h.grabbedBy = v.i;
-    if (!h.staffIn) { this.vCount(v, 'grabs'); if (lunging || now < v.lungeUntil) this.vCount(v, 'lunges'); if (disguised) this.vCount(v, 'disguised'); } // (missions: ./missions.js. staffIn: staff brought them in, nothing counts: ./bringin.js)
+    if (!h.staffIn) { this.vCount(v, 'grabs'); if (lunging || now < v.lungeUntil) this.vCount(v, 'lunges'); if (disguised) this.vCount(v, 'disguised'); }
     v.state = 'grab';
     v.until = now + Math.round(GRAB_MS * (this.vtype(v).kill || 1) * TR.mulOf(v.up, 'v.grabMs') * (v.small ? E.INFECT.bite : 1)); // (Cruelty: quicker; a firm grip: engine/tree.js; a small one's: weak)
     v.victim = id;
@@ -2656,7 +2517,7 @@ class RunFromVerity extends BaseGame {
     h.eatenAt = now;
     this.stopRevive(h);
     v.brains++;
-    if (h.staffIn) v.freeBrains = (v.freeBrains || 0) + 1; // (staff brought them in: no pay, leaderboard or missions for it: ./bringin.js)
+    if (h.staffIn) v.freeBrains = (v.freeBrains || 0) + 1;
     v.held.push(h.id);
     v.hp = Math.min(this.maxHp, v.hp + G.WOUND); // feeding heals a wound
     this.weakCheck(v);
@@ -2741,7 +2602,6 @@ class RunFromVerity extends BaseGame {
     }
   }
 
-  /** A brain that can't bring anyone back any more (they left, or staff brought them back): it's gone. */
   brainGone(id) {
     for (const v of this.vs) v.held = v.held.filter((x) => x !== id);
     for (const it of [...this.items.values()]) {
@@ -4103,6 +3963,8 @@ class RunFromVerity extends BaseGame {
         const wallet = this.room.manager && this.room.manager.wallet;
         const pl = this.player(h.id);
         const staff = Boolean(pl && pl.staff);
+        const quiet = Boolean(pl && !pl.staff && pl.staffView);
+        if (quiet && !(wallet && wallet.owns(h.id, 'runfromverity', id, false) && RunFromVerity.gunOk(wallet, h.id, id, false))) return;
         if (!wallet || !wallet.owns(h.id, 'runfromverity', id, staff)) { this.emit('nope', { text: "That one isn't yours yet. Unlock it in Upgrade Development." }, h.id); return; }
         if (!RunFromVerity.gunOk(wallet, h.id, id, staff)) { this.emit('nope', { text: `The ${G.GUNS[id].name} is unavailable right now: it's being reworked.` }, h.id); return; }
         try { wallet.equip(h.id, 'runfromverity', id, staff); wallet.push(h.id); } catch { /* (it's theirs: can't fail) */ }
@@ -4128,7 +3990,6 @@ class RunFromVerity extends BaseGame {
         const id = M.cellId(map, p.c | 0, p.r | 0);
         const b = this.blocks.get(id);
         if (!b || !M.inside(map, p.c | 0, p.r | 0)) return;
-        // (anyone's: whoever put it down, any of them can pick it up, owner's ask 2026-11-17)
         if (Math.hypot(h.p[0] - M.center(b.c), h.p[2] - M.center(b.r)) > M.CELL * 1.6) return;
         h.blocks = Math.max(h.blocks, Math.min(8, h.blocks + 1)); // (never fewer: Cardboard Kingdom's endless boxes stay endless)
         this.removeBlock(id, 'reclaimed', h.id);
@@ -4402,6 +4263,7 @@ class RunFromVerity extends BaseGame {
         if (v.forced) { this.emit('nope', { text: `You're ${VT.VTYPES[v.type].name} this round.` }, v.id); return; }
         const pl = this.player(v.id);
         const wallet = this.room.manager && this.room.manager.wallet;
+        if (pl && !pl.staff && pl.staffView && !(wallet && wallet.owns(v.id, 'runfromverity', t, false))) return; // (as with guns, above)
         if (!wallet || !wallet.owns(v.id, 'runfromverity', t, Boolean(pl && pl.staff))) { this.emit('nope', { text: "That one isn't yours yet. Unlock it in Upgrade Development." }, v.id); return; }
         try { wallet.equip(v.id, 'runfromverity', t, Boolean(pl && pl.staff)); wallet.push(v.id); } catch { /* (it's theirs) */ }
         if (this.phase !== 'hide') { this.emit('nope', { text: "You'll be that one next round (you can only change while you count)." }, v.id); return; }
@@ -4520,7 +4382,6 @@ class RunFromVerity extends BaseGame {
       playerStats[h.id] = { knockdowns: h.stats.knockdowns, revives: h.stats.revives, escapes: h.status === 'escaped' ? 1 : 0, survived: lived2 && h.status === 'alive' ? 1 : 0 };
     }
     for (const v of played) playerStats[v.id] = { ...(playerStats[v.id] || {}), brains: this.paidBrains(v) };
-    // what everyone earned (into their account: see core/Wallet.js; spent in the armory)
     const hiderPay = (h0) => { const h = { ...h0, stats: this.payStats(h0) }; return Math.round(h.stats.dmg / 10) + h.stats.knockdowns * 60 + h.stats.limbs * 10 + h.stats.saves * 35 + h.stats.breakers * 25 + h.stats.revives * 50
       + h.stats.ghosts * 8 + h.stats.fixes * 15 + (h.stats.vault || 0) * 25 + (h.stats.doors ? 25 : 0) + (h.stats.nukes ? 50 : 0) + (h.rode || 0) * 40
       + (h.stats.parts || 0) * 25 + (h.stats.pried ? 10 : 0); }; // (payStats: an Event with unlimited ammo caps what the hits pay: ./events.js)
@@ -4734,7 +4595,7 @@ class RunFromVerity extends BaseGame {
       veritys, // (every one of him: the one you play is myV)
       myV: mineV ? mineV.i : null,
       up: (mineV && mineV.up) || (h && h.up) || {}, // (your upgrades: engine/tree.js. Your browser aims, sights and draws with them; the rest is the server's)
-      ...(mineV && mineV.forced ? { vForced: 1 } : {}), // (staff made you this one: you find out now, as the round loads)
+      ...(mineV && mineV.forced ? { vForced: 1 } : {}),
       verityIds: this.vs.map((o) => o.id),
       verityId: this.vs[0].id, // (the first of him, and the one you play: for anything that only knows about one)
       verityBot: this.vs[0].bot,
@@ -4791,7 +4652,7 @@ class RunFromVerity extends BaseGame {
       jumpscares: this.mild ? 'mild' : 'full',
       mode: this.settings.mode === 'fun' ? 'fun' : 'normal', // (🌈 Fun mode for the whole room: the browsers do the rest)
       missions: this.missionList(viewerId), // (yours, as they stand this round: ./missions.js; the Tab panel)
-      ...(this.staffIns && this.staffIns.has(viewerId) ? { staffIn: this.staffIns.get(viewerId) } : {}), // (staff brought you in: { n, as, at }, your browser says so once: ./bringin.js)
+      ...(this.staffIns && this.staffIns.has(viewerId) ? { staffIn: this.staffIns.get(viewerId) } : {}),
     };
   }
 
@@ -4824,10 +4685,9 @@ class RunFromVerity extends BaseGame {
   canRejoin(id) {
     if (this.finished || (this.outForGood && this.outForGood.has(id))) return false;
     const h = this.hiders.get(id);
-    return Boolean((h && h.left) || this.vs.some((v) => v.id === id && v.left && !v.off)); // (off: a body staff took them out of: ./bringin.js)
+    return Boolean((h && h.left) || this.vs.some((v) => v.id === id && v.left && !v.off));
   }
 
-  /** Removed by the host or staff: not back into this round. */
   noRejoin(id) { (this.outForGood || (this.outForGood = new Set())).add(id); }
 
   /**
@@ -4894,11 +4754,6 @@ class RunFromVerity extends BaseGame {
     this.checkEnd();
   }
 
-  // ------------------------------------------------------------------ staff
-  /**
-   * Staff's 🚫 No rewards (core/BaseGame.js setNoRewards; never automatic): no money, off the leaderboard, and nothing
-   * more counts toward missions until it's off again. Silent: their browsers aren't told.
-   */
   setNoRewards(on) {
     super.setNoRewards(on);
     this.missionsOff(on ? 'staff' : null);

@@ -1,20 +1,6 @@
 #!/usr/bin/env node
 'use strict';
 
-/**
- * 🎄 Advent calendar test (server/core/Advent.js, advent-gifts.js; games/runfromverity/skins.js).
- *   Part A (in-process): the date and its test override; which doors open when; one gift each, once; catching up;
- *     door 12; upgrades (never owned, prerequisites met, never staff's, fallbacks); skins (kept without the gun, never a
- *     number of the gun's); two linked servers' claims merged.
- *   Part B (its own server on a temp folder, port TEST_PORT, default 3152): guests refused, two tabs at once pay once,
- *     it's still there after a reconnect, a skin put on and taken off, and in a real round the `sk` flags.
- *   Part C (the browser's frame, public/js/core/advent.js, on a stand-in page): up at once with a loading line; a server
- *     or a file that never answers ends in Try again; ✕ and Escape always close; a calendar that fails leaves no blank.
- *   Part D (its own server with a FAKE cloud database): opening and claiming don't wait on a slow, hanging or
- *     unreachable database; a claim whose answer is lost pays once however often it's asked again.
- * Everything it writes is in a temp folder; it never reads or writes data/, and never touches the real database.
- *   node scripts/advent-test.js        (~50 s)
- */
 const { spawn } = require('child_process');
 const fs = require('fs');
 const os = require('os');
@@ -26,7 +12,6 @@ const FILES = {
   BULLIS_WALLET_FILE: F('wallets.json'), BULLIS_STATS_FILE: F('stats.json'), BULLIS_ACCOUNTS_FILE: F('accounts.json'),
   BULLIS_PARKOUR_FILE: F('parkour.json'), BULLIS_SEASON_FILE: F('season.json'), BULLIS_BANS_FILE: F('bans.json'),
   BULLIS_LAG_FILE: F('lag.json'), BULLIS_STAFF_LOG: F('staff-log.jsonl'),
-  // (without these two a test server would read the real secret and staff key files)
   BULLIS_SECRET_FILE: F('secret.key'), BULLIS_STAFF_KEY_FILE: F('staff-key.txt'),
 };
 Object.assign(process.env, FILES); // (before anything that reads them at require time)
@@ -193,7 +178,6 @@ async function inProcess() {
     const out = merge(base, L, R, { money: 100, owned: { [GID]: [] } });
     ok(out.skins[GID].carbine.on === false && out.skins[GID].rpg.on, 'skins: either server\'s are kept; on or off is the latest change');
   }
-  // the sync's own merge, if it's here (the cloud-linked accounts' CloudMerge.js)
   const cm = path.join(__dirname, '..', 'server', 'core', 'CloudMerge.js');
   if (fs.existsSync(cm)) {
     const CM = require(cm);
@@ -215,7 +199,7 @@ async function overSockets() {
   const URL = `http://localhost:${PORT}`;
   const out = fs.openSync(F('server.log'), 'w');
   const server = spawn(process.execPath, ['server/index.js'], {
-    cwd: path.join(__dirname, '..'),
+    cwd: require('./test-site')(),
     stdio: ['ignore', out, out],
     env: { ...process.env, ...FILES, PORT: String(PORT), STAFF_KEY: 't-test', BULLIS_MDNS: '0', BULLIS_PORT80: '0', BULLIS_TUNNEL: '0', GOOGLE_CLIENT_ID: '', BULLIS_COUNTDOWN_MS: '0', BULLIS_ADVENT_DATE: '2026-12-16' },
   });
@@ -474,7 +458,6 @@ async function frameChecks() {
   } finally { console.warn = realWarn; console.error = realError; }
 }
 
-// ---------------------------------------------------------------- with cloud-linked accounts (a FAKE database)
 function fakeCloud(dir) {
   const http = require('http');
   const crypto = require('crypto');
@@ -524,7 +507,7 @@ async function withCloud() {
   const env = { ...process.env, ...files, BULLIS_CLOUD_FILE: cloud.config, BULLIS_CLOUD_TICK_MS: '300', BULLIS_CLOUD_PULL_MS: '900', PORT: String(PORT), STAFF_KEY: 't-test', BULLIS_MDNS: '0', BULLIS_PORT80: '0', BULLIS_TUNNEL: '0', GOOGLE_CLIENT_ID: '', BULLIS_ADVENT_DATE: '2026-12-25' };
   delete env.BULLIS_CLOUD_STATE_FILE;
   const log = fs.openSync(F('cloud-server.log'), 'w');
-  const server = spawn(process.execPath, ['server/index.js'], { cwd: path.join(__dirname, '..'), stdio: ['ignore', log, log], env });
+  const server = spawn(process.execPath, ['server/index.js'], { cwd: require('./test-site')(), stdio: ['ignore', log, log], env });
   const sockets = [];
   try {
     let up = false;

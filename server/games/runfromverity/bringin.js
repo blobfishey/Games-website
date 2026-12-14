@@ -1,40 +1,14 @@
 'use strict';
 
-/**
- * Run from Verity — staff bring someone into a round in progress (mixed into the game: `this` is the game). The staff
- * actions 'bringPlayer' and 'bringVerity' (index.js onStaffAction; the staff panel, the in-room staff drawer and the
- * ⋯ menu on a player): anyone in the room who isn't playing right now (joined after it started, watching, eaten,
- * taken down, voted out, out of respawns, got out, a small Verity or a zombie) comes in as a hider or as one of him.
- *
- *   As a hider: a fresh spawn's gun, ability, blocks and ammo (Warzone's carbine, Gun Roulette's spin), somewhere safe
- *   and away from every one of him (safeSpot); their brain, revives and anything carried are cleared (brainGone). Someone
- *   who's one of him now (a small one, eaten on the floors, out of Warzone's respawns) loses that body (parkV: it's
- *   kept in this.vs, gone for good, since v.i is everyone's index for him, and taken out of every count by v.off).
- *   As one of him: their own type (typeFor), the round's usual health (maxHp untouched: the others' health doesn't
- *   change); counting at a start spot in the hiding time, else up in the vents (state 'gone', his three to pick from:
- *   comeBack drops him), with no knockdown counted and nothing off any pool. A parked body of theirs is used again.
- *   Never in Warzone's pools (neither side's respawns change), never the turncoat (a turncoat brought back stays who
- *   they were, nothing more), never past the never-Verity rule (as pickVerity).
- *   Money: the round pays as usual (staff actions don't switch rewards off: BaseGame markTampered), but nothing pays
- *   twice for the same person: a hider staff brought in carries staffIn, and his brains and takedowns of them are free
- *   (v.freeBrains / v.freeK: no pay, no leaderboard, no missions; paidBrains). A late joiner is a participant from then.
- *   Their browser: role changes rebuild their game (client.js mount); staffIn in their getState says it (once).
- */
-
 const { HiderBot, VerityBot } = require('./bots');
 
-const ENTRY_MS = 10_000; // (up in the vents this long before he drops: his browser loads him, he reads where he is and picks a vent)
+const ENTRY_MS = 10_000;
 const ENTRY_BOT_MS = 6000;
 
 const BringInMixin = {
-  /** Brains (or Warzone takedowns) of his that pay and count: not the ones staff brought back in. */
   paidBrains(v) { return Math.max(0, (v.brains || 0) - (v.freeBrains || 0)); },
   paidK(v) { return Math.max(0, (v.warK || 0) - (v.freeK || 0)); },
 
-  /**
-   * Where someone stands: { ok: true, h, v, kind } if they're not playing (kind: watching | eaten | escaped | nuked |
-   * dead | gone | zombie | verity | out), else { ok: false, why }.
-   */
   outOf(id) {
     const p = this.player(id);
     const name = p ? p.name : 'They';
@@ -52,10 +26,8 @@ const BringInMixin = {
     return { ok: true, h, kind: h.status };
   },
 
-  /** Everyone in the room who isn't playing right now (the staff panel's list: core/Staff.js overview). */
   staffOutIds() { return this.room.players.filter((p) => this.outOf(p.id).ok).map((p) => p.id); },
 
-  /** Why not now (null: go ahead). */
   bringWhy(as) {
     if (this.finished) return 'The round is over.';
     if (this.phase === 'ride') return "The elevator's on its way up: try again once it's arrived.";
@@ -65,7 +37,6 @@ const BringInMixin = {
     return null;
   },
 
-  /** Somewhere safe for a hider: clear, reachable, away from every one of him (inside The Closing Dark's line). */
   safeSpot() {
     let best = null;
     for (let k = 0; k < 8; k++) {
@@ -80,7 +51,6 @@ const BringInMixin = {
     return { x: this.M.center(S.c0), z: this.M.center(S.r0) };
   },
 
-  /** One of him with nobody in him any more: everything he was doing stops, and he's gone for good (kept for v.i). */
   parkV(v, now) {
     if (v.victim) {
       const o = this.hiders.get(v.victim);
@@ -90,14 +60,13 @@ const BringInMixin = {
     if (v.state === 'box') this.climbOut(v, now, 'down', null);
     if (v.disguise) this.undisguise(v, now, 'quiet');
     if (v.type === 'lord' && this.decoys.size) this.clearDecoys(now);
-    if (this.heist && this.heist.steal && this.heist.steal.vi === v.i) this.stealStop('let go', now); // (Cashout)
-    this.dropBrains(v, now); // (what was in him: on the floor, for them)
+    if (this.heist && this.heist.steal && this.heist.steal.vi === v.i) this.stealStop('let go', now);
+    this.dropBrains(v, now);
     Object.assign(v, { state: 'gone', backAt: now + 1e9, options: null, pick: null, breaking: null, noclipTo: null, shift: null, form: 'big', box: null, lungeUntil: 0, off: true, left: true, bot: false, warOut: true });
     this.bots.delete(v.i);
     this.emit('gone', { back: v.backAt, vi: v.i });
   },
 
-  /** A hider's record as a fresh spawn's (their stats stay: nothing counts twice). */
   freshHider(h, now) {
     this.brainGone(h.id);
     if (h.brain) this.dropCarried(h);
@@ -113,7 +82,7 @@ const BringInMixin = {
       votedOut: false, voided: false, leftAs: undefined, warOut: false, backAt: 0, reloadUntil: 0, revivedAt: now, lingerWarned: false, moveAt: now,
       riftAt: 0, mirrorAt: 0, vi: undefined, gs: null, gear: this.GR.DEFAULT_GEAR, blocks: this.startBlocks, staffIn: true,
     });
-    if (this.eventId === 'warzone' && this.war) { h.blocks = Math.min(h.blocks, 2); this.warRespawn(h, now, true); } // (the carbine, a spot away from him, protection: no respawn used)
+    if (this.eventId === 'warzone' && this.war) { h.blocks = Math.min(h.blocks, 2); this.warRespawn(h, now, true); }
     else {
       this.arm(h, this.eventId === 'roulette' ? this.spinGun(null) : this.loadoutFor(h.id), true);
       const sp = this.safeSpot();
@@ -124,7 +93,6 @@ const BringInMixin = {
     if (h.bot) { let hb = this.hiderBots.get(h.id); if (!hb) { hb = new HiderBot(this, h.id, h.botLevel); this.hiderBots.set(h.id, hb); } hb.revived(); }
   },
 
-  /** Staff: bring this one in (as 'player' or 'verity'). Returns { ok, message }. */
   bringIn(staff, id, as, now = Date.now()) {
     const why = this.bringWhy(as);
     if (why) return { ok: false, message: why };
@@ -135,7 +103,7 @@ const BringInMixin = {
     if (as === 'verity' && !p.isBot && this.constructor.neverVerity(this.room, id)) return { ok: false, message: `${name} is set to never play Verity (the 🚫 Never Verity tool): bring them in as a player.` };
     if (as === 'verity' && st.v && !st.v.warOut) return { ok: false, message: `${name} is one of him already.` };
     if (as === 'player' && st.v && st.v.i === 0) return { ok: false, message: `${name} is the round's first Verity: bring them back in as Verity instead.` };
-    if (!this.participantIds.includes(id)) this.participantIds.push(id); // (a late joiner: in the round from now, paid with it)
+    if (!this.participantIds.includes(id)) this.participantIds.push(id);
     let h = st.h;
     let v = null;
     if (as === 'player') {
@@ -145,7 +113,6 @@ const BringInMixin = {
       if (!h.bot) this.emit('mine', this.mine(h), h.id);
     } else {
       if (h) {
-        // (their hider: one of him now, as when he eats them before the elevator leaves (convert))
         this.brainGone(h.id);
         if (h.gs) this.endGear(h, 'swap');
         Object.assign(h, { status: 'verity', turnedAt: now, turnedOn: this.floor.n, brain: null, reviving: null, holding: null, knock: null, infectAt: 0, zDown: 0, votedOut: false, leftAs: undefined, backAt: 0, warOut: false });
@@ -156,10 +123,10 @@ const BringInMixin = {
       if (!v) { v = this.makeVerity(this.vs.length, p.isBot ? null : id, sp, now); this.vs.push(v); }
       Object.assign(v, { off: false, left: false, bot: p.isBot || !p.connected, warOut: false, small: false, frozen: false, type: this.typeFor(p.isBot ? null : id) });
       v.warK = v.warK || 0;
-      this.freshVerity(v, sp, now); // (in one piece, at the round's usual health: maxHp)
+      this.freshVerity(v, sp, now);
       if (h) { v.was = h.id; v.turnedAt = now; h.vi = v.i; }
       v.staffIn = true;
-      if (this.phase === 'hunt') { // (up in the vents: he drops out of the one he picks)
+      if (this.phase === 'hunt') {
         v.state = 'gone'; v.backAt = now + (v.bot ? ENTRY_BOT_MS : ENTRY_MS); v.options = this.comebackSpots(v, true);
         v.pick = v.bot ? this.botOf(v).pickComeback(v.options) : 0;
       }

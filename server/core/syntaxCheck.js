@@ -1,8 +1,5 @@
 'use strict';
 
-// Parses (never runs) the files of a push update, before they're sent (core/PushUpdate.js):
-//   node --experimental-vm-modules syntaxCheck.js   with [{ name, file, module }] on stdin → prints [{ name, error }]
-
 const fs = require('fs');
 const vm = require('vm');
 
@@ -13,7 +10,7 @@ process.stdin.on('end', () => {
   for (const { name, file, module } of JSON.parse(input)) {
     try {
       const code = fs.readFileSync(file, 'utf8').replace(/^\ufeff/, '').replace(/^#!.*/, '');
-      if (module) new vm.SourceTextModule(code, { identifier: name }); // eslint-disable-line no-new
+      if (module) new vm.SourceTextModule(code, { identifier: name });
       else vm.compileFunction(code, ['exports', 'require', 'module', '__filename', '__dirname']);
     } catch (err) {
       bad.push({ name, error: err.message });

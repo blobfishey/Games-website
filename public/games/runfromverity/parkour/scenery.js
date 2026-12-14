@@ -1095,7 +1095,6 @@ export function createScenery(THREE, scene, { winter = false, low = false } = {}
   function update(playerZ, dt = 0.016, lookBack = false) {
     dt = Math.min(Math.max(dt || 0, 0), 0.1); time += dt;
     const pz = Number.isFinite(playerZ) ? playerZ : 0;
-    // (staff flying back down the course, looking back: the window of rows reaches back instead of ahead)
     const wz = lookBack ? pz - (AHEAD - BEHIND) : pz;
     const want = Math.floor((wz - BEHIND) / CELL);
     if (r0 === null || want !== r0) { rebuild(want); placeSigns(wz); }

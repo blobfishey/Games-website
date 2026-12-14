@@ -1,13 +1,6 @@
 #!/usr/bin/env node
 'use strict';
 
-/**
- * Verity server test: the parcel and his greeting, talking to him (scripted mind), his questions, the room chat,
- * jealousy, cores (unseen, and caught by a camera), snapping and "I came back for you", the night (alarm, the
- * window, the hunt), being taken, the wall of names, hiding, doors, lights, notes, escaping, and staff actions.
- * Start a server first (URL / STAFF_KEY env to override), then: node scripts/verity-test.js
- */
-
 const fs = require('fs');
 const path = require('path');
 const { pathToFileURL } = require('url');
@@ -167,7 +160,6 @@ function stand(c, x, z, at = null, f = 1) {
   assert(await waitFor(() => ann.v().state === 'follow' && ann.says(/came back|knew you/i), 6000), 'she comes back for him: "You came back!"');
   await staff('favor', { playerId: ann.id, value: 55 });
 
-  // staff: tell him something about someone; he tells them (only them)
   assert((await staff('secret', { playerId: ann.id, text: 'You had a tuna sandwich for lunch', when: 'soon' })).ok, 'staff: tell Verity something about Ann');
   assert(await waitFor(() => ann.says(/tuna sandwich/), 35000), `he tells her: "${(ann.ev('say').find((e) => /tuna/.test(e.payload.text)) || { payload: {} }).payload.text}"`);
   assert(!ben.says(/tuna/), 'only her');
@@ -268,7 +260,6 @@ function stand(c, x, z, at = null, f = 1) {
   await sleep(100);
   ben.act('cameBack', {});
   assert(await waitFor(() => ben.ev('cameBack').some((e) => !e.payload.ok && e.payload.why === 'used')), 'coming back only works once');
-  // staff
   assert((await staff('revive', { playerId: ann.id })).ok && await waitFor(() => ann.ev('revived').length > 0), 'staff: bring Ann back');
   assert((await staff('say', { text: 'Testing.' })).ok && await waitFor(() => ben.says(/^Testing\.$/)), 'staff: make him say something');
   assert((await staff('addTime', { minutes: 2 })).ok && await waitFor(() => ben.ev('clock').length > 0), 'staff: more time before six');

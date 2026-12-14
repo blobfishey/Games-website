@@ -1,158 +1,6 @@
 #!/usr/bin/env node
 'use strict';
 
-/**
- * Run from Verity test. Real socket clients play real rounds:
- *   A: one player is Verity, one hides: hiding time, moves that are too fast get snapped back, blocks (he needs
- *      a second to tear through one), shooting him down (headshots, a knockdown, his getting up), ammo and
- *      reloading, every ability (and its cooldown), grabbing and eating a brain, and the result.
- *   B: shooting him off a friend he's pinned.
- *   C: breakers, the exit opening, and getting out.
- *   D: the bot Verity finds someone standing in the open, and eats their brain.
- *   E: room bots as hiders, and the staff actions.
- *   F: he can't take anyone through a wall, and coming out of one he needs a moment before he can.
- *   G: backing into a dead end doesn't make you safe: once he's in plain view, he can take you there.
- *   H: money and guns: a new account's money, the armory (buying, picking), staff handing out money and guns,
- *      swapping while you hide, the sniper (one shot, one round at a time, one round a box), the rifle, the
- *      shotgun's pellets, the pistol being quiet, the orbital strike cannon (he's erased, walls come down), and
- *      the round's pay.
- *   I: the countdown before a round (it reveals the Event; the host can call it off), and the Events: Payday's
- *      cash, Cardboard Kingdom's endless boxes, the Crumbling's ruins, the Blood Moon, the Doppelgänger's copy,
- *      Gun Roulette, Lights Out, Haunted's ghosts and Supply Drops.
- *   J: his ball (it rolls faster than he crawls, can't lunge or grab, and is a small target; growing back is
- *      instant, shrinking again waits 15 s) and his parcels (fifteen come down; nothing a hider's browser gets says
- *      which one he's in, or where he is; he shuffles along in one; an empty one shot bursts, an empty one opened
- *      has nothing in it and he hears where; his, shot, and he's out and hurt; opened, he's out and can't grab for a
- *      moment; and walk up to it and he bursts out and takes you).
- *   K: the levels of the Backrooms: every one generates the same for everyone, joined up, with an exit and its
- *      breakers on plain walls; the deeper ones are tighter (you see less far than on Level 0); Level 1's
- *      Flickering comes round now and then (the same for everyone); the Level setting (the countdown says where,
- *      the round is there, with its rules, never the same twice running when it's random); and a round plays on
- *      each one.
- *   L: what of him pokes through a wall isn't there: right up against a wall, his head comes out the other side,
- *      and a bullet from that side goes straight through it to the wall.
- *   M: bringing someone back: the brain he ate stays in him till he's put down, then it falls out; a friend picks
- *      it up (not from across the room), carries it back to the body and holds E there, and they're back on their
- *      feet with a loaded gun; and a brain he walks over is his again.
- *   N: his limbs and his head: a shot to his body does nothing; one carbine hit takes out a leg (he can't lunge
- *      with it down, and it grows back 15 s later); only headshots put him down.
- *   O: breakers: on your own it's hold E (and pressing E while you're still coming to a stop takes, first time);
- *      with more than one playing it's a job on the screen (wires, or a big switch), and one "finished" in a blink
- *      doesn't count.
- *   P: the nuke vault: with switches still off, E on its door says how many; with them all on it doesn't open by
- *      itself: someone holds E on the door for 10 s (letting go, or walking off, starts it over); the button needs
- *      half the players (rounded up, bots included) holding it at once for 5 s (one on it is told how many more,
- *      someone letting go stops it), and bot hiders come to help hold it; the blast kills him and only those within
- *      a fifth of its radius (which takes in 60–75% of the level).
- *   Q: (in-process: no server, sockets or staff log) bullets go through him: through his body or a limb into his
- *      head (weaker for each, the sniper's not at all), shotgun pellets each too, and a bit of him poked through a
- *      wall still isn't there; he smashes a breaker that's on (right up to it, once a minute whatever the difficulty,
- *      not through its wall, not as his ball, not once the exit's open): it's off, its lights die, and holding E on
- *      it fixes it; the bot Verity smashes one when they're a breaker off the exit, and a hider bot fixes it; staff
- *      picks for who plays Verity (in order, used up, people only); the guide cables' shortcuts through walls.
- *   R: staff pick who plays Verity from the staff panel: between rounds (a round-only action isn't allowed then),
- *      during one (for the next), the room card shows it, and it's used up.
- *   S: (in-process) more than one Verity: how many (one for every three playing, two with five), who (the setting,
- *      staff picks, bots filling in), where they start, their health; each his own state, shared cooldowns (smashing,
- *      the blackout, the parcels), a pin each, his own brains; the results (they win or lose together, each paid for
- *      his own); a player leaving (a bot takes that one); the nuke (a warhead each). The types: Lovity's bullets
- *      turning into hearts (about a third), the Lord (half of every hit; through walls, which come down; his 25
- *      copies), Falsity's disguise (what each browser gets, a bullet or a grab ends it, it wears off), Cruelty (faster,
- *      quicker pins and meals), Obesity (slower, wider, one swallow; his jump: the walls within 5 m, everyone in it
- *      dead; hidden: in no list, menu or lineup, only staff's hidden /obesity and /alwaysobesity, the second kept on
- *      their account and only shown to them when a round loads), the armory (in order, its own slot, the Lord staff
- *      only), and the bots using them.
- *   T: (in-process) growing back from his ball right up against walls and in corners, on every level, as Verity and
- *      as Obesity (wider), a person and a bot: he always ends up in open space (his body clear by the same test his
- *      moves use, his head too nearly always), close by, and can move off.
- * (A–J and L–R play on Level 0, so they test the same things every time; A–T play the classic one-floor round.)
- * Start a server first (URL / STAFF_KEY env to override; BULLIS_WALLET_FILE on the server keeps test money out of
- * everyone's real accounts), then: node scripts/runfromverity-test.js
- *   U: (in-process) three floors: floor 1's elevator (the breakers power it; it goes when everyone alive is in it, not
- *      with him in its doorway or someone pinned; someone stepping out opens its doors again), the ride (everyone in
- *      the same place in the car, the same map in every browser), the dead becoming Veritys (people play him, bots are
- *      bot Veritys), floor 3 (the vault for the ones who rode up, no exit), the nuke winning it, everyone eaten, time
- *      running out (on floor 3; on floor 1 the elevator comes anyway), the results and pay, the classic round, a late
- *      joiner, and the bots riding up and setting the nuke off on their own.
- *   W: (in-process) floor 2: the warehouse (its own level, whatever the round's; racks, crates, dark, a high roof), the
- *      breakdown on the way up, the jammed doors (prying them, quicker together; they give way by themselves later),
- *      the parts (as many as the breakers, all different, far off; picking one up, one at a time, carrying it slower,
- *      putting it down, dropping it when he gets you), fitting them, the button, the time running out (fixed or not),
- *      the dead becoming Veritys, the pay, the staff's fix, and the bots doing it all on their own.
- *   V: three floors over the wire: a real round, its elevator, the breakdown on floor 2 (prying the doors, fetching
- *      and fitting the part, the button), the ride up and floor 3 for every browser.
- *   X: (in-process) the hiders' abilities: the armory ladder, and the first nine's rules (prompt 13).
- *   Y: (in-process) the six newer abilities (prompt 14): the Barricade Kit (fewer blocks, braced ones take him four
- *      times as long), the Motion Tracker (its sweeps, range, beep and who hears it, off and on), the Med Kit (revives
- *      in half the time, up at once from a swat with his safety gone, once a floor), the Noisemaker (thrown, what his
- *      browser gets, the gunshots and leads, crushed, two a floor), the Toolkit (breakers, the lever job, prying,
- *      the clatter he hears), the Adrenaline Shot (rush, crash, once a floor, the server takes the speed), and bots
- *      using each.
- *   Z: Upgrade Development (engine/tree.js): the tree's data (50+ nodes, every gun, type and ability on it, $25 to start
- *      and dearer further out, small steps), buying in order only and not without the money, the effects applied on the
- *      server (a hider's gun and abilities, playing him; bots none, staff all), the staff's give and take, moving
- *      everyone's wallets over (fake temp files only: what they owned and the way to it, the money back, the backup,
- *      once only, an unreadable file, a move that fails), a real server started on a fake file, and buying, staff and the
- *      effects over the wire (needs the server, and a free port for its own: Z_PORT, default 3109).
- *   MS: missions (engine/missions.js, server/games/runfromverity/missions.js): the list (50–100, a mix across the game,
- *      the reward table), the draw (a mix, nothing recent, nothing they can't do), three for a new account, kept in the
- *      file; in-process rounds on temp wallets: progress from the server's own shots, breakers, abilities, pins, swats and
- *      meals, paid once and the next drawn, the end (made it: paid then, kept for the lobby), the half rule on your own,
- *      staff stepping in, streaks (only on their side), a staff-picked Verity counting, one-floor goals, the free swap,
- *      staff (accounts, reset, complete, give), the wallet move to version 4 (backup, nothing else changed, once); then
- *      over the wire (MS_LOCAL=1 skips it): three on a new account, the same after a reconnect, the swap, a round's
- *      state, a block and Sense counting, a dropped connection keeping it, a staff blackout, a solo round's half, the
- *      staff's complete and reset, and the staff log.
- *   ZB: (in-process, temp wallet) Infection's one starter at several player counts and settings, and its zombies (never
- *      Verity, caught): getting up as one, walking at their speed, touching (not through a wall), shot down and the
- *      grace after, a shield, leaving and rejoining, both ways to win with the ranking and pay, and a bot round.
- *   GL: (in-process) The Glitch's map, over GL_N seeds (330 by default; every size, every level as a piece), each a real
- *      round's (the server's own rifts, items and winter presents, objects lying about): what the browser draws against
- *      what's solid (scripts/rfv-glitch-check.mjs: nothing drawn you'd walk through that its level on its own wouldn't
- *      have, nothing of one piece standing in the next or cut in half at a seam, every seam doorway clear, everything
- *      solid drawn, every doorway walked through with maze.js slide), every spawn to every breaker, the exit, items,
- *      presents and rifts and back by the real collision
- *      (him too, at his size), never only through a rift; the sizes (about 1.25× a normal level's floor). GL_ROOT=<a copy
- *      of the game> checks that one instead (an older one: to see it fail).
- * OB: objects and the maps (in-process, then over the wire; OB_LOCAL=1 skips the socket half, OB_SEEDS sets the path
- *      check's seeds, 300 by default): the registry and levels built from it, each map's kinds, the same objects from
- *      the same seed, THE PATH CHECK (checkObjects over 300 seeds × every level × every floor kind: nothing that matters
- *      ever cut off) and that it catches a barricade; then a round: solid to hiders (and walking out of one), him over
- *      one, a barricade sealing (he and hiders stopped, every browser told), his click breaking it (and it counting for
- *      whoever built it), picking up (reach, one at a time, everyone sees it), hands full (no shooting, no breakers),
- *      putting down (a wall, on someone, in front of a breaker refused), throwing (the arc, landing, cracked), the second
- *      throw breaking it, a stumble when one hits him, shots stopping at one and breaking it, TNT, dropped when eaten or
- *      gone, the next floor's own set, bot hiders never inside one, a bot Verity smashing a barricade, hider-bot paths
- *      never through one; over the wire: the same objects from the seed, walking up, picking up, everyone told and seeing
- *      it, a wall refused, putting down, throwing twice, a shot, none sealing, dropped on leaving. The older socket
- *      parts' rooms have none (the hidden test setting objects: 'off').
- * CB: combat (in-process, then over the wire; CB_LOCAL=1 skips the socket half): damage by where a bullet lands, for every
- *      gun (head, torso, a limb: guns.js HIT, through the pierce), the blurbs' numbers, limbs going limp and slowing him and
- *      growing back, too hurt under a third (told once; the rest refused with why; his lunge, his ball and a grab still
- *      work; healing back over it, and a meal), a bot Verity keeping to it, disguised Falsity (a person's shape, ×1.25 by
- *      where it lands, the disguise over, a leg going limp), every type's speed ×0.9 but Cruelty's, the longer sprint
- *      (a bot hider's too), and the kill: his head down at the one he's pinned, every part of him hit while he pins and
- *      while he eats, frozen (no moving, turning or aiming) till it's over, put down mid-meal and they're free, turning
- *      again after; over the wire: a disguised Falsity shot, Cal's shots while Ann pins and eats Ben while her browser
- *      tries to turn and step away, too hurt (told, Sense refused, her ball still works).
- * GS: the Gunsmith (in-process on temp wallet files, then over the wire; GS_LOCAL=1 skips the socket half): buying a part
- *      takes its price and fits it; not twice, not without the money, the part it needs first, the gun, or for a gun it
- *      doesn't fit; per gun; fitting only parts they own (one at a time or a kit), the shop's equip refusing parts, reset,
- *      staff; the server's gun in a round (the suppressor quieter for his hearing, the extended magazine's rounds, a part
- *      the file claims but they don't own not used, bots none, the browser and everyone else told, the shot's sound and
- *      flash); the wallet move (version 5): the tree's old sights, magazines and lasers owned and fitted in the Gunsmith,
- *      nothing paid, a backup, once only; over the wire: buying, the refusals, and a round with them on.
- * FL: the flamethrower (in-process, then over the wire; FL_LOCAL=1 skips the socket half): damage a second by where it
- *      lands and how far (head, torso, the far end, out of reach), never through a wall, a block (unharmed) or a shut door,
- *      burning after (no flinch, no healing while it lasts), fuel and the tank swap, an ammo box, a full tank to start,
- *      Falsity ×1.25, the Lord half, Cruelty (no one-shot to stop; burned down), too hurt, Lovity's hearts, a pin and a
- *      meal (put down mid-meal: free), the stats (a shot a spray, a hit a second, no headshots), objects, parcels and
- *      ghosts burning, nothing to other hiders, the light, a silencer not quieting it, the Blood Moon, roulette and drops,
- *      the off switch, bots (a hider bot sprays in reach, stops, backs off dry; the bot Verity backs off burnt, Cruelty
- *      doesn't), the tree and the Gunsmith (a temp wallet file); over the wire: Cal sprays Ann.
- * (ONLY=A|…|Z, MS, OB, CB, GS or FL runs one part; Q, S, T, U, W, X and Y need no server.) A short countdown (BULLIS_COUNTDOWN_MS=1500 on the server) keeps it quick.
- */
-
 const fs = require('fs');
 const path = require('path');
 const { pathToFileURL } = require('url');
@@ -160,7 +8,7 @@ const { io } = require('socket.io-client');
 
 const ROOT = path.join(__dirname, '..');
 const URL = process.env.URL || 'http://localhost:3000';
-const STAFF_KEY = ['Q', 'S', 'T', 'U', 'W', 'X', 'Y', 'GL', 'ZB', 'BV', 'WZ'].includes(process.env.ONLY) || (process.env.ONLY === 'BI' && !process.env.BI_WIRE) || (process.env.ONLY === 'OB' && process.env.OB_LOCAL) || (process.env.ONLY === 'MS' && process.env.MS_LOCAL) || (process.env.ONLY === 'CB' && process.env.CB_LOCAL) || (process.env.ONLY === 'GS' && process.env.GS_LOCAL) || (process.env.ONLY === 'FL' && process.env.FL_LOCAL) ? '' : (process.env.STAFF_KEY || fs.readFileSync(path.join(ROOT, 'data', 'staff-key.txt'), 'utf8')).trim(); // (Q, S, T, U, W, X and Y are in-process: no staff, no server)
+const STAFF_KEY = ['Q', 'S', 'T', 'U', 'W', 'X', 'Y', 'GL', 'ZB', 'BV', 'WZ'].includes(process.env.ONLY) || (process.env.ONLY === 'BI' && !process.env.BI_WIRE) || (process.env.ONLY === 'OB' && process.env.OB_LOCAL) || (process.env.ONLY === 'MS' && process.env.MS_LOCAL) || (process.env.ONLY === 'CB' && process.env.CB_LOCAL) || (process.env.ONLY === 'GS' && process.env.GS_LOCAL) || (process.env.ONLY === 'FL' && process.env.FL_LOCAL) ? '' : (process.env.STAFF_KEY || fs.readFileSync(path.join(ROOT, 'data', 'staff-key.txt'), 'utf8')).trim();
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let fails = 0;
 const check = (cond, msg) => { console.log(cond ? '✅' : '❌', msg); if (!cond) fails++; };
@@ -574,7 +422,6 @@ function parcelsOf(c) {
     await close();
   }
 
-  // ------------------------------------------------------------ E: bots + staff
   if (!only || only === 'E') {
     console.log('— E: room bots, and staff');
     const { cs: [ann], staff, close } = await room(['Ann'], { seeker: 'host', hideTime: 5 }, 2);
@@ -740,7 +587,6 @@ function parcelsOf(c) {
         ben.act('pickup', { id: near.it.id });
         check(await waitFor(() => ben.since('itemGone', t).some((e) => e.payload.id === near.it.id && e.payload.amount === 1), 2000), 'an ammo box gives the sniper one round');
       } else check(false, 'found an ammo box to pick up');
-      // the round ends (staff wind the clock down): his pay
       t = Date.now();
       check((await staff('addTime', { minutes: -120 })).ok, 'staff wind the clock down to the last 15 s');
       // (the round's own pay: a mission paid in the same round comes as a push of its own, why 'mission')
@@ -751,7 +597,6 @@ function parcelsOf(c) {
       check(Boolean(res && res.ranking.some((x) => x.playerId === ben.id && x.detail.includes(`+$${pay}`))), `the results show it (${res && (res.ranking.find((x) => x.playerId === ben.id) || {}).detail})`);
       await close();
     }
-    // ---- a round with staff handing out guns: the rifle, the shotgun, the pistol, the cannon
     {
       ben = await client('Ben', benId);
       const { cs: [ann], staff, close, map } = await room(['Ann', ben], {});
@@ -1757,7 +1602,6 @@ function parcelsOf(c) {
         if (process.env.DEBUG_Q) console.log('   ', g.finished, (now - t0) / 1000, g.hiderBots.get('bot1').mode, g.hiders.get('bot1').status, room.results && room.results.summary.title);
         check(did && g.hiders.get('bot1').stats.fixes === 1, `a hider bot goes back and fixes it (${did ? `${((now - t0) / 1000).toFixed(0)} s` : 'not in 150 s'})`);
       }
-      // ---- staff picking who plays Verity
       {
         const { room } = make(['ann', 'ben', 'cal']);
         let r = Game.pickVerity(room, staffer, { playerIds: ['cal', 'nobody', 'ben', 'cal'] });
@@ -1821,7 +1665,6 @@ function parcelsOf(c) {
     let now = 1_850_000_000_000;
     Date.now = () => now;
     const staffer = { id: 'sky', name: 'Sky' };
-    // (a wallet of its own, in a temp file: never anyone's real money)
     const walletFile = path.join(os.tmpdir(), `rfv-test-wallet-${process.pid}.json`);
     process.env.BULLIS_WALLET_FILE = walletFile;
     const Wallet = require(path.join(ROOT, 'server', 'core', 'Wallet.js'));
@@ -2261,7 +2104,6 @@ function parcelsOf(c) {
         check(v.brains === 2 && v.held.includes('ben') && v.held.includes('cal'), 'their brains are in him (put him down and they can come back)');
         check(!g.ready(v, 'jump', now) && Math.abs(v.cds.jump - t0 - J.cd * 1000 * g.diff.cd) < 1, `then it cools down (${((v.cds.jump - t0) / 1000).toFixed(0)} s)`);
       }
-      // ---- Obesity is hidden: in no list (the armory, the bots' lineup, the staff's menus), only staff's hidden commands
       {
         const Commands = require(path.join(ROOT, 'server', 'core', 'Commands.js'));
         const id = 'rfv-test-fat';
@@ -2319,7 +2161,7 @@ function parcelsOf(c) {
         try { wallet.buy(id, 'runfromverity', 'falsity'); } catch (e) { err = e.message; }
         check(/Lovity first/.test(err), `Falsity before Lovity: no ("${err}")`);
         wallet.buy(id, 'runfromverity', 'lovity');
-        wallet.equip(id, 'runfromverity', 'sniper', true); // (staff: a gun they don't own)
+        wallet.equip(id, 'runfromverity', 'sniper', true);
         wallet.equip(id, 'runfromverity', 'lovity');
         check(wallet.equipped(id, 'runfromverity') === 'sniper' && wallet.equipped(id, 'runfromverity', 'verity') === 'lovity', 'which of him you are is its own slot: not instead of your gun');
         err = '';
@@ -2509,7 +2351,6 @@ function parcelsOf(c) {
       const sd = g.getState('dan');
       check(sd.role === 'verity' && sd.myV === 1 && !sd.me && sd.turned.some((t) => t.id === 'dan' && t.on === 1), 'his state: he plays Verity 2 (and was eaten on floor 1)');
       check(g.vs.every((x) => x.held.length === 0 && x.state === 'held' && x.hp === g.maxHp) && v.brains === 1, 'brains don\'t go up a floor (nobody can be brought back from below), and every one of him is in one piece, counting');
-      // (floor 2's own checks are part W's: here it's fixed by the staff and they ride on up)
       tickFor(g, FL.LIFT.stuck + FL.LIFT.open + 400, () => g.phase !== 'ride');
       hunt(g);
       for (const x of g.vs) x.frozen = true;
@@ -2669,7 +2510,6 @@ function parcelsOf(c) {
     const into = (g, h, k) => { const L = g.map.lift; const [dx, dz] = M.DIRS[L.side]; const b = (k - 1) * 0.55; h.p = [L.cx - dz * b - dx * 0.4, 0, L.cz + dx * b - dz * 0.4]; };
     const outOf = (g, h) => { const L = g.map.lift; h.p = [M.center(L.fc), 0, M.center(L.fr)]; };
     const awayFrom = (g, x, z) => { let best = null; let bd = -1; for (let r = 0; r < g.map.rows; r++) for (let c = 0; c < g.map.cols; c++) { const px = M.center(c); const pz = M.center(r); const d = Math.hypot(px - x, pz - z); if (d > bd && !M.blocked(g.map, px, pz, 0.6) && !g.carCell(c, r)) { bd = d; best = [px, pz]; } } return best; };
-    // (up to floor 2: the staff send it up from floor 1, and it breaks down on the way)
     const toFloor2 = (g) => { hunt(g); g.onStaffAction(staffer, 'nextFloor'); tickFor(g, FL.LIFT.stuck + FL.LIFT.open + 400, () => g.phase !== 'ride'); };
     const partsOn = (g) => [...g.items.values()].filter((it) => it.kind === 'part');
     const mineOf = (room, id) => room.events.filter((e) => e.to === id && e.type === 'mine').map((e) => e.payload);
@@ -2850,7 +2690,6 @@ function parcelsOf(c) {
         const row = rr.results && rr.results.ranking.find((r) => r.playerId === 'ben');
         check(Boolean(row && /🔧 1 part/.test(row.detail) && /pried/.test(row.detail)) && rr.results.playerMoney.ben >= 15 + 25 + 10 + 40, `Ben's row: a part fitted, the doors pried ($${rr.results && rr.results.playerMoney.ben}: "${row && row.detail}")`);
       }
-      // ---- staff
       {
         const { g: gs } = make(['ann', 'ben']);
         toFloor2(gs);
@@ -2954,7 +2793,6 @@ function parcelsOf(c) {
     } finally { await close(); }
   }
 
-  // ------------------------------------------------------------ R: staff pick Verity (staff panel)
   if (!only || only === 'R') {
     console.log('— R: staff pick who plays Verity, between rounds and during one');
     const [ann, ben, cal] = [await client('Ann'), await client('Ben'), await client('Cal')];
@@ -3003,7 +2841,6 @@ function parcelsOf(c) {
   // ------------------------------------------------------------ X: the hiders' abilities (engine/gear.js, ./gear.js)
   if (!only || only === 'X') {
     console.log('— X: the hiders\' abilities: the armory ladder and each one\'s rules (in-process)');
-    // (a wallet of its own, in a temp file: never the real one)
     const os = require('os');
     const walletFile = path.join(os.tmpdir(), `rfv-x-wallet-${process.pid}.json`);
     const keepEnv = process.env.BULLIS_WALLET_FILE;
@@ -3443,7 +3280,6 @@ function parcelsOf(c) {
         check(ben.gs.n === 1 && cal.gs.n === 0, 'up a floor: flashbangs left go up with them (three a run); a broken shield stays broken (one a run)');
       }
 
-      // ---- staff: give and take away
       {
         const r1 = Game.onStaffCommand('grant', { playerId: 'x-ben', gear: 'invis', equip: true }, { wallet });
         check(r1.ok && wallet.owns('x-ben', 'runfromverity', 'invis') && wallet.equipped('x-ben', 'runfromverity', 'ability') === 'invis', `staff Game tools: give an ability ("${r1.message}")`);
@@ -3799,7 +3635,6 @@ function parcelsOf(c) {
     const eng = (f) => import(pathToFileURL(path.join(ROOT, 'public', 'games', 'runfromverity', 'engine', f)).href);
     const TR = await eng('tree.js'); const G = await eng('guns.js'); const VT = await eng('vtypes.js'); const GR = await eng('gear.js');
     const GID = 'runfromverity';
-    // (every wallet here is a temp file of its own, in a folder made for this run: never data/wallets.json)
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'rfv-z-'));
     const registry = { games: new Map([[GID, Game]]), get: (id) => (id === GID ? Game : null) };
     const made = [];
@@ -3985,7 +3820,6 @@ function parcelsOf(c) {
         check(near(TR.addOf(v.up, 'type.lovity.dodge') + VT.VTYPES.lovity.dodge, 0.37, 1e-9), "Lovity's hearts: 37% of the bullets that would hit her");
       }
       {
-        // a bot Verity has none; staff have every one
         const { g, room } = make(['zbob', 'zann'], { seeker: 'bot' });
         const v = g.vs[0];
         hunt(g);
@@ -3995,7 +3829,6 @@ function parcelsOf(c) {
         check(s.g.vs[0].id === 'zsky' && Object.keys(TR.effectsOf('all')).every((k) => k in s.g.vs[0].up) && !Object.keys(s.g.hiders.get('zbob').up).length, 'staff get every upgrade there is');
       }
       {
-        // prompt 16's new ones, on the server: a hider with every upgrade (staff) against Bob with none
         const { g, room } = make([person('zvee'), person('zsky', true), 'zbob'], { ammo: 'normal' });
         const h = g.hiders.get('zsky'); const bob = g.hiders.get('zbob'); const v = g.vs[0];
         g.arm(h, 'rifle'); g.arm(bob, 'rifle');
@@ -4038,7 +3871,6 @@ function parcelsOf(c) {
         void v;
       }
       {
-        // and his: playing him with every upgrade (staff) against a plain Verity
         const s = make([person('zsky', true), 'zbob']); const p = make(['zvic0', 'zbob']);
         const v = s.g.vs[0]; const pv = p.g.vs[0];
         check(near(s.g.crawlOf(v), p.g.crawlOf(pv) * 1.03, 1e-9) && near(s.g.lungeOf(v), p.g.lungeOf(pv) * 1.04, 1e-9), `he crawls 3% faster (${s.g.crawlOf(v).toFixed(2)} m/s) and lunges harder (${s.g.lungeOf(v).toFixed(2)} m/s)`);
@@ -4076,7 +3908,6 @@ function parcelsOf(c) {
       }
       Date.now = realNow;
 
-      // ---- staff: give (and the way to it), take (and what's after it), money
       {
         const sc = (cmd, params) => Game.onStaffCommand(cmd, params, { wallet: w1 });
         let r = sc('grant', { playerId: 'z-bob', node: 'sense-far' });
@@ -4093,7 +3924,6 @@ function parcelsOf(c) {
         check(r.ok && w1.view('z-bob').money === 600, `and money ("${r.message}")`);
       }
 
-      // ---- moving everyone over (fake wallet files only)
       const fake = () => ({
         players: {
           buyer: { money: 500, name: 'Buyer', since: 1, owned: { [GID]: ['pistol', 'revolver', 'sniper', 'lovity', 'falsity', 'excess', 'barricade', 'reload', 'invis'] }, equip: { [GID]: 'sniper', [`${GID}:verity`]: 'falsity', [`${GID}:ability`]: 'invis' }, forced: { [`${GID}:never`]: 'yes' }, staffName: 'Bee', ownName: 'Buyer' },
@@ -4109,8 +3939,6 @@ function parcelsOf(c) {
       const mf = path.join(dir, 'wallets.json');
       const text0 = JSON.stringify(fake(), null, 2);
       fs.writeFileSync(mf, text0);
-      // (the backup is named for the newest move: prices-x10 at version 3, missions since version 4; and every account
-      // gets its three missions in that move: noM leaves them out, for comparing with what was there before)
       const backups = () => fs.readdirSync(dir).filter((f) => /^wallets\.backup-.*-before-(prices-x10|missions|gunsmith)\.json$/.test(f));
       const noM = (e) => { if (!e || typeof e !== 'object') return e; const { missions, ...rest } = e; return rest; };
       const VNOW = Game.walletMigration.version;
@@ -4184,7 +4012,6 @@ function parcelsOf(c) {
       const wf = newWallet(ff, { games: new Map([['boom', boom]]), get: () => null });
       check(wf.data.players.buyer.money === 500 && fs.readFileSync(ff, 'utf8') === text0 && !(wf.data.versions && wf.data.versions.boom), 'a move that goes wrong half way changes nothing (the accounts as they were; it tries again next start)');
 
-      // ---- the real thing: a server started on a fake wallet file (what happens when the owner's next starts)
       {
         const sd = path.join(dir, 'server'); fs.mkdirSync(sd);
         const sf = path.join(sd, 'wallets.json');
@@ -4215,7 +4042,6 @@ function parcelsOf(c) {
         await stop(s.p);
       }
 
-      // ---- over the wire (the test server): buying, staff, and the effects in a real round
       {
         const zed = await client('Zed'); const zid = zed.id;
         const ann = await client('Ann');
@@ -4276,7 +4102,6 @@ function parcelsOf(c) {
     const MS = await eng('missions.js'); const TR = await eng('tree.js'); const G = await eng('guns.js'); const GR = await eng('gear.js');
     const VT = await eng('vtypes.js'); const LV = await eng('levels.js'); const EV = await eng('events.js');
     const GID = 'runfromverity';
-    // (every wallet here is a temp file of its own, in a folder made for this run: never data/wallets.json)
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'rfv-ms-'));
     const registry = { games: new Map([[GID, Game]]), get: (id) => (id === GID ? Game : null) };
     const made = [];
@@ -4324,7 +4149,6 @@ function parcelsOf(c) {
       const recent = L.slice(0, MS.RECENT).map((m) => m.id);
       check(Array.from({ length: 300 }, () => MS.drawMission([], recent, { owns: () => true }).id).every((id) => !recent.includes(id)), `none of their last ${MS.RECENT} comes back`);
 
-      // ---- accounts: three the first time they're seen, kept in the file
       Date.now = () => now;
       const w = newWallet(path.join(dir, 'w1.json'));
       const v1 = w.view('ms-new');
@@ -4469,7 +4293,6 @@ function parcelsOf(c) {
         check(pOf(w2, 'dan', 'h-safe1') === 0.5 && w2.data.players.dan.money === dm, 'making it through is ½ of "Made It" (not done yet)');
       }
       {
-        // staff stepping in changes nothing now; only staff's 🚫 No rewards (by hand, silent) stops it counting
         const { g, room } = make(w2, ['eve', 'fay']);
         setM(w2, 'fay', ['h-breakers5', 'h-safe1', 'h-streak3']);
         stOf(w2, 'fay').active[2].p = 1;
@@ -4489,7 +4312,6 @@ function parcelsOf(c) {
         check(pOf(w2, 'fay', 'h-streak3') === 1, 'and a streak neither grows nor breaks');
       }
       {
-        // streaks: rounds in a row, only on their side; a staff-picked Verity counts
         setM(w2, 'gus', ['h-streak3', 'v-grabs8', 'h-revive1']);
         const play = (people, pick, fn) => { const r = make(w2, people, {}, pick); hunt(r.g); fn(r.g); return r; };
         play(['hal', 'gus'], null, (g) => g.end('time'));
@@ -4500,7 +4322,6 @@ function parcelsOf(c) {
         check(pOf(w2, 'gus', 'h-streak3') === 2, '2 in a row');
         play(['hal', 'gus', 'ivy'], null, (g) => { const h = g.hiders.get('gus'); g.eaten(g.vs[0], h, now); g.end('time'); });
         check(pOf(w2, 'gus', 'h-streak3') === 0, 'eaten: back to 0');
-        // staff picked Gus to play him: it counts as any round does
         const r4 = play(['hal', 'gus', 'ivy'], ['gus'], (g) => {
           const v = g.vs[0]; const ivy = g.hiders.get('ivy');
           const [x, z, yaw] = lane(g, 6); const f = fwd(yaw);
@@ -4570,7 +4391,6 @@ function parcelsOf(c) {
         r = swapOnce();
         check(r.ok, 'the next day, again');
       }
-      // ---- staff: the accounts list, reset, complete, give one
       {
         const ctx = { wallet: w2, staff: 'Sky' };
         const acc = Game.onStaffCommand('accounts', {}, ctx);
@@ -4593,7 +4413,6 @@ function parcelsOf(c) {
         r = Game.onStaffCommand('missionSet', { playerId: 'ben', mission: giveId, slot: 0 }, ctx);
         check(!r.ok, 'not one they already have');
       }
-      // ---- the wallet move (version 4): everyone's first three; nothing else changes; a backup first
       {
         const file = path.join(dir, 'move.json');
         const before = {
@@ -4630,7 +4449,6 @@ function parcelsOf(c) {
     }
     try { fs.rmSync(dir, { recursive: true, force: true }); } catch { /* (the OS cleans its temp folder) */ }
 
-    // ---- over the wire (the test server: its wallet is a temp file)
     if (process.env.MS_LOCAL) console.log('   (MS_LOCAL: the over-the-wire half skipped)');
     else {
       const ann = await client('MsAnn'); const ben = await client('MsBen');
@@ -4676,7 +4494,6 @@ function parcelsOf(c) {
         check(await waitFor(() => ben3.state && ben3.state.missions, 5000) && ben3.state.missions.list.find((x) => x.id === 'h-gear8').p === 1, 'back after a dropped connection: still 1/8 in the round\'s state');
         r = await ben3.req('wallet:get');
         check(r.ok && r.wallet.missions[GID].active.find((x) => x.id === 'h-gear8').p === 1, 'and on his account');
-        // staff step in: nothing changes, and nobody's told anything (No rewards is staff's own switch, silent)
         await staff('blackout');
         r = await boss.req('staff:room', { code, action: 'noRewards', params: { value: true } });
         check(r.ok, `staff turn on No rewards ("${r.message || r.error}")`);
@@ -4692,11 +4509,10 @@ function parcelsOf(c) {
       try {
         check(cal.state.role === 'hider' && cal.state.missions && cal.state.missions.half === 1, 'on your own with a bot Verity: the round counts half (his state says so)');
       } finally { await solo.close(); }
-      // staff: see, complete, reset; logged
       const acc = await staffCmd('accounts', {});
       const row = acc.ok && acc.accounts.find((a) => a.id === ben.id);
       check(row && row.missions && row.missions.list.some((x) => x.id === 'h-gear8' && x.p === 1), 'the staff panel sees Ben\'s missions and his 1/8');
-      const watch = await client('MsBen', ben.id); // (his tab: the wallet pushes)
+      const watch = await client('MsBen', ben.id);
       const reward = MS.rewardOf(MS.MISSION['h-gear8']);
       r = await staffCmd('missionDone', { playerId: ben.id, mission: 'h-gear8' });
       check(r.ok && await waitFor(() => watch.wallets.some((x) => x.why === 'mission' && x.earned === reward), 2000), `staff complete it: Ben is paid $${reward}, and his browser told (a mission toast)`);
@@ -5537,7 +5353,6 @@ function parcelsOf(c) {
     const eng = (f) => import(pathToFileURL(path.join(ROOT, 'public', 'games', 'runfromverity', 'engine', f)).href);
     const AT = await eng('attachments.js'); const TR = await eng('tree.js'); const G = await eng('guns.js');
     const GID = 'runfromverity';
-    // (every wallet here is a temp file of its own, in a folder made for this run: never data/wallets.json)
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'rfv-gs-'));
     const registry = { games: new Map([[GID, Game]]), get: (id) => (id === GID ? Game : null) };
     const made = [];
@@ -5551,7 +5366,6 @@ function parcelsOf(c) {
     let now = 1_898_000_000_000;
     try {
       const w = newWallet(path.join(dir, 'w.json'));
-      // (the server's handler for wallet:gunsmith, as the socket calls it)
       const gs = (id, action, params, staff = false) => {
         try { return Game.onGunsmith(action, { gun: '', slot: '', part: '', kit: null, ...params }, { wallet: w, playerId: id, staff, game: null }); } catch (e) { return { ok: false, error: e.message }; }
       };
@@ -5625,7 +5439,6 @@ function parcelsOf(c) {
       g.shoot(ann, { d: [0, 0, -1] }, now);
       const shot = rm.events.find((e) => e.type === 'shot');
       check(shot && shot.payload.sp === 1 && shot.payload.fl < 1, `the shot sounds suppressed in every browser, with a small flash (sp ${shot && shot.payload.sp}, flash ×${shot && shot.payload.fl})`);
-      // ---- the tree's old part buys: owned in the Gunsmith (wallet move version 5), no money either way
       const file = path.join(dir, 'old.json');
       const before = {
         versions: { [GID]: 4 }, migrations: [{ game: GID, version: 4, at: 1 }],
@@ -5655,7 +5468,6 @@ function parcelsOf(c) {
       newWallet(file);
       check(fs.readdirSync(dir).filter((f) => f.startsWith('old.backup-')).length === 1, 'started again: nothing more (no second backup)');
       Date.now = realNow;
-      // ---- over the wire (the test server: its own temp wallet file)
       if (!process.env.GS_LOCAL) {
         const gus = await client('Gus'); const gid = gus.id;
         const vee = await client('Vee');
@@ -6082,7 +5894,6 @@ function parcelsOf(c) {
         check(!cb, 'Cruelty never backs off');
       }
 
-      // ---- 11. the tree and the Gunsmith (a temp wallet file)
       {
         const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'rfv-fl-'));
         try {
@@ -6160,7 +5971,7 @@ function parcelsOf(c) {
     const realNow = Date.now; const realRandom = Math.random;
     let now = 1_901_000_000_000;
     Date.now = () => now;
-    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'rfv-ev-')); // (the temp wallet: never data/wallets.json)
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'rfv-ev-'));
     const wallet = new Wallet({ registry: { get: (id) => (id === 'runfromverity' ? Game : null) }, file: path.join(dir, 'w.json') });
     const make = (people, settings = {}, preview = undefined) => {
       const players = people.map((p) => (typeof p === 'string' ? { id: p, name: p[0].toUpperCase() + p.slice(1), isBot: false, connected: true } : p));
@@ -6362,7 +6173,7 @@ function parcelsOf(c) {
     const realNow = Date.now;
     let now = 1_903_000_000_000;
     Date.now = () => now;
-    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'rfv-zb-')); // (the temp wallet: never data/wallets.json)
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'rfv-zb-'));
     const wallet = new Wallet({ registry: { get: (id) => (id === GID ? Game : null) }, file: path.join(dir, 'w.json') });
     const bot = (id) => ({ id, name: id, isBot: true, botDifficulty: 'medium', connected: true });
     const make = (people, settings = {}, never = [], pick = null) => {
@@ -6506,7 +6317,6 @@ function parcelsOf(c) {
         fv.state = 'hunt'; now += 50; f.tick();
         check(!fv.disguise, 'Falsity looking like Ben drops it when Ben is a zombie');
       }
-      // ---- 8. both ways to win: results, ranking, pay (temp wallet)
       {
         const t = make(['ann', 'ben', 'cal', 'dan'], {}, ['ben']).g; hunt(t);
         t.eaten(t.vs[0], t.hiders.get('ben'), now); ticks(t, E.INFECT.fall + E.INFECT.rise + 200);
@@ -6622,7 +6432,7 @@ function parcelsOf(c) {
     const realNow = Date.now;
     let now = 1_902_000_000_000;
     Date.now = () => now;
-    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'rfv-ev2-')); // (the temp wallet: never data/wallets.json)
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'rfv-ev2-'));
     const wallet = new Wallet({ registry: { get: (id) => (id === 'runfromverity' ? Game : null) }, file: path.join(dir, 'w.json') });
     const make = (people, settings = {}) => {
       const players = people.map((p) => (typeof p === 'string' ? { id: p, name: p[0].toUpperCase() + p.slice(1), isBot: false, connected: true } : p));
@@ -6938,7 +6748,7 @@ function parcelsOf(c) {
     const realNow = Date.now;
     let now = 1_903_000_000_000;
     Date.now = () => now;
-    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'rfv-ev3-')); // (the temp wallet: never data/wallets.json)
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'rfv-ev3-'));
     const wallet = new Wallet({ registry: { get: (id) => (id === 'runfromverity' ? Game : null) }, file: path.join(dir, 'w.json') });
     const make = (people, settings = {}) => {
       const players = people.map((p) => (typeof p === 'string' ? { id: p, name: p[0].toUpperCase() + p.slice(1), isBot: false, connected: true } : p));
@@ -7519,7 +7329,6 @@ function parcelsOf(c) {
           const RY = y.room.results;
           check(y.g.finished && y.g.verityWon && RY && RY.winnerIds.includes(yt.id) && !RY.winnerIds.includes(yi[2].id), `only the turncoat left: it's over, and his (${RY && RY.summary.title})`);
         }
-        // ---- results and pay (a temp wallet): voted out, they lose and earn the hiders a bonus
         {
           const pp = ['ann', 'ben', 'cal', 'dot', 'eve', 'fay'];
           const { g: g2, room: r2 } = make(pp, { event: 'turncoat' });
@@ -7592,7 +7401,7 @@ function parcelsOf(c) {
     const realNow = Date.now;
     let now = 1_905_000_000_000;
     Date.now = () => now;
-    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'rfv-bv-')); // (the temp wallet: never data/wallets.json)
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'rfv-bv-'));
     const wallet = new Wallet({ registry: { get: (id) => (id === 'runfromverity' ? Game : null) }, file: path.join(dir, 'w.json') });
     const make = (people, settings = {}, w = null) => {
       const players = people.map((p) => (typeof p === 'string' ? { id: p, name: p[0].toUpperCase() + p.slice(1), isBot: false, connected: true } : p));
@@ -7626,7 +7435,6 @@ function parcelsOf(c) {
         const st = Game.meta.staffActions.find((a) => a.id === 'vtype'); const bt = Game.meta.settings.find((f) => f.key === 'botType');
         check(st.params[1].options.some((o) => o.value === 'baby') && bt.options.some((o) => o.value === 'baby'), 'staff can make someone him; the room can pick him for its bots');
       }
-      // ---- buying and picking him (a temp wallet)
       {
         const id = 'rfv-test-baby';
         wallet.setMoney(id, 2500);
@@ -7733,7 +7541,7 @@ function parcelsOf(c) {
     const realNow = Date.now;
     let now = 1_904_000_000_000;
     Date.now = () => now;
-    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'rfv-co-')); // (the temp wallet: never data/wallets.json)
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'rfv-co-'));
     const wallet = new Wallet({ registry: { get: (id) => (id === 'runfromverity' ? Game : null) }, file: path.join(dir, 'w.json') });
     const make = (people, settings = {}) => {
       const players = people.map((p) => (typeof p === 'string' ? { id: p, name: p[0].toUpperCase() + p.slice(1), isBot: false, connected: true } : p));
@@ -7914,7 +7722,7 @@ function parcelsOf(c) {
     const realNow = Date.now;
     let now = 1_905_000_000_000;
     Date.now = () => now;
-    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'rfv-wz-')); // (the temp wallet: never data/wallets.json)
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'rfv-wz-'));
     const wallet = new Wallet({ registry: { get: (id) => (id === 'runfromverity' ? Game : null) }, file: path.join(dir, 'w.json') });
     const make = (people, settings = {}) => {
       const players = people.map((p) => (typeof p === 'string' ? { id: p, name: p[0].toUpperCase() + p.slice(1), isBot: false, connected: true } : p));
@@ -8181,7 +7989,7 @@ function parcelsOf(c) {
     const realNow = Date.now;
     let now = 1_906_000_000_000;
     Date.now = () => now;
-    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'rfv-bi-')); // (the temp wallet: never data/wallets.json)
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'rfv-bi-'));
     const wallet = new Wallet({ registry: { get: (id) => (id === 'runfromverity' ? Game : null) }, file: path.join(dir, 'w.json') });
     const SKY = { id: 'sky', name: 'Sky' };
     const person = (id) => ({ id, name: id[0].toUpperCase() + id.slice(1), isBot: false, connected: true });
@@ -8281,7 +8089,6 @@ function parcelsOf(c) {
         check(bring(g, 'dan').ok, 'as a player: fine');
         wallet.setForced('dan', 'runfromverity', 'never', null);
       }
-      // ---- no farming: bring someone back and let him eat them, again and again (temp wallet)
       {
         const base = make(['ann', 'ben', 'cal']); hunt(base.g);
         base.g.eaten(base.g.vs[0], base.g.hiders.get('ben'), now);
@@ -8437,7 +8244,6 @@ function parcelsOf(c) {
         const R = g.room.results;
         check(R.ranking.filter((x) => x.playerId === 'ben').length === 1, 'the end: Ben has one row');
       }
-      // ---- the staff meta: the two actions, in the ⋯ menu too
       {
         const A = Game.meta.staffActions.filter((a) => a.id === 'bringPlayer' || a.id === 'bringVerity');
         check(A.length === 2 && A.every((a) => a.playerMenu && a.params[0].type === 'out'), 'two staff actions (game actions and the ⋯ menu), with the "who isn\'t playing" list');

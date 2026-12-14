@@ -1,12 +1,6 @@
 #!/usr/bin/env node
 'use strict';
 
-/**
- * Granny server test: round start, doors/locks/lights, pages → exit, Granny freezing while watched,
- * getting up when nobody looks, catching, escaping, staff actions, "eyes off" not counting as watching, hiding.
- * Start a server first (URL / STAFF_KEY env to override), then: node scripts/granny-test.js
- */
-
 const fs = require('fs');
 const path = require('path');
 const { pathToFileURL } = require('url');
@@ -161,7 +155,6 @@ function moveLooking(c, pos, at, flash = true, away = false) {
   assert(ann.room.status === 'results' && ann.room.results.winnerIds.length === 0, `round over: "${ann.room.results.summary.title}"`);
   assert(/Caught at/.test(ann.room.results.ranking[0].detail), `results: ${ann.room.results.ranking[0].detail}`);
 
-  // ---- round 2: escape through the front door (+ staff actions)
   ann.socket.emit('room:backToLobby');
   await sleep(300);
   ann.socket.emit('room:settings', { pages: 1, wakeAfter: 600 });

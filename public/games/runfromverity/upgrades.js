@@ -1,20 +1,3 @@
-// Run from Verity — Upgrade Development: the tree screen (every node is in engine/tree.js). A full-screen overlay with
-// one canvas: you start in the middle, and the three branches (🔫 guns, 🫥 Veritys, ✨ abilities) split out in every
-// direction. Drag to pan, scroll or pinch to zoom. The tree leans toward your cursor and the nodes near it grow (a
-// lens), it drifts slowly when you leave it alone, and the paths you've bought glow with light running along them.
-// Click (tap) a node for what it is: a locked one shows only its name; one you own or can buy next shows what it does,
-// its numbers before → after, and a buy button (the server checks every purchase: core/Wallet.js). A little burst
-// when you buy one. It's also where you pick what you bring (prompt 17: the only place, for now): a gun, an ability or
-// a Verity you own has a button on its card to use it, and what you're using has a gold ring on the tree and a chip at
-// the top (click one to go to it).
-//
-// Opened from the room lobby (lobby.js) and the start screen (hud.js). openTree({ focus, round }) → the screen (one at a
-// time). round (from a round's start screen): { current(kind), pick(kind, id), later(kind) }: what you have this round,
-// how picking one tells the game, and whether it's only for next round now (kind: 'gun' | 'type' | 'gear').
-//
-// Smooth on a slow laptop: the layout is worked out once when it opens; each frame is a few transforms per node, one
-// pass of lines and sprites (icons and glows drawn into small canvases once), no DOM layout, no canvas shadows.
-
 import { h, toast } from '/js/core/ui.js';
 import { touchNow } from './touchtext.js';
 import { net, store } from '/js/core/net.js';
@@ -54,7 +37,6 @@ const kindOf = (n) => (n.id === 'core' ? 'core' : n.parents[0] === 'core' ? 'hub
 const BR = { ...BRANCHES, ...SEASON_BRANCHES }; // (a season's branch too: winter's, while it's on)
 const seasonId = () => (store.state.season && store.state.season.id) || null; // (the site's, live: js/core/season.js)
 const money = (n) => `$${Number(n || 0).toLocaleString()}`;
-// what you bring: each kind of item, its slot in the wallet, what you have with nothing picked, and its words
 const SLOTS = {
   gun: { key: GID, def: 'carbine', icon: '🔫', use: 'Use this', on: '✓ In your hands', next: 'Bring it next round', toast: (n) => `${n.icon} You'll bring the ${n.name}.` },
   gear: { key: `${GID}:ability`, def: DEFAULT_GEAR, icon: '⭐', use: 'Bring this', on: '✓ You bring this', next: 'Bring it next round', toast: (n) => `${n.icon} You'll bring ${n.name}.` },
@@ -115,7 +97,6 @@ class TreeScreen {
     }
   }
 
-  // ------------------------------------------------------------ the wallet
   wallet() { return store.state.wallet || { money: 0, owned: {}, equip: {}, staff: false }; }
   ownedList() { const w = this.wallet(); return (w.owned && w.owned[GID]) || []; }
   owns(id) { const w = this.wallet(); return Boolean(w.staff) || isFree(id) || this.ownedList().includes(id); }
@@ -138,13 +119,12 @@ class TreeScreen {
     return id && (kind === 'gun' ? GUNS[id] : kind === 'type' ? VTYPES[id] : GEAR[id]) ? id : S.def;
   }
   inUse(id) { const n = anyNode(id); return Boolean(n && n.item) && this.using(n.item.kind) === id; }
-  /** Pick it (one you own): in a round, the round's way (it hands it over while you can still swap); otherwise the wallet. */
   async use(kind, id) {
     if (this.busy) return;
     this.busy = true; this.renderCard();
     try {
       const r = this.opts.round;
-      if (r && r.pick && kind !== 'hat') await r.pick(kind, id); // (a hat: the wallet's, straight away, in a round too: season.js)
+      if (r && r.pick && kind !== 'hat') await r.pick(kind, id);
       else {
         const res = await net.request('wallet:equip', { gameId: GID, item: id });
         if (!res.ok) { this.say(res.error || "Couldn't pick that.", 'error'); return; }
@@ -154,7 +134,6 @@ class TreeScreen {
     } finally { this.busy = false; this.renderCard(); this.renderTop(); }
   }
 
-  /** Staff-only nodes only for staff, or whoever has one. */
   visible(n) { return !n.staffOnly || this.wallet().staff || this.ownedList().includes(n.id); }
 
   // ------------------------------------------------------------ the page
@@ -559,7 +538,6 @@ class TreeScreen {
   // ------------------------------------------------------------ every frame
   frame(now) {
     if (!this.root.isConnected) { this.close(); return; }
-    // in a round, the game says what you've got after the wallet does (a swap): look twice a second, redraw if it moved
     if (this.opts.round && !(now < this.usingAt)) {
       this.usingAt = now + 500;
       const u = `${this.using('gun')}|${this.using('gear')}|${this.using('type')}`;

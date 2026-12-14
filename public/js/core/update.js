@@ -1,11 +1,6 @@
-// Push updates (server/core/Updater.js). The page reloads itself when the server comes back on another version and says
-// "Updating…" while it restarts; updatePanel() is the home page's "Check for updates" / "Push update" buttons (only
-// for the server's own computer and staff: the server decides, and checks again on every press).
-
 import { net, store } from './net.js';
 import { h, clear, toast, modal } from './ui.js';
 
-// the version this page's files came from (in index.html); a page without it takes the first one it hears
 let mine = document.querySelector('meta[name="bullis-version"]')?.content || null;
 const RELOADED = 'bullis.updated';
 let overlay = null;
@@ -30,13 +25,11 @@ function hideUpdating() {
 const remembered = () => { try { return JSON.parse(sessionStorage.getItem(RELOADED)); } catch { return null; } };
 
 function reload(version) {
-  // (never round and round: the same switch only once a minute)
   const key = `${mine}>${version}`;
   const last = remembered();
   if (last && last.key === key && Date.now() - last.at < 60_000) { hideUpdating(); return; }
   showUpdating();
-  try { sessionStorage.setItem(RELOADED, JSON.stringify({ key, at: Date.now(), say: true })); } catch { /* fine */ }
-  // (a room doesn't live through a restart: back to the front page)
+  try { sessionStorage.setItem(RELOADED, JSON.stringify({ key, at: Date.now(), say: true })); } catch {}
   if (location.pathname.startsWith('/room/')) location.replace('/'); else location.reload();
 }
 
@@ -52,12 +45,56 @@ net.on('update:version', async ({ version } = {}) => {
   if (!mine) mine = version;
   if (version && version !== mine) { reload(version); return; }
   if (!overlay) return;
-  // (back on the same version: the update didn't go in)
   hideUpdating();
   const s = await net.request('update:status');
   toast((s.ok && (s.note || s.message)) || 'The server is back.', 'info', 6000);
 });
 net.on('update:restarting', showUpdating);
+
+let banner = null;
+export function showLock({ locked, message } = {}) {
+  if (!locked) { banner?.remove(); banner = null; return; }
+  if (!banner) {
+    banner = h('div.lock-banner', { role: 'alert' });
+    document.body.prepend(banner);
+  }
+  banner.textContent = `🔒 ${message}`;
+}
+net.on('server:hello', (hello) => showLock(hello.lock));
+
+async function lockVersions(button) {
+  const label = button.textContent;
+  button.disabled = true;
+  button.textContent = 'Checking…';
+  const res = await net.request('update:lockPreview', {}, 180_000);
+  button.disabled = false;
+  button.textContent = label;
+  if (!res.ok) { modal({ title: 'Not locked', body: h('p', res.error), actions: [{ label: 'OK' }] }); return; }
+  modal({
+    title: res.resume ? 'Finish the lock?' : 'Lock?',
+    body: h('div', res.resume
+      ? h('p', 'A lock was started and didn\'t finish. This carries on from where it stopped.')
+      : [
+        h('p', 'Every other server has to be on the current code from now on. One that\'s older, or has changed files, or can\'t check, loses accounts, staff and leaderboards until it updates. Guests can still play there.'),
+        h('p.muted', 'The shared accounts are saved to a backup file here, scrambled with a new code, and that code is pushed to GitHub. Signing in here keeps working. It takes up to a minute.'),
+      ]),
+    actions: [
+      { label: 'Cancel', class: 'btn-ghost' },
+      {
+        label: res.resume ? 'Finish lock' : 'Lock',
+        class: 'btn-primary',
+        onClick: async () => {
+          toast('Locking… this can take a minute.', 'info', 8000);
+          const r = await net.request('update:lock', { token: res.token }, 600_000);
+          if (r.ok) {
+            toast(`🔒 Locked.${r.lost ? ` ${r.lost} unreadable account(s) are only in the backup.` : ''}`, 'success', 8000);
+          } else modal({ title: 'Not locked', body: h('p', r.error), actions: [{ label: 'OK' }] });
+          net.request('update:status').then((s) => { if (s.ok) window.dispatchEvent(new CustomEvent('bullis:update-status', { detail: s })); });
+        },
+      },
+    ],
+  });
+}
 
 const LABEL = { A: 'new', M: 'changed', D: 'removed' };
 
@@ -90,15 +127,15 @@ async function pushUpdate(button) {
   });
 }
 
-/** The home page's update bar. Empty and hidden for everyone the server says no to. */
 export function updatePanel(cleanups) {
-  const el = h('section.update-bar', { hidden: true }); // (not a .card: winter hangs snow and holly on those)
+  const el = h('section.update-bar', { hidden: true });
   let s = null;
   const render = () => {
     el.hidden = !(s && s.ok);
     if (el.hidden) return;
     clear(el);
     const push = h('button.btn.btn-sm.btn-primary', { onclick: () => pushUpdate(push) }, '⬆️ Push update');
+    const lock = h('button.btn.btn-sm', { onclick: () => lockVersions(lock) }, s.lockPending ? '🔒 Finish lock' : '🔒 Lock');
     const check = h('button.btn.btn-sm', {
       onclick: async () => {
         check.disabled = true;
@@ -115,10 +152,12 @@ export function updatePanel(cleanups) {
       s.role === 'publisher' ? 'This computer pushes updates.' : null,
       s.pushHint,
     ].filter(Boolean).join(' · ');
-    // (the DOM's own append writes out a false as text)
-    el.append(...[h('div.grow.update-text', what), s.state !== 'off' && check, s.canPush && push].filter(Boolean));
+    el.append(...[h('div.grow.update-text', what), s.state !== 'off' && check, s.canPush && push, s.canLock && lock].filter(Boolean));
   };
   const load = async () => { s = await net.request('update:status'); render(); };
+  const after = (e) => { s = e.detail; render(); };
+  window.addEventListener('bullis:update-status', after);
+  cleanups.push(() => window.removeEventListener('bullis:update-status', after));
   cleanups.push(net.on('update:status', (v) => { s = v; render(); }), store.on('auth', load), store.on('identifiedAt', load));
   load();
   return el;

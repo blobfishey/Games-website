@@ -190,7 +190,6 @@ export default {
       if (ps.alive) {
         const slots = Math.max(state.maxLives, Math.ceil(ps.lives));
         if (slots > 8) {
-          // Staff can hand out absurd amounts of hearts — show a counter instead of a wall.
           s.hearts.append(h('span.wb-heart', { html: HEART_SVG }), h('b.wb-heart-count', `×${Math.round(ps.lives * 100) / 100}`));
         } else {
           for (let i = 0; i < slots; i++) {
@@ -471,7 +470,6 @@ export default {
               setBubble(p.playerId, p.text, Boolean(p.big));
               ctx.sound.play('key');
             } else if (state.autopilot) {
-              // Autopilot is typing for me — mirror it in my own box.
               input.value = p.text;
               fitInput();
               setBubble(me, p.text, Boolean(p.big));

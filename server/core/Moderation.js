@@ -4,17 +4,16 @@ const fs = require('fs');
 const path = require('path');
 
 const DATA_DIR = path.join(__dirname, '..', '..', 'data');
-// (BULLIS_BANS_FILE / BULLIS_STAFF_LOG: tests keep out of the real ones)
 const BANS_FILE = process.env.BULLIS_BANS_FILE || path.join(DATA_DIR, 'bans.json');
 const LOG_FILE = process.env.BULLIS_STAFF_LOG || path.join(DATA_DIR, 'staff-log.jsonl');
 const LOG_MEMORY = 300;
 
-/** Bans (persisted), chat mutes (in memory) and the staff audit log. */
 class Moderation {
   constructor() {
     this.bans = [];
-    this.mutes = new Map(); // playerId -> until
+    this.mutes = new Map();
     this.log = [];
+    this.marks = false;
     try {
       if (fs.existsSync(BANS_FILE)) this.bans = JSON.parse(fs.readFileSync(BANS_FILE, 'utf8'));
     } catch { this.bans = []; }
@@ -31,10 +30,6 @@ class Moderation {
     fs.writeFileSync(BANS_FILE, JSON.stringify(this.bans, null, 2));
   }
 
-  /**
-   * @returns ban record or null. browserId: the id their browser has (signed in to an account, playerId is the
-   * account's): a ban also covers the browsers they were on when banned (`alts`), so signing out doesn't get round it.
-   */
   banFor(playerId, email, browserId = null) {
     const now = Date.now();
     return this.bans.find((b) => (!b.until || b.until > now)
@@ -69,7 +64,6 @@ class Moderation {
     this.mutes.set(playerId, Date.now() + minutes * 60_000);
   }
 
-  /** A mute moves with them (into the account they just made). */
   moveMute(from, to) {
     const until = this.mutes.get(from);
     if (!until) return;
@@ -95,13 +89,16 @@ class Moderation {
     return [...this.mutes].filter(([, u]) => u > Date.now()).map(([playerId, until]) => ({ playerId, until }));
   }
 
-  /** Append to the audit log. */
-  record(by, action, detail = '') {
-    const entry = { t: Date.now(), by, action, detail };
+  record(by, action, detail = '', extra = null) {
+    const entry = { t: Date.now(), by, action, detail, ...extra };
     this.log.push(entry);
     if (this.log.length > LOG_MEMORY) this.log.shift();
     fs.appendFile(LOG_FILE, `${JSON.stringify(entry)}\n`, () => {});
     return entry;
+  }
+
+  blocked(by, action) {
+    return this.record(by, action, '', this.marks ? { blocked: true } : null);
   }
 }
 

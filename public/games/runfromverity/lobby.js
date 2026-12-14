@@ -22,11 +22,6 @@ sound.define('rvMission', (tone) => {
   for (let k = 0; k < 10; k++) tone({ freq: 2400 + (k % 3) * 300, type: 'square', dur: 0.04, gain: 0.03, delay: 0.4 + k * 0.1 });
 });
 
-/**
- * 🎯 Your missions, on the lobby's panel: the three (what to do, how far along, the reward), a free swap a day, and a
- * celebration for any finished as a round ended (the wallet's `fresh`: the money counting up, a chime, confetti; then
- * the server's told it's been seen). The server counts and pays (server/games/runfromverity/missions.js).
- */
 function missionsCard({ net, store, ui, gameId }) {
   const h = ui.h;
   const el = h('div.rv-missions');

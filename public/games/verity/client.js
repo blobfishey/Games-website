@@ -1148,12 +1148,6 @@ class VerityGame {
     if (document.pointerLockElement) document.exitPointerLock();
   }
 
-  /**
-   * The jump scare. A white flash and the room drops away: there's only him, his face right in yours with the jaw
-   * hanging open, shaking and pushing closer while the scream tears; then he goes for you and it cuts to black.
-   * Placed off the camera every frame, so nothing (a wall, the closet door you were behind) can be in the way.
-   * real=false: a staff prank (no dying).
-   */
   jumpScare(real) {
     if (this.dying) return;
     const mild = this.state && this.state.jumpscares === 'mild';

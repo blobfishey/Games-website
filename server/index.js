@@ -1,6 +1,5 @@
 'use strict';
 
-// (first: from here on, Ctrl+C and friends save what's waiting before the server goes)
 const Shutdown = require('./core/Shutdown');
 Shutdown.listen();
 
@@ -21,6 +20,8 @@ const Tunnel = require('./core/Tunnel');
 const Parkour = require('./core/Parkour');
 const Advent = require('./core/Advent');
 const CloudSync = require('./core/CloudSync');
+const Lock = require('./core/Lock');
+const LockAction = require('./core/LockAction');
 const Updater = require('./core/Updater');
 const { setupNetwork, logVisitor } = require('./core/Network');
 const QRCode = require('qrcode');
@@ -42,16 +43,14 @@ async function main() {
 
   const network = await setupNetwork(PORT);
   const { lanOrigin } = network;
-  const auth = new Auth();
+  const lock = new Lock();
+  const auth = new Auth({ port: PORT, lock });
   const accounts = new Accounts(auth);
   const moderation = new Moderation();
-  const manager = new RoomManager({ io, registry, stats, wallet, auth, accounts, moderation, lanOrigin, network });
+  const manager = new RoomManager({ io, registry, stats, wallet, auth, accounts, moderation, lanOrigin, network, lock });
   wallet.attach(io, manager);
-  // 🧗 parkour practice (Run from Verity): its quick subservers, on these same sockets (core/Parkour.js)
   manager.parkour = await new Parkour({ io, manager, wallet }).init();
-  // 🎄 the Christmas advent calendar (December 14–31): its doors and gifts (core/Advent.js, core/advent-gifts.js)
   (await new Advent({ wallet }).init()).attach(io, manager);
-  // the internet link (optional, through ngrok): for devices that can't reach this computer over the Wi-Fi
   const tunnel = new Tunnel(PORT, (t) => {
     network.publicOrigin = t.state === 'on' ? t.url : null;
     network.tunnel = t.info();
@@ -62,13 +61,18 @@ async function main() {
   });
   network.tunnel = tunnel.info();
   const staff = new Staff({ io, manager, auth, moderation, registry, stats, tunnel });
-  // cloud-linked accounts, if data/cloud.json is there: the same accounts on every server with the key (core/CloudSync.js)
-  const { cloud, line: cloudLine } = CloudSync.create({ accounts, wallet, stats, parkour: manager.parkour, registry });
+  const { cloud, line: cloudLine } = CloudSync.create({ accounts, wallet, stats, parkour: manager.parkour, registry }, process.env, lock);
   if (cloud) { manager.cloud = cloud; cloud.wire({ manager, wallet, staff }); }
+  lock.setStores([accounts, wallet, stats, manager.parkour]);
+  lock.join = async () => {
+    if (cloud) return cloud.join();
+    if (lock.code) throw new Error('No cloud accounts to load.');
+    return null;
+  };
+  const locker = cloud ? new LockAction({ lock, cloud, auth }) : null;
 
   Shutdown.saves({ wallet, stats, manager, cloud });
-  // push updates (core/Updater.js): this server's version, the update buttons, and auto-update under `npm start`
-  const updater = new Updater({ io, auth, port: PORT, tunnel });
+  const updater = new Updater({ io, auth, port: PORT, tunnel, lock, locker });
   const shell = updater.shell(PUBLIC_DIR);
 
   app.disable('x-powered-by');
@@ -79,14 +83,11 @@ async function main() {
     next();
   });
   app.get(['/', '/index.html'], shell);
-  // (the browser checks every file with the server before using its copy, so a reload never mixes old and new code)
   app.use(express.static(PUBLIC_DIR, { extensions: ['html'] }));
-  // 3D engine for games like Bullis Craft, served locally so it works on locked-down networks.
   app.use('/vendor/three', express.static(path.join(__dirname, '..', 'node_modules', 'three', 'build')));
 
   app.get('/api/games', (_req, res) => res.json(registry.list()));
   app.get('/api/rooms', (_req, res) => res.json(manager.publicRooms()));
-  // QR code (SVG) for invite links — only for links that point at this server.
   app.get('/api/qr', async (req, res) => {
     const text = String(req.query.text || '');
     const allowed = [lanOrigin, network.mdnsOrigin, network.publicOrigin, `http://localhost:${PORT}`].filter(Boolean);
@@ -94,25 +95,23 @@ async function main() {
     const svg = await QRCode.toString(text, { type: 'svg', margin: 1, color: { dark: '#0d0e1f', light: '#ffffff' } });
     res.type('image/svg+xml').set('Cache-Control', 'max-age=3600').send(svg);
   });
-  // (a tiny reply for the lag check: a round trip that doesn't wait behind the game's own updates: core/Lag.js)
   app.get('/api/lag/echo', (_req, res) => res.set('Cache-Control', 'no-store').status(204).end());
   app.get('/api/health', (_req, res) => res.json({ ok: true, ...manager.serverStats() }));
-  // How to reach this server (the same info every browser gets), plus whether the internet link is on, starting,
-  // off or failed. The Dock launcher (launcher/) reads it to open the internet link.
   app.get('/api/network', (_req, res) => res.json({ ...manager.publicNetwork(), tunnelState: tunnel.state }));
 
-  // Single-page app: every other route serves the shell (e.g. /room/ABCD).
   app.get('*', shell);
 
-  // (its own exit code: the launcher mustn't take a port that's in use for a broken update)
   server.on('error', (err) => {
     if (err.code !== 'EADDRINUSE') throw err;
     console.error(`\n❌ Port ${PORT} is already in use: is Bullis Games already running?\n`);
     process.exit(76);
   });
+  await lock.start();
+  lock.onChange((locked, why) => { if (locked && why === 'update') setTimeout(() => updater.check(), 500); });
   server.listen(PORT, HOST, () => {
     if (process.send) process.send({ type: 'ready' });
     updater.start();
+    if (lock.locked) console.log(`   🔒 Update required (no accounts or staff here): ${lock.explain()}`);
     console.log(`\n✅ Bullis Games running at http://localhost:${PORT}`);
     if (network.shortUrl) console.log(`   📶 Coworkers on the Wi-Fi can type: ${network.shortUrl}   (or ${lanOrigin})`);
     else if (lanOrigin) console.log(`   📶 Coworkers on the Wi-Fi can join at ${lanOrigin}`);
@@ -123,6 +122,7 @@ async function main() {
     console.log(auth.staffKeyHashed
       ? '   🛡️  Staff key: set (stored only as a hash)'
       : `   🛡️  Staff key: ${auth.staffKey}  (also in data/staff-key.txt — keep it secret)`);
+    if (auth.owner) console.log(`   👑 Owner's computer: staff powers work from http://localhost:${PORT} here.`);
     console.log(process.env.BULLIS_TUNNEL === '1'
       ? '   🌍 Starting the internet link…'
       : '   🌍 Someone can\'t get in over the Wi-Fi? Start an internet link: npm run share (or the staff panel → Settings).');

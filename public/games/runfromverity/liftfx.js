@@ -167,7 +167,7 @@ export const LiftFxMixin = {
   onPart(p) {
     const P = this.liftParts || (this.liftParts = { need: [], fitted: [] });
     if (p.fitted && !P.fitted.includes(p.fitted)) P.fitted.push(p.fitted);
-    if (p.fitted == null) P.fitted = P.need.slice(); // (staff fixed it)
+    if (p.fitted == null) P.fitted = P.need.slice();
     if (this.level.lift) this.level.lift.setParts(P.need, P.fitted);
     const lf = this.map.lift; const at = lf ? [lf.cx, 1.4, lf.cz] : null;
     if (this.audio && at && p.fitted) this.audio.partFit(at, this.inCarNow() ? 0 : this.muffle(at));

@@ -255,7 +255,6 @@ const PartsMixin = {
     return true;
   },
 
-  /** Staff: fix it now (the doors pried, every part in). */
   fixLift(now) {
     if (!this.repair || this.exitOpen) return false;
     if (this.lift && this.lift.jammed) this.pried(now, []);

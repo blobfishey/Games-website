@@ -1,13 +1,3 @@
-// Run from Verity — the Verity types in the browser (mixed into the game class: `this` is the game; what each one does
-// is the server's: server/games/runfromverity/index.js, and engine/vtypes.js). How each of them looks: his skin, his
-// eyes and his ball in the type's colour, and its mark (Lovity's hearts, Falsity's white half-mask, Cruelty's spines
-// and red eyes, Obesity all black, with a wide body, thick arms and legs and a hanging belly, the Lord's gold crown and gold eyes), every
-// mark built on every body up front (a staff change mid-round just shows another). And what they do, as everyone sees
-// it: Lovity's missed bullets turning into little hearts in the air; Falsity, disguised, as the rest of him see him
-// (exactly as the hiders do: one of them); Obesity's jump (a crouch, up, and down: the walls round him coming down, a
-// shockwave across the floor) and his swallow (client.js: no chewing); the walls coming down round the Lord; and the
-// Lord's 25 copies (a few bodies, given to the nearest of them: his true form, or his ball, whichever he is right now).
-
 import * as M from './engine/maze.js';
 import { VTYPES, typeOf } from './engine/vtypes.js';
 import { makeHider } from './engine/figures.js';

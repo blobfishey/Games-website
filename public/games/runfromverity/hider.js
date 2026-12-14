@@ -117,7 +117,6 @@ export const HiderMixin = {
     return this.gunUps[id] || (this.gunUps[id] = gunWith(gunOf(id), ups));
   },
 
-  /** Your gun changed (picked in the tree while you hide, the roulette, or staff handed you one). */
   onMyGun(id) {
     if (id === this.gunId) return;
     const first = this.gunId == null;

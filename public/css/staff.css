@@ -1,6 +1,3 @@
-/* ==========================================================================
-   Staff panel + in-room staff drawer
-   ========================================================================== */
 
 .staff-layout { display: grid; grid-template-columns: 220px minmax(0, 1fr); gap: 20px; max-width: 1400px; margin: 0 auto; padding: 20px 24px 60px; }
 .staff-nav { display: flex; flex-direction: column; gap: 4px; position: sticky; top: 80px; align-self: start; }
@@ -44,7 +41,6 @@
 .staff-log-row b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .staff-key { font-family: ui-monospace, monospace, "Noto Color Emoji"; font-size: 15px; padding: 8px 12px; border-radius: 10px; background: var(--bg-2); border: 1px solid var(--border-strong); user-select: all; }
 
-/* troll zone */
 .fx-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(118px, 1fr)); gap: 8px; }
 .fx-grid.sounds { margin-top: 8px; }
 .fx-btn {
@@ -61,7 +57,6 @@
 .fx-panel.compact .fx-icon { font-size: 20px; }
 .fx-panel input[type=range] { width: 110px; }
 
-/* in-room drawer */
 .staff-drawer {
   position: fixed; z-index: 70; top: 72px; right: 14px; bottom: 14px; width: min(420px, calc(100vw - 28px));
   overflow-y: auto; padding: 16px; border-radius: var(--radius-lg);
@@ -73,7 +68,6 @@
 .staff-drawer-head { display: flex; align-items: center; justify-content: space-between; }
 @keyframes drawer-in { from { transform: translateX(40px); opacity: 0; } to { transform: none; opacity: 1; } }
 
-/* word bomb dictionary tools */
 .wb-staff-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
 .wb-staff-section { margin-bottom: 18px; }
 .wb-staff-section h4 { margin: 0 0 6px; font-size: 16px; }
@@ -98,7 +92,6 @@
   .staff-log-row span:last-child { grid-column: 1 / -1; }
 }
 
-/* staff: settings without limits + autopilot */
 .staff-hint { margin-bottom: 12px; color: var(--orange); font-weight: 700; }
 .stepper.unbounded { border-color: rgba(255, 159, 67, 0.5); }
 .staff-live-settings { margin-top: 14px; }

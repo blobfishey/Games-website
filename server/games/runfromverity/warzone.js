@@ -1,37 +1,5 @@
 'use strict';
 
-/**
- * Run from Verity — Warzone, on the server (mixed into the game: `this` is the game; the catalog and its numbers:
- * engine/events.js EVENTS.warzone, WAR). Team against team, with no exit:
- *
- *   The pools (this.war.lives { h, v }): each side shares this.war.max respawns (E.warPool: 3 for everyone in the
- *   round as it starts, people and bots, both sides, to the nearest 5, at least 5; then three fifths of that,
- *   rounded up; later joiners don't change it). Anyone going down (a hider caught, one of
- *   him put down) costs their side one and is back WAR.respawn later, away from the other side, with WAR.protect of
- *   protection (a hider's: invulnUntil, ended by attacking; his: rageUntil, ended by grabbing or an ability). Going
- *   down with none left: out for good (warOut). A side with nobody standing (alive, or counting down to a respawn)
- *   loses (end 'war-h': his side's out; 'war-v': theirs). At the end of WAR.ms the side with more respawns left wins;
- *   the same number is a draw (nobody wins).
- *   A hider down: status 'dead' (backAt: when they're back; warOut: never), from one touch of him (tryGrab), Obesity
- *   landing on them (eaten), or the nuke. No brains, no grab, no bleeding out: nothing to bring back.
- *   One of him down: knockDown as usual (COLLAPSE_MS on the floor, then the vents: his three to pick from), but back
- *   at WAR.respawn (index.js knockDown), or out for good (a far-off backAt: never Infinity, it goes in JSON).
- *   The level: pitch dark, WAR.breakers breakers, each lighting its whole part (M.powered zones); he can't switch them
- *   off (no sabotage); all on opens nothing. Ammo: crates (ammo items, `crate`), WAR.crates of them at once, each
- *   replaced WAR.again after it's gone (dropping from the ceiling somewhere else: the 'drop' event, quiet); better guns
- *   lying about, each replaced WAR.gunAgain after it's taken. Everyone (re)spawns with the carbine, WAR.start rounds.
- *   The nuke vault: always on (catalog vault 'always'), at most WAR.switches switches and WAR.need hands on the
- *   button, once a round; the blast (warNuke) takes WAR.nuke respawns off his side and knocks every one of him down
- *   (no extra cost: they come back if there are respawns left); anyone of them near him goes down as usual.
- *   Pay (warEnd): base, each takedown (up to WAR.pay.kills), winning, pressing the button: never through the respawns.
- *
- * Hooks from ./events.js: eventSetup → warSetup, eventWorld → warWorld, updateEvent → warUpdate, eventAnnounce,
- * eventCheckEnd → warCheck, eventDown → warDown, eventState → warSnap. From index.js: tryGrab and eaten (warDie),
- * knockDown (backAt), nukeBoom (warNuke), end (warEnd), tick (no 'final' minute, no end at the nuke), hiderAction
- * (attacking ends protection), verityAction (the same for him; no sabotage), breakerDone (no exit), staff revive.
- * Bots: bots.js (hunting-style: after him, restocking; the vault on their own: botsNuke), sabotageTarget none.
- */
-
 const round2 = (n) => Math.round(n * 100) / 100;
 const clock = (ms) => { const t = Math.max(0, Math.round(ms / 1000)); return `${Math.floor(t / 60)}:${String(t % 60).padStart(2, '0')}`; };
 const pick = (a) => a[Math.floor(Math.random() * a.length)];
@@ -296,7 +264,7 @@ const WarzoneMixin = {
   warEnd(reason) {
     if (this.finished) return;
     const now = Date.now(); const S = this.war; const W = this.E.WAR; const P = W.pay;
-    const all = [...this.hiders.values()].filter((h) => this.player(h.id) && h.status !== 'verity'); // ('verity': staff brought them in as one of him: their row is his (./bringin.js))
+    const all = [...this.hiders.values()].filter((h) => this.player(h.id) && h.status !== 'verity');
     const played = this.vs.filter((v) => v.id && this.player(v.id) && !v.left);
     const side = reason === 'war-h' ? 'h' : reason === 'war-v' ? 'v' : S.lives.h > S.lives.v ? 'h' : S.lives.v > S.lives.h ? 'v' : null;
     const kOf = (h) => h.stats.knockdowns || 0;
@@ -323,7 +291,7 @@ const WarzoneMixin = {
     if (this.nuke && this.nuke.done) highlights.push({ icon: '☢️', label: 'Pressed the button', value: `−${S.nuked} for him`, playerId: this.nuke.by });
     const playerStats = {};
     for (const h of all) playerStats[h.id] = { knockdowns: Math.min(kOf(h), W.keep), revives: 0, escapes: 0, survived: 0 };
-    for (const v of played) playerStats[v.id] = { ...(playerStats[v.id] || {}), brains: Math.min(this.paidK(v), W.keep) }; // (paidK: not the ones staff brought back in: ./bringin.js)
+    for (const v of played) playerStats[v.id] = { ...(playerStats[v.id] || {}), brains: Math.min(this.paidK(v), W.keep) };
     const playerMoney = {};
     for (const h of all) if (!h.bot) playerMoney[h.id] = P.base + Math.min(kOf(h), P.kills) * P.kill + (side === 'h' && winnerIds.includes(h.id) ? P.win : 0) + (h.stats.nukes ? P.nuke : 0);
     for (const v of played) playerMoney[v.id] = (playerMoney[v.id] || 0) + P.base + Math.min(this.paidK(v), P.kills) * P.kill + (side === 'v' ? P.win : 0);

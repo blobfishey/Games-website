@@ -1,19 +1,5 @@
 'use strict';
 
-/**
- * Run from Verity's winter (the site's season, a staff switch: core/Season.js). The round takes it as it starts
- * (this.season, in the constructor) and keeps it to the end, whatever staff do meanwhile; the snow is the browsers'
- * alone (snowfx.js), looks only.
- *
- *   Presents (engine/winter.js PRESENT): wrapped boxes lying about each floor, item kind 'present', so the use key,
- *   the prompt and the touch ✋ button work as for anything on the floor. Hiders open them (people: bots leave them,
- *   bots.js). They pay at the end of the round, to whoever's still in it (leaving early: nothing), with no limit on how
- *   many one player opens. They don't
- *   count as items picked up (missions), and Verity doesn't hear them (nothing about the rules changes).
- *
- *   The Christmas hat (engine/tree.js HAT, its own wallet slot 'hat'): who's wearing one as the round starts
- *   (this.hats, in the state); putting it on or off mid-round shows at once (onEquip → 'hats').
- */
 const GID = 'runfromverity';
 
 const SeasonMixin = {
@@ -33,7 +19,6 @@ const SeasonMixin = {
     return wallet.equipped(id, GID, 'hat') === this.TR.HAT && wallet.owns(id, GID, this.TR.HAT, Boolean(p.staff));
   },
 
-  /** They put it on or took it off (wallet:equip): everyone sees it straight away. */
   hatEquip(playerId) {
     if (this.season !== 'winter') return;
     const on = this.hatOn(playerId);
@@ -74,7 +59,6 @@ const SeasonMixin = {
     this.emit('itemGone', { id: it.id, by: h.id, kind: 'present', amount: it.amount, wrap: it.wrap, n: h.gifts });
   },
 
-  /** The round's over: what each opened is added to their pay (playerMoney), if they're still in it. */
   presentsPay(all, playerMoney) {
     if (this.season !== 'winter') return;
     for (const h of all) {

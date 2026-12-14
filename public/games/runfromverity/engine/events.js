@@ -231,14 +231,6 @@ export const CLOSING = { rings: [0.78, 0.58, 0.4, 0.24], at: [0.18, 0.36, 0.54, 
  */
 export const INFECT = { scale: 0.6, speed: 0.9, bite: 1.6, hurt: 2.5, fall: 2500, rise: 2500 };
 
-/**
- * Infection's zombies: someone caught who can't play him (staff's "never Verity") gets up as one of these instead,
- * still a person (first-person, their own keys) on his side. speed: m/s, always (a human walks 1.75 and sprints 3.7,
- * so a sprint gets away); reach: m from them to a human (their middles), in plain view, to get them; again: ms before
- * they can get anyone else; stun: ms a hit (a bullet, the flamethrower, a punch, a shield) knocks them down for;
- * grace: ms after they're up before another hit downs them again; pay: $ for each one they get, at most payMax of
- * them; win: $ more if his side wins (and nothing for being shot).
- */
 export const ZOMBIE = { speed: 2.9, reach: 1.0, again: 2000, stun: 4000, grace: 1500, pay: 30, payMax: 3, win: 40 };
 
 /**

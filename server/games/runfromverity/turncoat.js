@@ -405,11 +405,6 @@ const TurncoatMixin = {
     return { verityWins: won, winners, order, title };
   },
 
-  /**
-   * The money: the turncoat is paid as his side ($15, +$100 if he won and they weren't voted out); voted out, every
-   * other hider gets +payAll, and each who voted for them +pay more (once: there's one turncoat). Nothing for calling
-   * a vote or voting wrong.
-   */
   tcPay(playerMoney, verityWins) {
     const tc = this.tc; const V = this.E.TURN.vote;
     if (playerMoney[tc.id] != null) playerMoney[tc.id] = 15 + (verityWins && !tc.caught ? 100 : 0);

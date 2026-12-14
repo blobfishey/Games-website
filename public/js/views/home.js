@@ -13,7 +13,6 @@ export function HomeView({ navigate, reidentify }) {
   const { games } = store.state;
   const el = h('div.home');
 
-  // ------------------------------------------------------------- actions
   async function createRoom(gameId, opts = {}) {
     const res = await net.request('room:create', { gameId, ...opts });
     if (!res.ok) return toast(res.error || 'Could not create room', 'error');
@@ -88,16 +87,15 @@ export function HomeView({ navigate, reidentify }) {
     });
   }
 
-  // ------------------------------------------------------------- profile
   function profileCard() {
     const p = store.state.profile;
     const card = h('div.card.profile-card');
     let pickerOpen = Boolean(p.isNew);
-    // your money (earned by playing; spent in the games' shops, like Run from Verity's Upgrade Development)
     const money = h('span.chip.money-chip', { title: 'Your money: every round you play pays a little. Spend it in Run from Verity\'s Upgrade Development.' });
     const showMoney = () => {
       const w = store.state.wallet;
       money.textContent = w ? `💵 $${w.money.toLocaleString()}` : '💵 …';
+      money.style.display = !w && store.state.identifiedAt ? 'none' : '';
     };
     showMoney();
     cleanups.push(store.on('wallet', showMoney));
@@ -118,8 +116,8 @@ export function HomeView({ navigate, reidentify }) {
 
     const render = () => {
       clear(card);
-      const named = Boolean(store.state.named); // (staff gave you this name: you can't change it)
-      const acct = store.state.account; // (signed in: your username is your name)
+      const named = Boolean(store.state.named);
+      const acct = store.state.account;
       const nameInput = h('input.input', {
         value: p.name, maxlength: 20, placeholder: 'Your name', 'aria-label': 'Your display name',
         disabled: named || Boolean(acct), title: acct ? 'Your username.' : named ? 'A staff member set your name.' : '',
@@ -168,8 +166,7 @@ export function HomeView({ navigate, reidentify }) {
       const user = store.state.auth;
       const acct = store.state.account;
       const googleOn = Boolean(store.state.authConfig && store.state.authConfig.googleClientId);
-      // your account (a username and a password), or the buttons to make one / sign in
-      const viaGoogle = acct && !getAccountToken() && user && user.kind === 'google'; // (made it while signed in with Google)
+      const viaGoogle = acct && !getAccountToken() && user && user.kind === 'google';
       const account = acct
         ? h('div.account-box',
           h('div.account-pic', '🔑'),
@@ -200,17 +197,15 @@ export function HomeView({ navigate, reidentify }) {
     };
     cleanups.push(store.on('auth', () => render()));
     cleanups.push(store.on('account', () => render()));
-    cleanups.push(store.on('named', () => render())); // (staff renamed you, or let you choose again)
+    cleanups.push(store.on('named', () => render()));
     render();
     return card;
   }
 
-  // ---------------------------------------------------------------- rejoin
-  // (the last room they were in, if it's still going: back with one click, into their old place if the round's on)
   const rejoinBtn = h('button.btn.btn-lg.btn-primary', { style: { display: 'none' } }, '↩ Rejoin your game');
   async function checkRejoin() {
     let last = null;
-    try { last = JSON.parse(localStorage.getItem('bullis.lastRoom') || 'null'); } catch { /* ignore */ }
+    try { last = JSON.parse(localStorage.getItem('bullis.lastRoom') || 'null'); } catch {}
     if (!last || !last.code || Date.now() - last.at > 3 * 3600_000) return;
     const res = await net.request('room:canRejoin', { code: last.code });
     rejoinBtn.style.display = res && res.ok ? '' : 'none';
@@ -221,7 +216,6 @@ export function HomeView({ navigate, reidentify }) {
   checkRejoin();
   cleanups.push(store.on('identifiedAt', checkRejoin));
 
-  // ---------------------------------------------------------------- hero
   const statsEls = { online: h('b', '0'), rooms: h('b', '0'), playing: h('b', '0') };
   const hero = h('section.hero',
     h('div.card.hero-main',
@@ -236,7 +230,7 @@ export function HomeView({ navigate, reidentify }) {
           title: 'Run from Verity parkour practice: an endless course, $1 a jump (no room needed)',
           onclick: () => import('/games/runfromverity/parkour/client.js').then((m) => m.openPractice({})).catch(() => toast('Practice didn\'t load.', 'error')),
         }, '🧗 Practice'),
-        adventButton(), // (🎄 the advent calendar, while it's on)
+        adventButton(),
         rejoinBtn),
       h('div.hero-stats',
         h('div', statsEls.online, h('span', 'online now')),
@@ -253,7 +247,6 @@ export function HomeView({ navigate, reidentify }) {
   renderStats(store.state.stats);
   cleanups.push(store.on('stats', renderStats));
 
-  // --------------------------------------------------------------- games
   const gameCard = (g) => {
     const art = h('div.game-art', { style: { '--accent': g.accent || 'var(--red)' } },
       h('div.letters', (g.decorations && g.decorations.length ? g.decorations : Array(6).fill(g.icon)).slice(0, 6).map((l, i) =>
@@ -283,7 +276,6 @@ export function HomeView({ navigate, reidentify }) {
       h('div.card.game-card.soon', h('div', h('div.q', '🧩'), h('h3', 'More games coming soon'),
         h('p', { style: { maxWidth: '240px', margin: '8px auto 0' } }, 'Got an idea for the next Bullis game? Tell the team!')))));
 
-  // --------------------------------------------------------------- rooms
   const roomsList = h('div.rooms-list');
   const renderRooms = (rooms) => {
     clear(roomsList);
@@ -318,7 +310,6 @@ export function HomeView({ navigate, reidentify }) {
       h('button.btn.btn-sm', { onclick: () => openCreateModal() }, '＋ New room')),
     roomsList);
 
-  // ---------------------------------------------------------- leaderboard
   const lbGames = games.filter((g) => g.leaderboard !== false);
   let lbGame = lbGames[0]?.id;
   const lbTable = h('div.table-wrap');
@@ -334,6 +325,10 @@ export function HomeView({ navigate, reidentify }) {
     const res = await net.request('leaderboard:get', { gameId: lbGame });
     const g = store.game(lbGame);
     clear(lbTable);
+    if (res.updateRequired) {
+      lbTable.append(h('div.empty', h('div.big', '🔒'), 'Update required: leaderboards are off on this server.'));
+      return;
+    }
     if (!res.ok || !res.rows.length) {
       lbTable.append(h('div.empty', h('div.big', '🏆'), 'No games recorded yet. Be the first legend!'));
       return;

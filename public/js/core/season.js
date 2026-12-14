@@ -1,8 +1,3 @@
-// The site's season (server/core/Season.js; a staff switch): html.season-<id> turns its look on (public/css/winter.css),
-// a few decorations go in behind the page, and its music plays (core/music.js). Off: none of it, the site as it always was.
-// It follows the switch at once for everyone connected (the 'season' event: app.js), no refresh. Games read
-// store.state.season too, but a round keeps what it started with (the game's own state says).
-
 import { store } from './net.js';
 import { music } from './music.js';
 

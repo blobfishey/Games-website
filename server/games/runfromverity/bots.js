@@ -53,7 +53,6 @@ function edge(M, map, x, z, dx, dz, rad, solid, to) {
   return best;
 }
 
-/** How long each kind of lead stays worth following (ms), and how much he trusts it. */
 const LEAD = {
   breaker: [16_000, 3], scream: [12_000, 3], gunshot: [10_000, 2.5], ghost: [9000, 3], reveal: [6000, 4],
   linger: [18_000, 1.5], final: [16_000, 1.5], noise: [8000, 2], step: [4000, 1.5], exit: [25_000, 1], parcel: [10_000, 3],
@@ -1298,7 +1297,6 @@ class HiderBot {
         if (it.kind === 'part') for (const hb of g.hiderBots.values()) hb.known.add(it.id);
       }
     }
-    // a brain in its hands: take it back to its owner (unless he's close)
     if (h.brain && (this.mode === 'explore' || this.mode === 'hide' || this.mode === 'breaker') && g.phase === 'hunt' && g.nearestV(h.p[0], h.p[2]).d > 8) {
       this.mode = 'revive';
       this.goal = null;

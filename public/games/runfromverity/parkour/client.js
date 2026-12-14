@@ -177,7 +177,7 @@ class Practice {
     this.hSub = el('div', 'pk-sub', '');
     this.hMoney = el('div', 'pk-money', '$0');
     this.hHere = el('div', 'pk-here', '');
-    this.hFly = el('div', 'pk-fly', ''); // (staff flight: on, and "this run doesn't count")
+    this.hFly = el('div', 'pk-fly', '');
     hud.append(this.hScore, this.hSub, this.hMoney, this.hHere, this.hFly);
     r.appendChild(hud);
     this.cross = el('div', 'pk-cross'); r.appendChild(this.cross);
@@ -202,7 +202,7 @@ class Practice {
     this.tPunch = btn('pk-tpunch', '👊', 'Punch');
     this.tCam = btn('pk-tcam', '🎥', 'First / third person');
     this.tPause = btn('pk-tpause', '⏸', 'Pause');
-    this.tFly = btn('pk-tfly', '🕊️', 'Fly on / off (staff)'); this.tFly.style.display = 'none'; // (shown to staff once joined)
+    this.tFly = btn('pk-tfly', '🕊️', 'Fly on / off (staff)'); this.tFly.style.display = 'none';
     this.tDown = btn('pk-tdown', '⤓', 'Fly down'); this.tDown.style.display = 'none'; // (while flying)
     t.appendChild(this.stickBase);
     this.root.appendChild(t);
@@ -370,7 +370,7 @@ class Practice {
     if (this.mode === 'closed') { if (res && res.ok) net.send('pk:leave'); return; }
     if (!res || !res.ok) { toast((res && res.error) || 'Practice isn\'t available right now.', 'warn', 4000); this.close('refused', true); return; }
     this.hello = res;
-    this.canFly = Boolean(res.fly); // (staff: the server's say)
+    this.canFly = Boolean(res.fly);
     if (this.tFly) this.tFly.style.display = this.canFly ? '' : 'none';
     this.course = new E.Course(res.seed);
     this.epoch = res.epoch;
@@ -466,11 +466,6 @@ class Practice {
     if (window.visualViewport) { window.visualViewport.addEventListener('resize', this.onResize); window.visualViewport.addEventListener('scroll', this.onResize); }
   }
 
-  /**
-   * Who you are here: the id the server runs you under (pk:join's `me`). Not the browser's own profile id: signed in to
-   * an account (or Google) the server knows you by that account's id, and comparing with the browser's id drew your
-   * own server position as somebody else, trailing behind you (the "out of body" bug).
-   */
   me() { return this.hello ? this.hello.me : null; }
   actionOf(code) { for (const [id, codes] of Object.entries(this.binds.parkour || {})) if (codes.includes(code)) return id; return null; }
   held(id) { return (this.binds.parkour[id] || []).some((c) => this.keys.has(c)); }
@@ -497,7 +492,6 @@ class Practice {
     if (this.mode !== 'paused') return;
     if (this.touch) { this.mode = 'play'; this.tp = this.serverTp(); this.showCard(null); } else this.lock();
   }
-  /** E (staff): flight on / off. Optimistic (the server keeps order: the frames sent so far go first, then the switch). */
   toggleFly() {
     if (!this.canFly || this.mode !== 'play' || this.dead) return;
     this.flush();
@@ -532,7 +526,6 @@ class Practice {
     jump = this.held('jump') || performance.now() - (this.jumpQ || 0) < 150; sprint = this.held('sprint');
     if (this.tc) { if (this.tc.stick) { mx = this.tc.mx; my = this.tc.my; sprint = sprint || this.tc.sprint; } jump = jump || this.tc.jump; }
     if (!this.flying) return [Math.round(mx * 100) / 100, Math.round(my * 100) / 100, Math.round(this.yaw * 10000) / 10000, (jump ? 1 : 0) | (sprint ? 2 : 0)];
-    // flying (staff): jump goes up, down goes down, and where you look counts (pitch)
     const down = this.held('down') || Boolean(this.tc && this.tc.down);
     return [Math.round(mx * 100) / 100, Math.round(my * 100) / 100, Math.round(this.yaw * 10000) / 10000, (this.held('jump') || (this.tc && this.tc.jump) ? 1 : 0) | (sprint ? 2 : 0) | 4 | (down ? 8 : 0), Math.round(this.pitch * 10000) / 10000];
   }
@@ -703,7 +696,7 @@ class Practice {
       card.appendChild(el('h2', null, '⌨️ Practice keys'));
       const list = el('div', 'pk-binds');
       for (const [id, label] of ACTIONS.parkour) {
-        if ((id === 'fly' || id === 'down') && !this.canFly) continue; // (staff flight: only staff see its keys)
+        if ((id === 'fly' || id === 'down') && !this.canFly) continue;
         const r = el('div', 'pk-bind'); r.appendChild(el('span', null, label));
         const k = btn(keysLabel(this.binds.parkour[id]), 'pk-key', () => this.capture(id, k));
         r.appendChild(k); list.appendChild(r);
@@ -721,6 +714,7 @@ class Practice {
       stat(String(s.score), 'this run'); stat(String(s.best), s.newBest && !s.flew ? '🏆 new best!' : 'your best'); stat(`$${s.money}`, 'earned');
       card.appendChild(stats);
       if (s.flew) card.appendChild(el('p', 'pk-how pk-flyhow', '🕊️ Flight used: this run doesn\'t count (no money after it, no best, no leaderboard).'));
+      if (s.board && s.board.updateRequired) card.appendChild(el('p', 'pk-how', '🔒 Update required: no pay or records on this server till it\'s updated.'));
       if (s.board && s.board.top.length) {
         card.appendChild(el('div', 'pk-k', '🏅 This server\'s best'));
         const ol = el('ol', 'pk-board');
@@ -855,7 +849,7 @@ class Practice {
       const sp = dt > 0 ? Math.hypot(x - o.px, z - o.pz) / dt : 0; o.px = x; o.pz = z;
       f.root.position.set(x, y, z); f.root.rotation.y = a.yaw + dy * k;
       f.animate(dt, (b.fl & 1) ? Math.min(7, sp) : 0, 0, b.fl & 2 && !(b.fl & 8) ? 4 : 0);
-      if (b.fl & 8) f.root.position.y += Math.sin(performance.now() / 300) * 0.08; // (staff flying: a gentle bob in the air)
+      if (b.fl & 8) f.root.position.y += Math.sin(performance.now() / 300) * 0.08;
       if (o.hitT > 0) { o.hitT -= dt; f.root.position.y += Math.sin(o.hitT * 40) * 0.05; }
     }
     // (flying and looking back down the course: the scenery reaches back instead of ahead; a margin, so it doesn't flap)

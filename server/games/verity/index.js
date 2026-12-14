@@ -260,7 +260,6 @@ const LINES = {
   shotBall: 'AAH! Why... why would you...',
   shotUp: ['THAT. HURT.', "You shouldn't have done that.", "I'm still here. I'm always still here.", 'MY TURN.'],
   gunSeen: ['Put that down.', "Where did you get that? Put it down.", "That's not a toy. Put it DOWN."],
-  // wrapped round something staff told him about you ({fact} is said to you, {name} is you)
   secret: ['{fact} ...I know things, {name}.', "{name}. {fact} Don't ask me how I know.", '{fact} I see everything, {name}. Everything.', "{fact} Isn't it nice that I know you so well?", '{name}... {fact}'],
   lead: "Follow me. It's not a place I'd describe warmly.",
   wall: 'Everyone who ever left me. See? There\'s room for you.',
@@ -435,7 +434,7 @@ class Verity extends BaseGame {
         cameBack: false, cameBackUsed: 0, cameBackOk: false, takenAt: 0, escapedAt: 0, doorTrickAt: 0,
         gun: null, // 'loaded' | 'empty': carrying the lab's pulse pistol
         convoUntil: 0, aiWait: false, queued: null, // talking with him: no small talk over the top of it
-        secrets: [], // { text, said, soon, at }: things staff told him about this player (see the 'secret' staff action)
+        secrets: [],
       });
     });
     this.v = {
@@ -925,8 +924,6 @@ class Verity extends BaseGame {
     if (v.path && v.path.length) this.moveAlong(d > 6 ? 3.3 : this.diff.ball, dt, now, false);
     if (d < 4 && !(v.path && v.path.length)) v.yaw = Math.atan2(-(comp.p[0] - v.x), -(comp.p[2] - v.z));
     v.y = O.FLOAT;
-    // talk
-    // something staff told him to say is due: that comes first
     const secretDue = [...this.players.values()].some((o) => o.status === 'alive' && o.secrets.some((x) => x.soon && !x.said && now >= x.at));
     if (d < 7 && !comp.question && now >= v.talkUntil && !convo && !secretDue) {
       if (now >= comp.askAt) { this.nextQuestion(id, now); return; }
@@ -1026,11 +1023,6 @@ class Verity extends BaseGame {
     }
   }
 
-  // ------------------------------------------------------------------ secrets
-  /**
-   * Something staff told him about someone ("Say it as soon as he can"): at the next quiet moment, he tells them.
-   * Only them: out loud from the ball if he's close, otherwise through their phone (a whisper, at night).
-   */
   revealSecrets(now) {
     const v = this.v;
     if (['box', 'unbox', 'transform', 'vanish', 'stunned'].includes(v.state) || now < v.talkUntil || v.think) return;
@@ -1043,7 +1035,6 @@ class Verity extends BaseGame {
     }
   }
 
-  /** The line itself, wrapped round what staff typed. Returns it (for a reply), or says it. */
   secretLine(id, sec) {
     sec.said = true;
     return pick(LINES.secret).replace('{fact}', sec.text).replace(/\{name\}/g, this.nameOf(id));
@@ -2121,7 +2112,6 @@ class Verity extends BaseGame {
     const far = flat(pl.p, v.x, v.z) > 11;
     const shout = v.form === 'monster' || r.mood === 'furious';
     if (v.form === 'ball') { v.mood = r.mood; v.moodUntil = now + 5000; }
-    // bringing up something staff told him about them: for their ears only
     const secret = pl.secrets.find((x) => mentions(r.say, x.text));
     if (secret) secret.said = true;
     this.say(r.say, { to: [id], near: !far && !secret, phone: via === 'chat' || far, kind: shout ? 'shout' : 'talk', mood: r.mood });
@@ -2435,7 +2425,6 @@ class Verity extends BaseGame {
     this.checkEnd();
   }
 
-  // ------------------------------------------------------------------ staff
   staffSummary() {
     const v = this.v;
     const count = (s) => [...this.players.values()].filter((pl) => pl.status === s).length;

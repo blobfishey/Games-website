@@ -254,7 +254,6 @@
 }
 .wb-heart-count { font-size: 12px; margin-left: 2px; color: #ff8fa3; }
 
-/* Godlike / hacker (staff-only): the whole word, huge, one line — allowed to spill past the arena. */
 .wb-arena.has-huge { overflow: visible; z-index: 5; }
 .wb-arena.has-huge .wb-seats { z-index: 9; }
 .wb-bubble.huge {

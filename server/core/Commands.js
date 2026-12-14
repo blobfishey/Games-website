@@ -2,18 +2,6 @@
 
 const { cleanText, randomId, randInt } = require('./utils');
 
-/**
- * Chat commands ("/roll", "/s ing", ...). Typed in any room's chat.
- *
- * A game's command can be hidden: true: it isn't in anyone's list (autocomplete, /help), staff's either; it just works
- * when typed (the game checks who's asking: anyone else gets "Unknown command", as if it didn't exist).
- *
- * Core commands live here. A game adds its own with:
- *   static meta.commands = [{ name: 'solve', aliases: ['s'], args: '[letters]', description: '…' }]
- *   static onCommand(name, args, ctx)   // ctx: see makeContext() below
- * The game's commands only work in rooms currently set to that game.
- */
-
 const CORE = [
   { name: 'help', aliases: ['h', 'commands', '?'], args: '', description: 'List every command' },
   { name: 'me', aliases: ['emote'], args: '<action>', description: 'Emote, e.g. /me does a little dance' },
@@ -35,7 +23,6 @@ const STAFF = [
 ];
 const FX_OK = new Set(['confetti', 'boom', 'shake', 'flip', 'spin', 'rainbow', 'invert', 'drunk', 'tiny', 'comic', 'disco', 'earthquake']);
 
-/** Like cleanText, but keeps line breaks (for multi-line replies such as /help). */
 function cleanMultiline(text, max) {
   return String(text).replace(/[\u0000-\u0009\u000b-\u001f\u007f]/g, '').slice(0, max);
 }
@@ -49,16 +36,14 @@ class Commands {
     this.manager = manager;
   }
 
-  /** Command list for clients (autocomplete + /help). */
   static catalog(registry, { staff = false } = {}) {
     return {
       core: CORE,
-      staff: staff ? STAFF : [], // (only staff are told the staff commands exist)
+      staff: staff ? STAFF : [],
       games: Object.fromEntries([...registry.games.values()].map((G) => [G.meta.id, (G.meta.commands || []).filter((c) => !c.hidden)])),
     };
   }
 
-  /** @returns true if `text` was a command (handled or rejected), false if it's normal chat. */
   handle(room, player, text) {
     if (!text.startsWith('/') || text.startsWith('//')) return false;
     const [rawName, ...rest] = text.slice(1).split(/\s+/);
@@ -70,13 +55,18 @@ class Commands {
     const GameClass = this.manager.registry.get(room.gameId);
     const gameCmd = GameClass && findCommand(GameClass.meta.commands || [], name);
     try {
-      if (gameCmd) {
+      const locked = this.manager.updateRequired && this.manager.updateRequired();
+      if (gameCmd && !(gameCmd.hidden && locked)) {
         GameClass.onCommand(gameCmd.name, args, ctx);
+      } else if (gameCmd) {
+        ctx.reply(`🔒 ${locked.error}`);
       } else if (findCommand(CORE, name)) {
         this.core(findCommand(CORE, name).name, args, ctx);
       } else if (findCommand(STAFF, name)) {
-        if (!ctx.isStaff) ctx.reply(`Unknown command /${name}. Type /help.`);
-        else this.staff(findCommand(STAFF, name).name, args, ctx);
+        if (locked) ctx.reply(`🔒 ${locked.error}`);
+        else if (ctx.isStaff) this.staff(findCommand(STAFF, name).name, args, ctx);
+        else if (ctx.isStaffView) this.staffView(findCommand(STAFF, name).name, args, ctx);
+        else ctx.reply(`Unknown command /${name}. Type /help.`);
       } else {
         ctx.reply(`Unknown command /${name}. Type /help for the list.`);
       }
@@ -95,25 +85,25 @@ class Commands {
       player,
       args,
       isStaff,
+      isStaffView: !isStaff && Boolean(player.staffView),
+      echo: (text, kind = 'cmd-public') => room.sendTo(player.id, 'room:chat', {
+        id: randomId(4), system: true, kind, text: cleanMultiline(text, 600), ts: Date.now(),
+      }),
       game: room.game,
-      /** Private reply only the sender sees. */
       reply: (text) => room.sendTo(player.id, 'room:chat', {
         id: randomId(4), system: true, kind: 'cmd', private: true, text: cleanMultiline(text, 3000), ts: Date.now(),
       }),
-      /** Public system line (blocked while muted). */
       say: (text, kind = 'cmd-public') => {
         if (muted) return ctx.reply('🔇 You are muted.');
         room._pushChat({ id: randomId(4), system: true, kind, text: cleanMultiline(text, 600), ts: Date.now() });
       },
-      /** Post as if the player typed it (blocked while muted). */
       sayAs: (text) => {
         if (muted) return ctx.reply('🔇 You are muted.');
         room._pushChat({
           id: randomId(4), playerId: player.id, name: player.name, avatar: player.avatar, color: player.color,
-          text: cleanText(String(text), 300), ts: Date.now(), staff: player.staff && !player.incognito, verified: player.verified,
+          text: cleanText(String(text), 300), ts: Date.now(), staff: player.staffView && !player.incognito, verified: player.verified,
         });
       },
-      /** Find a room member by (partial) name. */
       findPlayer: (q) => {
         const s = String(q || '').toLowerCase().replace(/^@/, '');
         if (!s) return null;
@@ -134,7 +124,7 @@ class Commands {
         const lines = ['📖 Commands:', ...CORE.map(fmt)];
         const listed = G && (G.meta.commands || []).filter((c) => !c.hidden);
         if (listed && listed.length) lines.push(`${G.meta.icon} ${G.meta.name}:`, ...listed.map(fmt));
-        if (ctx.isStaff) lines.push('🛡️ Staff:', ...STAFF.map(fmt));
+        if (ctx.isStaff || ctx.isStaffView) lines.push('🛡️ Staff:', ...STAFF.map(fmt));
         ctx.reply(lines.join('\n'));
         break;
       }
@@ -173,6 +163,50 @@ class Commands {
         break;
       default:
         ctx.reply('Unknown command.');
+    }
+  }
+
+  staffView(name, args, ctx) {
+    const { room } = ctx;
+    const [first, ...more] = args.split(/\s+/);
+    const log = (text) => this.manager.moderation.blocked(`${ctx.player.name} (staff, via chat)`, text);
+    switch (name) {
+      case 'announce':
+        if (!args) return ctx.reply('Usage: /announce <message>');
+        ctx.echo(`📢 ${cleanText(args, 300)}`, 'staff');
+        log(`Said in ${room.code}: "${args}"`);
+        break;
+      case 'kick': {
+        const t = ctx.findPlayer(args);
+        if (!t || t.id === ctx.player.id) return ctx.reply(`No player matching "${args}".`);
+        ctx.echo(`${t.avatar} ${t.name} was removed by staff.`, 'leave');
+        log(`Kicked ${t.name}`);
+        break;
+      }
+      case 'mute': {
+        const t = ctx.findPlayer(first);
+        if (!t || t.isBot) return ctx.reply(`No player matching "${first || ''}".`);
+        const minutes = Math.min(1440, Math.max(1, parseInt(more[0], 10) || 5));
+        ctx.reply(`🔇 Muted ${t.name} for ${minutes} min.`);
+        log(`Muted ${t.name} for ${minutes} min`);
+        break;
+      }
+      case 'unmute': {
+        const t = ctx.findPlayer(args);
+        if (!t) return ctx.reply(`No player matching "${args}".`);
+        ctx.reply(`🔊 Unmuted ${t.name}.`);
+        log(`Unmuted ${t.name}`);
+        break;
+      }
+      case 'fx': {
+        const type = (first || '').toLowerCase();
+        if (!FX_OK.has(type)) return ctx.reply(`Effects: ${[...FX_OK].join(', ')}`);
+        room.sendTo(ctx.player.id, 'fx', { type, duration: Math.min(30, Math.max(2, parseInt(more[0], 10) || 8)) });
+        log(`FX ${type} → room ${room.code}`);
+        break;
+      }
+      default:
+        ctx.reply('Unknown staff command.');
     }
   }
 
