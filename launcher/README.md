@@ -36,6 +36,7 @@ If macOS says it can't open the app because it's from an unidentified developer,
 |---|---|
 | `Bullis Games.app` | The Dock app (an AppleScript app that runs `launch.sh`) |
 | `launch.sh` | Does the work: checks, starts, waits, opens the links |
+| `run.js`, `git.js` | What `npm start` and `npm run share` run (on Windows too): the server, plus push updates (project README) |
 | `build.sh` | Rebuilds the app and its icon: `bash launcher/build.sh` (only macOS's own tools) |
 | `make-icon.js` | Draws the icon (`icon.png`) |
 

@@ -31,3 +31,6 @@ data/parkour.json
 data/parkour.json.unreadable-*
 data/season.json
 data/lag-reports.jsonl
+
+# push updates: this computer's own role ({ "publish": true }) and auto-update setting
+data/update.json

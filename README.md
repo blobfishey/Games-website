@@ -19,6 +19,35 @@ npm run dev        # same, auto-restarts on server file changes
 
 Change the port with `PORT=4000 npm start`.
 
+## ⬆️ Push updates (one computer sends new code to the others)
+
+One person writes the code (the **publisher**). Friends run their own server from a copy of it (**receivers**). The publisher presses a button, and every receiver installs the new code by itself.
+
+**Friends: this means your computer runs whatever the publisher pushes, without asking you.** Only do it with someone you trust. To turn it off, see below.
+
+**Friend, once** (to get the updater): stop the server, then in the project folder:
+
+```bash
+git pull
+npm install
+npm start
+```
+
+It has to be a `git clone`, not a ZIP download. With a ZIP it says so and doesn't update: clone the project into a new folder, then copy your own files from the old `data/` folder (`accounts.json`, `wallets.json`, `stats.json`, `parkour.json`, `bans.json`, `config.json`, `secret.key`, `season.json`, `worlds/`, whichever are there).
+
+**Publisher, once:** make a file `data/update.json` containing `{ "publish": true }`, then restart with `npm start`. This computer now never pulls. `git push` has to work without asking for a password (run it once by hand if it doesn't).
+
+**Publisher, each time:** open **`http://localhost:3000`** on your own computer (not `bullis.local`, not the internet link), sign in as staff, and press **⬆️ Push update**. You see the list of changed files, then confirm. It commits everything, pushes to `main`, and restarts your server. GitHub is public, so it refuses to push a JavaScript syntax error, anything new in `data/`, or what looks like a password or key.
+
+**Receivers** check once a minute while the server runs (or press **🔄 Check for updates** on the home page). A new version installs and restarts **straight away, even in the middle of a round**. A round that gets cut off pays nothing. Open pages say "Updating…" and reload.
+
+- **Turn auto-update off:** `data/update.json` containing `{ "autoUpdate": false }`. The button still works.
+- **You changed a file yourself:** updates wait, and the console and home page say which file. `git stash` puts your change aside. (Word lists edited from the staff panel are fine.)
+- **A broken update:** if the new version won't start, the server goes back to the one before and waits for the next push. Your `data/` player files aren't touched.
+- **Internet link:** a restart gives a free quick-tunnel link a new address. A fixed domain (below) stays the same.
+- Updates only happen under `npm start` or `npm run share`. After a change to `launcher/run.js` or `launcher/git.js`, restart by hand (Ctrl+C, `npm start`).
+- Test: `node scripts/update-test.js` (on throwaway copies, ports 3171 and 3172; macOS or Linux).
+
 ## Joining from the office Wi-Fi
 
 Coworkers don't need to type an IP address. They type **`bullis.local`** into their browser.
@@ -648,6 +677,8 @@ Press **🧲 Absolute off** (drawer or staff panel; any staff member) to free ev
 ## Project layout
 
 ```
+launcher/
+  run.js, git.js           what `npm start` runs: restarts the server for an update, undoes one that won't start
 server/
   index.js                 Express + Socket.IO bootstrap (port 3000)
   core/
@@ -657,6 +688,8 @@ server/
     Moderation.js          bans, mutes, audit log
     Staff.js               staff panel back-end (all permission-checked)
     Network.js             bullis.local (mDNS) + port 80 redirect
+    Updater.js             push updates: checking, the buttons, who may press them (PushUpdate.js: what a push refuses)
+    Shutdown.js            saving what's waiting before the server stops
     Tunnel.js              the optional internet link (ngrok)
     GameRegistry.js        auto-discovers server/games/*/index.js
     Room.js                players, host, chat, settings, bots, lobby → game → results

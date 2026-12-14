@@ -6,6 +6,7 @@ import { sound } from '../core/sound.js';
 import { saveProfile } from '../core/profile.js';
 import { topbar } from './shared.js';
 import { adventButton } from '../core/advent.js';
+import { updatePanel } from '../core/update.js';
 
 export function HomeView({ navigate, reidentify }) {
   const cleanups = [];
@@ -362,7 +363,7 @@ export function HomeView({ navigate, reidentify }) {
 
   el.append(
     topbar({ navigate }),
-    h('main.container', hero, gamesSection, roomsSection, lbSection,
+    h('main.container', hero, updatePanel(cleanups), gamesSection, roomsSection, lbSection,
       h('footer.footer', 'Bullis Games · made for the office · ',
         h('button.linkish', { onclick: openStaffLogin }, '🛡️ Staff login'),
         (store.state.network && store.state.network.shortUrl)

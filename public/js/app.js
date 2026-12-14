@@ -9,6 +9,7 @@ import './core/lag.js'; // (a high ping: asks to check why, and eases things for
 import './core/helping.js'; // (helper computers: fast ones draw slow ones' 3D view and stream it: prompt 26)
 import './core/season.js'; // (the site's season: winter's colours, decorations and music; a staff switch: server/core/Season.js)
 import { initAdvent } from './core/advent.js'; // (🎄 December 14–31: the advent calendar, its buttons and daily pop-up)
+import './core/update.js'; // (push updates: "Updating…", and the page reloads onto a new version)
 import { HomeView } from './views/home.js';
 import { RoomView } from './views/room.js';
 

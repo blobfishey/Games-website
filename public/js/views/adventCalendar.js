@@ -3,18 +3,21 @@
 // The server has already decided and saved what's behind a door before any of it plays (core/Advent.js): this only
 // shows it, so Skip, Close or a reload never lose anything. Everything is drawn here in code (CSS, canvas, Three.js),
 // every sound is made here (the site's sound kit: its mute and volume apply), and prefers-reduced-motion goes straight
-// to the gift. Loaded when first opened (core/advent.js).
+// to the gift. Loaded when first opened, into the frame core/advent.js has already put up (which owns the ✕, Escape and
+// closing). Nothing here may leave the screen blank: a reveal that fails ends itself and says what was given, and the 3D
+// view is an extra over a plain 2D one.
 
 import { net, store } from '../core/net.js';
-import { h, clear } from '../core/ui.js';
+import { h, clear, toast } from '../core/ui.js';
 import { sound } from '../core/sound.js';
-import { advent } from '../core/advent.js';
+import { advent } from '../core/advent.js'; // (only what a tab opened before the last update has too)
 import { openSignIn, openSignUp } from './account.js';
 
 const GID = 'runfromverity';
 const money = (n) => `$${Number(n || 0).toLocaleString()}`;
 const calm = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 const rnd = Math.random;
+const PREVIEW_WAIT_MS = 6000; // (3D not here by then: the 2D view stops saying it's coming)
 
 // ---------------------------------------------------------------- sounds (our own, made up of tones and noise)
 function bells(tone, noise, at = 0, k = 1) { // a sleigh-bell shiver
@@ -55,6 +58,7 @@ sound.define('advMystery', (tone, noise) => { [392, 523, 622, 784].forEach((f, i
 // ---------------------------------------------------------------- the snow and the confetti (two canvases)
 function canvasLoop(canvas, step) {
   const g = canvas.getContext('2d');
+  if (!g) return () => {};
   let raf = 0; let last = performance.now(); let dead = false;
   const tick = (now) => {
     if (dead) return;
@@ -133,12 +137,39 @@ const GIFT_SVG = `<svg viewBox="0 0 200 200" aria-hidden="true">
 const DOOR_WOODS = 4;
 const summary = (g) => (g.kind === 'money' ? money(g.amount) : g.kind === 'upgrade' ? `${g.name} upgrade` : `${g.name} skin for the ${g.gunName}`);
 
-export function openCalendar({ state, reidentify, onClose }) {
+/** A tab still running the loader from before an update asks for this: it can't open the new calendar, only say so. */
+export function openCalendar() {
+  toast('The site was updated. Reload the page to open the advent calendar.', 'warn', 8000);
+  return null;
+}
+
+/** A string of lights. */
+const bulbs = (n) => h('div.adv-lights', { 'aria-hidden': 'true' }, ...Array.from({ length: n }, (_v, i) => { const el = h('i'); el.style.setProperty('--i', String(i)); return el; }));
+
+/** Is there WebGL to draw with? (Asked before the 3D code is even loaded.) */
+function webglOk() {
+  try {
+    const gl = document.createElement('canvas').getContext('webgl2');
+    if (!gl) return false;
+    const lose = gl.getExtension('WEBGL_lose_context'); if (lose) lose.loseContext(); // (given straight back)
+    return true;
+  } catch { return false; }
+}
+
+/** frame: core/advent.js's overlay (root, scroll, box, closeBtn, hooks, close). */
+export function mountCalendar(frame, { state, reidentify }) {
   let cal = state;
-  let closed = false; let busy = false;
-  let run = null; // the reveal that's playing: { timers, finish, preview }
-  let stopSnow = null;
-  const opener = document.activeElement;
+  let busy = false;
+  let run = null; // the reveal that's playing: { door, timers, finish }
+  let onStage = null; // the door whose reveal is up
+  let stopSnow = null; let fx = null;
+  let offState = null; let offWallet = null;
+  let disposed = false;
+  const { root, scroll, box, closeBtn } = frame;
+  const gone = () => disposed || frame.closed;
+  const close = () => frame.close();
+  frame.hooks.dispose = dispose; // (first: whatever fails below is cleaned up)
+  frame.hooks.escape = escape;
 
   const live = h('div.adv-sr', { 'aria-live': 'polite' });
   const snowCv = h('canvas.adv-snow', { 'aria-hidden': 'true' });
@@ -146,20 +177,25 @@ export function openCalendar({ state, reidentify, onClose }) {
   const doorsEl = h('div.adv-doors');
   const foot = h('div.adv-foot');
   const sub = h('p.adv-sub');
-  const closeBtn = h('button.adv-x', { type: 'button', 'aria-label': 'Close the advent calendar', title: 'Close (Esc)', onclick: () => close() }, '✕');
-  const bulbs = (n) => h('div.adv-lights', { 'aria-hidden': 'true' }, ...Array.from({ length: n }, (_v, i) => h('i', { style: { '--i': String(i) } })));
-  const box = h('div.adv-box',
-    closeBtn,
+  const stage = h('div.adv-stage', { hidden: true });
+  const alertText = h('span');
+  const alertRetry = h('button.btn.btn-go.btn-sm', { type: 'button' }, 'Try again');
+  const alertBar = h('div.adv-alert', { role: 'alert', hidden: true }, alertText, alertRetry,
+    h('button.btn.btn-sm', { type: 'button', onclick: () => hideAlert() }, 'OK'));
+  box.replaceChildren(closeBtn,
     h('header.adv-head', h('h2', { id: 'adv-title' }, h('span', { 'aria-hidden': 'true' }, '🎄 '), 'Advent Calendar'), sub),
     bulbs(18), doorsEl, bulbs(18), foot);
-  const scroll = h('div.adv-scroll', box);
-  const stage = h('div.adv-stage', { hidden: true });
-  const root = h('div.advent', { role: 'dialog', 'aria-modal': 'true', 'aria-labelledby': 'adv-title' }, snowCv, scroll, stage, fxCv, live);
-  document.body.append(root);
-  document.body.classList.add('advent-open');
-  if (!calm()) stopSnow = snow(snowCv);
-  const fx = calm() ? null : confettiCanvas(fxCv);
-  sound.wake(); sound.play('advOpen');
+  root.prepend(snowCv);
+  root.append(stage, alertBar, fxCv, live);
+
+  /** Something went wrong: said where it can't be scrolled out of sight. retry: what Try again does. */
+  function warn(text, retry = null) {
+    alertText.textContent = text;
+    alertRetry.hidden = !retry;
+    alertRetry.onclick = retry ? () => { hideAlert(); retry(); } : null;
+    alertBar.hidden = false;
+  }
+  function hideAlert() { alertBar.hidden = true; }
 
   // ------------------------------------------------------------ the doors
   function peek(g) {
@@ -189,8 +225,9 @@ export function openCalendar({ state, reidentify, onClose }) {
 
   function render() {
     const focused = document.activeElement && document.activeElement.dataset ? document.activeElement.dataset.door : null;
+    const doors = cal.doors.map(doorEl); // (made before the old ones go: a fault leaves those, not a blank)
     clear(doorsEl);
-    doorsEl.append(...cal.doors.map(doorEl));
+    doorsEl.append(...doors);
     sub.textContent = !cal.account ? 'A gift behind every door till Christmas. Sign in to an account to open yours.'
       : cal.waiting ? `${cal.waiting === 1 ? 'A gift is' : `${cal.waiting} gifts are`} waiting. Missed doors stay open till December 31.`
         : 'A new door every day till Christmas. Missed one? It waits for you till December 31.';
@@ -200,7 +237,7 @@ export function openCalendar({ state, reidentify, onClose }) {
         h('button.btn.btn-go', { type: 'button', onclick: () => { close(); openSignIn(reidentify); } }, 'Sign in'),
         h('button.btn', { type: 'button', onclick: () => { close(); openSignUp(reidentify); } }, 'Create an account')));
     }
-    const skins = Object.entries((store.state.wallet && store.state.wallet.skins && store.state.wallet.skins[GID]) || {});
+    const skins = Object.entries((store.state.wallet && store.state.wallet.skins && store.state.wallet.skins[GID]) || {}).filter(([, s]) => s);
     if (cal.account && skins.length) {
       foot.append(h('div.adv-skins', h('span.adv-skins-h', 'Your holiday skins'), ...skins.map(([gun, s]) => {
         const door = cal.doors.find((d) => d.gift && d.gift.kind === 'skin' && d.gift.gun === gun);
@@ -213,9 +250,11 @@ export function openCalendar({ state, reidentify, onClose }) {
   }
 
   async function setSkin(gun, on) {
+    hideAlert();
+    if (!advent.online) { warn('Reconnecting to the server… Try again in a moment.', () => setSkin(gun, on)); return false; }
     const r = await net.request('wallet:gunsmith', { gameId: GID, action: 'skin', gun, part: on ? 'on' : 'off' });
-    if (closed) return false;
-    if (!r || !r.ok) { live.textContent = (r && r.error) || "Couldn't change that."; return false; }
+    if (gone()) return false;
+    if (!r || !r.ok) { warn((r && r.error) || "Couldn't change that.", () => setSkin(gun, on)); return false; }
     if (r.wallet) store.set({ wallet: r.wallet });
     for (const d of cal.doors) if (d.gift && d.gift.kind === 'skin' && d.gift.gun === gun) d.gift.on = on;
     sound.play('click');
@@ -225,33 +264,66 @@ export function openCalendar({ state, reidentify, onClose }) {
 
   function shake(el) { el.classList.remove('adv-no'); void el.offsetWidth; el.classList.add('adv-no'); }
 
+  const doorOf = (n) => doorsEl.querySelector(`[data-door="${n}"]`);
+
+  /** A claim that didn't come off. Asking again is safe: the server never pays a door twice. */
+  function refused(n, text) {
+    render();
+    const el = doorOf(n);
+    if (el) shake(el);
+    sound.play('advLocked');
+    live.textContent = text;
+    warn(text, () => pick(n));
+  }
+
   async function pick(n) {
     const d = cal.doors.find((x) => x.n === n);
-    const el = doorsEl.querySelector(`[data-door="${n}"]`);
-    if (!d || busy || run) return;
-    sound.wake();
+    const el = doorOf(n);
+    if (!d || !el || busy || run || !stage.hidden) return;
+    wake();
     if (d.status === 'reserved') { shake(el); sound.play('advMystery'); live.textContent = 'Door 12: something big is coming.'; el.classList.add('glint'); setTimeout(() => el.classList.remove('glint'), 1400); return; }
     if (d.status === 'locked') { shake(el); sound.play('advLocked'); live.textContent = `Door ${n} opens on December ${d.day}.`; return; }
-    if (d.status === 'opened') { reveal(d, { again: true }); return; }
+    if (d.status === 'opened') { hideAlert(); guard(d, () => reveal(d, { again: true })); return; }
     if (!cal.account) { shake(el); sound.play('advLocked'); live.textContent = 'Sign in to an account to open the doors.'; const b = foot.querySelector('button'); if (b) b.focus(); return; }
-    busy = true; el.classList.add('asking');
+    hideAlert();
+    // (not sent while disconnected: it'd arrive later, before the server knows who we are)
+    if (!advent.online) { refused(n, 'Reconnecting to the server… Try again in a moment.'); return; }
+    busy = true; el.classList.add('asking'); el.setAttribute('aria-busy', 'true');
+    live.textContent = `Opening door ${n}…`;
     const r = await net.request('advent:open', { door: n });
-    busy = false;
-    if (closed) return;
-    el.classList.remove('asking');
-    if (!r || !r.ok) {
-      shake(el); sound.play('advLocked'); live.textContent = (r && r.error) || "Couldn't open it.";
-      sub.textContent = live.textContent;
+    if (gone()) return;
+    if (!r || !r.ok || !r.gift || !r.calendar) {
+      busy = false;
+      refused(n, (r && r.error) || "Couldn't open it.");
+      advent.refresh(); // (the door may have opened and only the answer got lost)
       return;
     }
-    cal = r.calendar; advent.set(r.calendar);
     const door = { ...d, status: 'opened', gift: r.gift };
-    if (calm()) { render(); reveal(door, {}); return; }
-    el.classList.add('swing'); sound.play('advCreak');
-    el.querySelector('.adv-inside').replaceChildren(h('span.adv-glow'));
-    run = { timers: [], finish: () => { render(); reveal(door, { instant: true }); } };
-    showSkip();
-    run.timers.push(setTimeout(() => { run = null; reveal(door, {}); }, 950));
+    const moving = !calm();
+    // (playing first, so what's told about the new calendar doesn't redraw the door that's about to swing)
+    if (moving) run = { door, timers: [], finish: () => { render(); reveal(door, { instant: true }); } };
+    busy = false;
+    cal = r.calendar; advent.set(r.calendar);
+    el.classList.remove('asking'); el.removeAttribute('aria-busy');
+    if (!moving) { render(); guard(door, () => reveal(door, {})); return; }
+    guard(door, () => {
+      el.classList.add('swing'); sound.play('advCreak');
+      el.querySelector('.adv-inside').replaceChildren(h('span.adv-glow'));
+      showSkip();
+      run.timers.push(setTimeout(() => { run = null; guard(door, () => reveal(door, {})); }, 950));
+    });
+  }
+
+  /** A step of a reveal. It fails: the reveal ends and what was given is said (it's saved already). */
+  function guard(door, fn) {
+    try { fn(); } catch (err) {
+      console.error(err);
+      endStage();
+      try { render(); } catch (e) { console.error(e); } // (the doors may be what's failing: still say what was given)
+      let what = 'your gift';
+      try { what = summary(door.gift); } catch { /* not even that */ }
+      warn(`Door ${door.n} gave ${what}. It's saved to your account.`);
+    }
   }
 
   // ------------------------------------------------------------ the gift
@@ -262,24 +334,35 @@ export function openCalendar({ state, reidentify, onClose }) {
     if (!run) return;
     const r = run; run = null;
     r.timers.forEach(clearTimeout);
-    r.finish();
+    guard(r.door, r.finish);
+  }
+
+  function cleanStage() {
+    for (const c of stage.cleanups || []) { try { c(); } catch (err) { console.error(err); } }
+    stage.cleanups = [];
   }
 
   function endStage() {
     if (run) { run.timers.forEach(clearTimeout); run = null; }
+    onStage = null;
     hideSkip();
-    for (const c of stage.cleanups || []) c();
-    stage.cleanups = [];
-    stage.hidden = true; clear(stage);
-    scroll.inert = false;
+    stage.hidden = true; scroll.inert = false; root.classList.remove('staged');
+    cleanStage(); clear(stage);
     if (fx) fx.clear();
   }
 
+  /** Escape: skips what's playing, then puts the gift away; false: nothing of ours to end (the frame closes). */
+  function escape() {
+    if (run) { skip(); return true; }
+    if (!stage.hidden) { done(onStage); return true; }
+    return false;
+  }
+
   function reveal(door, { again = false, instant = false } = {}) {
-    for (const c of stage.cleanups || []) c();
-    stage.cleanups = [];
+    cleanStage();
     clear(stage);
-    stage.hidden = false; scroll.inert = true;
+    onStage = door.n;
+    stage.hidden = false; scroll.inert = true; root.classList.add('staged');
     let still = again || instant || calm();
     const rays = h('div.adv-rays', { 'aria-hidden': 'true' });
     const card = h('div.adv-reward');
@@ -301,9 +384,9 @@ export function openCalendar({ state, reidentify, onClose }) {
     };
     if (still) { show(); return; }
     present.classList.add('drop');
-    run = { timers: [], finish: () => { still = true; show(); } }; // (skipped: straight to the gift, the money already counted)
+    run = { door, timers: [], finish: () => { still = true; show(); } }; // (skipped: straight to the gift, the money already counted)
     showSkip();
-    const later = (ms, fn) => run.timers.push(setTimeout(fn, ms));
+    const later = (ms, fn) => run.timers.push(setTimeout(() => guard(door, fn), ms));
     later(520, () => { present.classList.add('shake1'); sound.play('advRattle', 0.6); });
     later(900, () => sound.play('advRattle', 0.8));
     later(1200, () => { present.classList.add('shake2'); sound.play('advRattle', 1); });
@@ -323,7 +406,9 @@ export function openCalendar({ state, reidentify, onClose }) {
       if (k < 1) raf = requestAnimationFrame(step); else { sound.play('advCha'); el.classList.add('done'); }
     };
     raf = requestAnimationFrame(step);
-    stage.cleanups.push(() => cancelAnimationFrame(raf));
+    // (no animation frames, e.g. a background tab: the figure's there anyway)
+    const last = setTimeout(() => { el.textContent = `+${money(amount)}`; }, 2000);
+    stage.cleanups.push(() => { cancelAnimationFrame(raf); clearTimeout(last); });
   }
 
   /** What was behind the door. */
@@ -339,7 +424,9 @@ export function openCalendar({ state, reidentify, onClose }) {
       kids.push(h('div.adv-up', h('div.adv-up-i', g.icon), h('div.adv-up-t', g.name), g.branch && h('div.adv-up-b', g.branch)),
         h('p', g.desc), h('p.adv-note', `Yours now: ${money(g.price)} of upgrade, free. It's in Upgrade Development.`));
     } else if (g.kind === 'skin') {
-      const view = h('div.adv-preview', h('canvas', { role: 'img', 'aria-label': `The ${g.gunName} with its ${g.name} skin, turning round` }));
+      const canvas = h('canvas', { role: 'img', 'aria-label': `The ${g.gunName} with its ${g.name} skin, turning round` });
+      const coming = h('small', 'Loading the 3D view…');
+      const view = h('div.adv-preview', canvas, h('div.adv-flat', h('div.adv-up-i', g.icon), coming));
       const toggle = h('button.btn', { type: 'button' });
       const status = h('p.adv-note');
       let preview = null;
@@ -350,8 +437,8 @@ export function openCalendar({ state, reidentify, onClose }) {
       };
       toggle.onclick = async () => {
         toggle.disabled = true;
-        const ok = await setSkin(g.gun, !g.on);
-        toggle.disabled = false;
+        let ok = false;
+        try { ok = await setSkin(g.gun, !g.on); } finally { toggle.disabled = false; }
         if (!ok) return;
         g.on = !g.on; // (setSkin's done the calendar's own copy; this one's the reveal's)
         const real = cal.doors.find((d) => d.n === door.n);
@@ -361,11 +448,28 @@ export function openCalendar({ state, reidentify, onClose }) {
       };
       paintToggle();
       kids.push(h('div.adv-skin-name', `${g.icon} ${g.name}`), h('div.adv-skin-gun', `${g.gunName} skin`), view, h('p', g.desc), status);
-      let gone = false;
-      stage.cleanups.push(() => { gone = true; if (preview) preview.dispose(); preview = null; });
-      import('./adventScene.js').then((m) => m.gunPreview(view.querySelector('canvas'), g.gun, { skin: g.on, spin: !calm() })).then((p) => {
-        if (gone) p.dispose(); else preview = p;
-      }).catch((err) => { console.error(err); view.replaceChildren(h('div.adv-up-i', g.icon)); });
+      let over = false; let slow = null; let begin = null;
+      const flat = () => {
+        clearTimeout(slow); coming.textContent = '';
+        view.classList.remove('live');
+        if (preview) { const p = preview; preview = null; p.dispose(); }
+      };
+      stage.cleanups.push(() => { over = true; clearTimeout(begin); flat(); });
+      if (!webglOk()) coming.textContent = '';
+      else {
+        slow = setTimeout(() => { coming.textContent = ''; }, PREVIEW_WAIT_MS);
+        // (after the card's on screen: building the scene holds everything up for a moment)
+        begin = setTimeout(() => {
+          import('./adventScene.js').then((m) => (over ? null : m.gunPreview(canvas, g.gun, { skin: g.on, spin: !calm(), onFail: flat }))).then((p) => {
+            if (!p) return;
+            if (over) { p.dispose(); return; }
+            clearTimeout(slow);
+            preview = p;
+            preview.setSkin(g.on); // (put on or taken off while it was loading)
+            view.classList.add('live');
+          }).catch((err) => { console.warn('advent preview:', err); if (!over) flat(); });
+        }, 450);
+      }
       kids.push(h('div.adv-row', toggle, h('button.btn.btn-go.adv-ok', { type: 'button', onclick: () => done(door.n) }, 'Lovely!')));
     }
     if (g.kind !== 'skin') kids.push(h('div.adv-row', h('button.btn.btn-go.adv-ok', { type: 'button', onclick: () => done(door.n) }, 'Lovely!')));
@@ -379,47 +483,29 @@ export function openCalendar({ state, reidentify, onClose }) {
     if (el) el.focus();
   }
 
-  // ------------------------------------------------------------ keys, closing
-  const onKey = (e) => {
-    if (document.querySelector('#modal-root > *')) return; // (a sign-in box over it: its keys)
-    if (e.key === 'Escape') {
-      e.preventDefault(); e.stopPropagation();
-      if (run) skip(); else if (!stage.hidden) done((stage.querySelector('.adv-kicker') || { textContent: '' }).textContent.match(/\d+/)?.[0]); else close();
-      return;
-    }
-    if (e.key === 'Tab') {
-      const all = [...root.querySelectorAll('button:not([disabled])')].filter((b) => !b.closest('[inert]') && !b.closest('[hidden]') && b.offsetParent !== null);
-      if (!all.length) return;
-      const i = all.indexOf(document.activeElement);
-      const next = e.shiftKey ? (i <= 0 ? all.length - 1 : i - 1) : (i + 1) % all.length;
-      e.preventDefault(); all[next].focus();
-    }
-    e.stopPropagation(); // (nothing typed here reaches the page underneath)
-  };
-  window.addEventListener('keydown', onKey, true);
+  // ------------------------------------------------------------ starting, clearing up
+  /** The sound kit (a browser that refuses one only costs the sounds). */
+  function wake() { try { sound.wake(); } catch (err) { console.warn(err); } }
 
-  const offState = advent.on((next) => { cal = next; if (!busy && !run) render(); });
-  const offWallet = store.on('wallet', () => { if (!busy && !run) render(); });
-
-  function close() {
-    if (closed) return;
-    closed = true;
-    endStage();
-    window.removeEventListener('keydown', onKey, true);
-    offState(); offWallet();
-    if (stopSnow) stopSnow();
-    if (fx) fx.stop();
-    root.remove();
-    document.body.classList.remove('advent-open');
-    if (opener && opener.isConnected && opener.focus) opener.focus();
-    if (onClose) onClose();
+  function dispose() {
+    if (disposed) return;
+    disposed = true;
+    for (const fn of [endStage, offState, offWallet, stopSnow, fx && fx.stop]) {
+      try { if (fn) fn(); } catch (err) { console.error(err); }
+    }
   }
 
   render();
+  offState = advent.on((next) => { cal = next; if (!busy && !run) render(); });
+  offWallet = store.on('wallet', () => { if (!busy && !run) render(); });
+  // (the extras, after the doors are there: none of them is needed to open one)
+  try {
+    if (!calm()) { stopSnow = snow(snowCv); fx = confettiCanvas(fxCv); }
+    wake(); sound.play('advOpen');
+  } catch (err) { console.warn(err); }
   setTimeout(() => {
-    if (closed) return;
+    if (gone()) return;
     const first = doorsEl.querySelector('.adv-door.ready') || closeBtn;
     first.focus({ preventScroll: true });
   }, 60);
-  return { close };
 }

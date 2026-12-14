@@ -5,9 +5,9 @@
   "main": "server/index.js",
   "private": true,
   "scripts": {
-    "start": "node server/index.js",
+    "start": "node launcher/run.js",
     "dev": "node --watch server/index.js",
-    "share": "BULLIS_TUNNEL=1 node server/index.js",
+    "share": "node launcher/run.js --share",
     "cloud:check": "node scripts/cloud-check.js"
   },
   "engines": {

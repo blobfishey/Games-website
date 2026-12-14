@@ -31,9 +31,22 @@ function environment(T, renderer) {
   return rt;
 }
 
-export async function gunPreview(canvas, gunId, { skin = true, spin = true } = {}) {
+/**
+ * → { setSkin, dispose }, once the first picture is drawn. Throws if it can't draw (nothing's left behind); onFail: it
+ * stopped later (the graphics context was taken away).
+ */
+export async function gunPreview(canvas, gunId, { skin = true, spin = true, onFail = null } = {}) {
   const T = await import('/vendor/three/three.module.js');
   const renderer = new T.WebGLRenderer({ canvas, antialias: true, alpha: true });
+  try {
+    return await preview(T, renderer, canvas, gunId, { skin, spin, onFail });
+  } catch (err) {
+    renderer.dispose(); renderer.forceContextLoss();
+    throw err;
+  }
+}
+
+async function preview(T, renderer, canvas, gunId, { skin, spin, onFail }) {
   renderer.setPixelRatio(Math.min(2, window.devicePixelRatio || 1));
   renderer.toneMapping = T.ACESFilmicToneMapping;
   const scene = new T.Scene();
@@ -47,7 +60,7 @@ export async function gunPreview(canvas, gunId, { skin = true, spin = true } = {
   const textures = { dot: dot(T), star: dot(T, true) };
   const spriteMat = (map, r, g, b, additive = true) => new T.SpriteMaterial({ map, color: new T.Color(r, g, b), transparent: true, blending: additive ? T.AdditiveBlending : T.NormalBlending, depthWrite: false });
   const pivot = new T.Group(); scene.add(pivot);
-  let gun = null; let effects = null; let reach = 0.5;
+  let gun = null; let effects = null; let reach = 0.5; let skinned = false;
 
   /** The effect for this gun, in the gun's own space: { step(dt, time), dispose() }. */
   function makeEffects(muzzle) {
@@ -117,6 +130,7 @@ export async function gunPreview(canvas, gunId, { skin = true, spin = true } = {
   }
 
   function build(on) {
+    skinned = on;
     if (effects) { effects.dispose(); effects = null; }
     if (gun) { pivot.remove(gun.group); disposeGun(gun); }
     gun = buildGun(T, null, gunId, { alwaysMap: true });
@@ -147,27 +161,42 @@ export async function gunPreview(canvas, gunId, { skin = true, spin = true } = {
   build(skin);
   let raf = 0; let dead = false; let last = performance.now(); let time = 0;
   let yaw = PI / 2; // (side on: its muzzle to the left)
+  const show = () => { pivot.rotation.y = yaw; pivot.position.y = spin ? Math.sin(time * 1.3) * 0.008 : 0; frame(); renderer.render(scene, camera); };
+  // (the shaders built without stopping the page, where the browser can; never waited on for long)
+  frame();
+  if (renderer.compileAsync) await Promise.race([renderer.compileAsync(scene, camera), new Promise((r) => setTimeout(r, 3000))]);
+  if (renderer.getContext().isContextLost()) throw new Error('the graphics context was lost');
+  show();
+
+  const dispose = () => {
+    if (dead) return;
+    dead = true; cancelAnimationFrame(raf);
+    canvas.removeEventListener('webglcontextlost', fail);
+    if (effects) effects.dispose();
+    disposeGun(gun);
+    textures.dot.dispose(); textures.star.dispose(); env.dispose();
+    renderer.dispose(); renderer.forceContextLoss();
+  };
+  function fail() {
+    if (dead) return;
+    try { dispose(); } catch (err) { console.warn(err); }
+    if (onFail) onFail();
+  }
+  canvas.addEventListener('webglcontextlost', fail);
   const draw = (now) => {
     if (dead) return;
     const dt = Math.min(0.05, (now - last) / 1000); last = now; time += dt;
     if (spin) yaw += dt * 0.55;
-    pivot.rotation.y = yaw; pivot.position.y = spin ? Math.sin(time * 1.3) * 0.008 : 0;
-    if (effects && spin) effects.step(dt, time);
-    frame();
-    renderer.render(scene, camera);
+    try {
+      if (effects && spin) effects.step(dt, time);
+      show();
+    } catch (err) { console.warn(err); fail(); return; }
     raf = requestAnimationFrame(draw);
   };
   raf = requestAnimationFrame(draw);
 
   return {
-    setSkin(on) { build(Boolean(on)); },
-    dispose() {
-      if (dead) return;
-      dead = true; cancelAnimationFrame(raf);
-      if (effects) effects.dispose();
-      disposeGun(gun);
-      textures.dot.dispose(); textures.star.dispose(); env.dispose();
-      renderer.dispose(); renderer.forceContextLoss();
-    },
+    setSkin(on) { if (!dead && Boolean(on) !== skinned) build(Boolean(on)); },
+    dispose,
   };
 }

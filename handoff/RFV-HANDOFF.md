@@ -3697,3 +3697,49 @@ Firebase (only the fake, built from the REST docs), nor in a browser, nor across
 - Door upgrades are picked from what the account has really bought (not the staff's "owns all"); season-only and
   staff-only nodes are never given.
 - Test: `node scripts/advent-test.js`. `BULLIS_ADVENT_DATE=YYYY-MM-DD` sets the date on test servers only.
+
+## What changed: advent calendar loading fix (2026-12-14)
+
+- **The frame is `public/js/core/advent.js`'s** (always loaded): cabinet, loading line, ✕, Escape, an 8 s watchdog and
+  Try again. The calendar (`views/adventCalendar.js`, `mountCalendar(frame, …)`) and the server's answer load into it.
+  `close()` takes the overlay off the page before running any tidying, so a fault can't leave it up.
+- Why it broke: nothing was on screen till the module and the state had both loaded (a hung file: the button did nothing,
+  for good); any error while building the overlay left an empty cabinet whose ✕ threw; a reveal made the cabinet (and its
+  ✕) `inert`, so a failed one left no way out on a touch screen. (Those are the ways it could happen, reproduced by
+  forcing faults; which one the user hit isn't known.)
+- Also fixed by reading the code, not watched: the doors were rebuilt just before the opening door was told to swing.
+- A tab opened before this update gets "Reload the page" (the view keeps an `openCalendar` stub for the old loader; it
+  imports only names the old core files already had).
+- Reveals go through `guard()`: a fault ends the reveal and says what was given. There's a second ✕ over a reveal.
+- Skin preview: the 2D icon first; 3D goes over it only if WebGL is there and it draws (`adventScene.js` rejects or calls
+  `onFail` otherwise).
+- Claims are unchanged (server-decided, once). Nothing is sent while disconnected; Try again after a lost answer gets
+  `already: true`.
+- Cloud accounts: `advent:get`/`advent:open` never wait on the database. Sign-in/resume still waits up to 2.5 s
+  (`CloudSync.WAIT_MS`), which delays the button and daily pop-up on a page load by that much.
+- This fix changes no server code. The general old/new file mix (a tab left open across an update) is what the
+  push-update system added the same day (`core/update.js`, `server/core/Updater.js`) handles by reloading open pages.
+- Test: `node scripts/advent-test.js` (90 checks, ~50 s; ports 3152 and 3153, a fake database, a stand-in page). It now
+  also points `BULLIS_SECRET_FILE` and `BULLIS_STAFF_KEY_FILE` at temp files.
+
+## What changed: push update (2026-12-14)
+
+- **Roles:** `data/update.json` (git-ignored). `{ "publish": true }` = the publisher (the Push update button; never
+  pulls). No file = a receiver with auto-update on; `{ "autoUpdate": false }` turns the timer off. Bad JSON = updates off.
+- **`npm start` / `npm run share` now run `launcher/run.js`** (share = `--share`, sets `BULLIS_TUNNEL=1`; works on
+  Windows too). It starts `server/index.js` over IPC, restarts it on exit 75, installs (fast-forward only, `npm install`
+  if the package files changed), and if the new version isn't listening, or dies within 30 s, runs
+  `git reset --keep <old>` and remembers the bad commit in `.git/bullis-update.json`. Exit 76 = port in use (never a
+  rollback). `run.js` and `git.js` are loaded once: changes need a manual restart. Keep them small and backward
+  compatible (an old launcher runs new servers).
+- **Server:** `core/Updater.js` (check every 60 s, sockets `update:status|check|preview|push`, loopback gate, version =
+  the commit, injected into `index.html`), `core/PushUpdate.js` (checks on a copy of the index: conflicts, on main, not
+  behind, syntax of every JS/JSON file, nothing added to `data/`, no keys/passwords; never force), `core/syntaxCheck.js`.
+- **`core/Shutdown.js`:** Ctrl+C / SIGTERM / the launcher going away now save wallet, stats, parkour and Bullis Craft
+  worlds and do one short cloud sync before exiting (before, Ctrl+C dropped up to 0.8 s of saves).
+- **Client:** `js/core/update.js` ("Updating…", reload when the server's version differs, the update bar on home).
+  `/vendor/three` is no longer cached for 7 days.
+- **Off** unless started by the launcher; with any `BULLIS_*_FILE` / `BULLIS_STAFF_LOG` set, also off unless
+  `BULLIS_REPO_DIR` names a repo whose origin is a local folder.
+- **Cut off mid-round:** rounds pay only at the end, so an update (or Ctrl+C) mid-round pays nothing.
+- Test: `node scripts/update-test.js` (temp repos, ports 3171 / 3172, ~2-3 min; `--serve` leaves a pair running).

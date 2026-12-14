@@ -1,5 +1,9 @@
 'use strict';
 
+// (first: from here on, Ctrl+C and friends save what's waiting before the server goes)
+const Shutdown = require('./core/Shutdown');
+Shutdown.listen();
+
 const path = require('path');
 const http = require('http');
 const express = require('express');
@@ -17,6 +21,7 @@ const Tunnel = require('./core/Tunnel');
 const Parkour = require('./core/Parkour');
 const Advent = require('./core/Advent');
 const CloudSync = require('./core/CloudSync');
+const Updater = require('./core/Updater');
 const { setupNetwork, logVisitor } = require('./core/Network');
 const QRCode = require('qrcode');
 
@@ -61,6 +66,11 @@ async function main() {
   const { cloud, line: cloudLine } = CloudSync.create({ accounts, wallet, stats, parkour: manager.parkour, registry });
   if (cloud) { manager.cloud = cloud; cloud.wire({ manager, wallet, staff }); }
 
+  Shutdown.saves({ wallet, stats, manager, cloud });
+  // push updates (core/Updater.js): this server's version, the update buttons, and auto-update under `npm start`
+  const updater = new Updater({ io, auth, port: PORT, tunnel });
+  const shell = updater.shell(PUBLIC_DIR);
+
   app.disable('x-powered-by');
   app.use((req, _res, next) => {
     const via = req.headers['x-forwarded-for'];
@@ -68,9 +78,11 @@ async function main() {
     else logVisitor(req.socket.remoteAddress, '👋 visitor from');
     next();
   });
+  app.get(['/', '/index.html'], shell);
+  // (the browser checks every file with the server before using its copy, so a reload never mixes old and new code)
   app.use(express.static(PUBLIC_DIR, { extensions: ['html'] }));
   // 3D engine for games like Bullis Craft, served locally so it works on locked-down networks.
-  app.use('/vendor/three', express.static(path.join(__dirname, '..', 'node_modules', 'three', 'build'), { maxAge: '7d' }));
+  app.use('/vendor/three', express.static(path.join(__dirname, '..', 'node_modules', 'three', 'build')));
 
   app.get('/api/games', (_req, res) => res.json(registry.list()));
   app.get('/api/rooms', (_req, res) => res.json(manager.publicRooms()));
@@ -90,9 +102,17 @@ async function main() {
   app.get('/api/network', (_req, res) => res.json({ ...manager.publicNetwork(), tunnelState: tunnel.state }));
 
   // Single-page app: every other route serves the shell (e.g. /room/ABCD).
-  app.get('*', (_req, res) => res.sendFile(path.join(PUBLIC_DIR, 'index.html')));
+  app.get('*', shell);
 
+  // (its own exit code: the launcher mustn't take a port that's in use for a broken update)
+  server.on('error', (err) => {
+    if (err.code !== 'EADDRINUSE') throw err;
+    console.error(`\n❌ Port ${PORT} is already in use: is Bullis Games already running?\n`);
+    process.exit(76);
+  });
   server.listen(PORT, HOST, () => {
+    if (process.send) process.send({ type: 'ready' });
+    updater.start();
     console.log(`\n✅ Bullis Games running at http://localhost:${PORT}`);
     if (network.shortUrl) console.log(`   📶 Coworkers on the Wi-Fi can type: ${network.shortUrl}   (or ${lanOrigin})`);
     else if (lanOrigin) console.log(`   📶 Coworkers on the Wi-Fi can join at ${lanOrigin}`);
