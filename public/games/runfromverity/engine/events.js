@@ -137,8 +137,8 @@ export const EVENTS = {
   // whatever the room says. Numbers: WAR; server ./warzone.js, browser warzonefx.js)
   warzone: {
     id: 'warzone', name: 'Warzone', icon: '⚔️', color: '#e0603a', min: 2, big: true, floors: 'one', vault: 'always',
-    text: 'Team against team. Your side shares a pool of respawns, and so does his (the more players, the more: 6 with three of you): whenever anyone goes down (one of you, or one of him), they\'re back 5 seconds later somewhere away from the enemy, with 3 seconds of protection (shooting ends it), and their side has one respawn fewer. Tonight one touch from him and you\'re down. Once a side has no respawns left, nobody on it comes back: take down whoever\'s left and you win. You start with a carbine; better guns lie around the level, and there are always about ten ammo crates somewhere (take one and another drops from the ceiling somewhere else 15 seconds later). It starts dark: each breaker you switch on lights up its part of the level, and he can\'t switch them off. Find the nuke vault\'s switches, hold its door open and hold its button with your team: the blast takes 10 respawns off his side (and anyone near him when it lands goes down too). There\'s no exit. After 10 minutes, the side with more respawns left wins.',
-    him: 'Team against team. Your side shares a pool of respawns, and so do they (the more players, the more). Catch one of them and they\'re down at once (their side has one respawn fewer); when they put you down you\'re back out of a vent 5 seconds later (yours has one fewer). Once a side has no respawns left, nobody on it comes back: take down whoever\'s left and you win. Guard the nuke vault: if they set it off, your side loses 10 respawns. After 10 minutes, the side with more respawns left wins.',
+    text: 'Team against team. Your side shares a pool of respawns, and so does his (the more players, the more: 6 with three of you): whenever anyone goes down (one of you, or one of him), they\'re back somewhere away from the enemy 5 seconds later (him: 15), with 3 seconds of protection (shooting ends it), and their side has one respawn fewer. Tonight one touch from him and you\'re down. Once a side has no respawns left, nobody on it comes back: take down whoever\'s left and you win. You start with a carbine; better guns lie around the level, and there are always about ten ammo crates somewhere (take one and another drops from the ceiling somewhere else 15 seconds later). It starts dark: each breaker you switch on lights up its part of the level, and he can\'t switch them off. Find the nuke vault\'s switches, hold its door open and hold its button with your team: the blast takes 10 respawns off his side (and anyone near him when it lands goes down too). There\'s no exit. After 10 minutes, the side with more respawns left wins.',
+    him: 'Team against team. Your side shares a pool of respawns, and so do they (the more players, the more). Catch one of them and they\'re down at once (their side has one respawn fewer); when they put you down you\'re back out of a vent 15 seconds later (yours has one fewer). Once a side has no respawns left, nobody on it comes back: take down whoever\'s left and you win. Guard the nuke vault: if they set it off, your side loses 10 respawns. After 10 minutes, the side with more respawns left wins.',
     goal: { hider: '⚔️ Take down his side · 📦 crates · ⚡ lights · ☢️ −10', him: '⚔️ Take down their side' },
   },
 };
@@ -155,7 +155,7 @@ export const EVENT_ORDER = ['cardboard', 'crumbling', 'mist', 'doppel', 'payday'
 export const CASHOUT = { open: 25_000, cash: 60_000, steal: 4000, reach: 2.8, use: 2.2, take: 1.8, slow: 0.8, pos: 1000, pay: { open: 25, deliver: 40, steal: 40 }, far: 0.75 };
 
 /**
- * Warzone. lives: each side's shared respawns; respawn: ms from going down to coming back (both sides); protect: ms of
+ * Warzone. lives: each side's shared respawns; respawn: ms from going down to coming back (hiders); vRespawn: his; protect: ms of
  * protection after a respawn (a hider's ends when they attack; his when he grabs or uses an ability); ms: the round's
  * clock (the hiding time's cut to hide ms); crates: ammo crates on the level at once; again: ms after one's taken till
  * another drops somewhere else; box: what one holds (carbine rounds' worth: G.boxRounds, whatever you carry); start:
@@ -182,7 +182,7 @@ export const CASHOUT = { open: 25_000, cash: 60_000, steal: 4000, reach: 2.8, us
 export function warPool(n) { const L = WAR.lives; const full = Math.max(L.least, Math.round((L.per * Math.max(0, n | 0)) / L.step) * L.step); return Math.ceil((full * L.share[0]) / L.share[1]); }
 
 export const WAR = {
-  lives: { per: 3, step: 5, least: 5, share: [3, 5] }, respawn: 5000, protect: 3000, ms: 600_000, hide: 10_000, crates: 10, again: 15_000, box: 8, start: [8, 16],
+  lives: { per: 3, step: 5, least: 5, share: [3, 5] }, respawn: 5000, vRespawn: 15_000, protect: 3000, ms: 600_000, hide: 10_000, crates: 10, again: 15_000, box: 8, start: [8, 16],
   guns: 2, most: 6, gunAgain: 45_000, nuke: 10, breakers: 4, switches: 3, need: 3, apart: 6,
   pay: { base: 20, kill: 10, kills: 8, win: 50, nuke: 25 }, cap: 4, keep: 3,
 };

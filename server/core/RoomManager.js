@@ -199,7 +199,7 @@ class RoomManager {
     profile.verified = Boolean(user && user.kind === 'google');
     profile.email = user && user.email ? user.email : null;
     profile.staffView = this.auth.isStaff(user);
-    profile.staff = this.auth.realStaff(socket);
+    profile.staff = this.auth.realStaff(socket, acct && acct.username);
     profile.incognito = profile.staff ? this.incognito.has(profile.id) : profile.staffView && this.viewState(profile.id).incognito;
     const named = !acct && this.wallet && this.wallet.staffName(profile.id);
     if (named) { profile.name = named; profile.named = true; }

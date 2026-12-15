@@ -7793,10 +7793,10 @@ function parcelsOf(c) {
       check(!touch(g, v, ben, true) && ben.status === 'alive', 'his touch does nothing while they\'re protected');
       g.hiderAction(ben, 'shoot', { d: [0, 0, -1] }, now);
       check(ben.invulnUntil <= now, 'shooting ends the protection');
-      // ---- him down: back in 5 s from a vent, protected till he attacks
+      // ---- him down: back in 15 s from a vent, protected till he attacks
       g.knockDown(v, 'cal', now);
-      check(v.state === 'down' && g.war.lives.v === g.war.max - 1 && v.backAt === now + W.respawn && evs(room, 'warDown').length === 1, `him down: his side's respawns ${g.war.lives.v}, back at +${W.respawn / 1000} s`);
-      ticks(g, W.respawn + 100);
+      check(v.state === 'down' && g.war.lives.v === g.war.max - 1 && v.backAt === now + W.vRespawn && evs(room, 'warDown').length === 1, `him down: his side's respawns ${g.war.lives.v}, back at +${W.vRespawn / 1000} s`);
+      ticks(g, W.vRespawn + 100);
       check(v.state === 'hunt' && now < v.rageUntil && !g.hurt(v, 'cal', now, { head: 0, body: 100, limbs: [0, 0, 0, 0] }), 'back: hits do nothing for a moment');
       g.verityAction(v, 'attack', {}, now);
       check(v.rageUntil <= now, 'his attack ends it');
@@ -7865,8 +7865,8 @@ function parcelsOf(c) {
         ticks(g, 10_200, () => g.nuke.done);
         ticks(g, 100);
         check(g.nuke.done && g.war.lives.v === before - W.nuke && ['down', 'gone'].includes(v.state) && !v.warOut && ben.status === 'dead' && !g.finished, `it lands: his respawns ${before} → ${g.war.lives.v}, he's down (not out), Ben by him went down, the round goes on`);
-        ticks(g, W.respawn + 200);
-        check(v.state === 'hunt' && !g.finished, 'he\'s back 5 s later');
+        ticks(g, W.vRespawn + 200);
+        check(v.state === 'hunt' && !g.finished, 'he\'s back 15 s later');
         const n0 = g.nuke;
         ticks(g, W.respawn + 200);
         for (const h of [ben, cal]) { h.p = [vt.x, 0, vt.z]; g.startArm(h, now); }

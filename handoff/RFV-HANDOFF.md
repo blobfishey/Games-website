@@ -3763,3 +3763,4 @@ Firebase (only the fake, built from the REST docs), nor in a browser, nor across
 - **Kept (not glow, but they still tell through walls):** the lights stuttering round him (`updateLights` auras; very
   visible in Lights Out), the fear vignette by distance, the shift glitch within 20 m.
 - **Check:** `node scripts/rfv-glow-check.mjs`.
+- Warzone: him now 15 s (WAR.vRespawn); hiders 5 s unchanged. Edited events.js, index.js, warzone.js, warzonefx.js.

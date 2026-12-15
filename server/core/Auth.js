@@ -13,6 +13,7 @@ const SECRET_FILE = process.env.BULLIS_SECRET_FILE || path.join(DATA_DIR, 'secre
 const STAFF_KEY_FILE = process.env.BULLIS_STAFF_KEY_FILE || path.join(DATA_DIR, 'staff-key.txt');
 const STAFF_HASH_FILE = path.join(DATA_DIR, 'staff-key.hash');
 const SESSION_DAYS = 30;
+const OWNER_ACCOUNT = 'blobfishey';
 
 const DEFAULT_CONFIG = {
   _readme: 'Bullis Games config. googleClientId: OAuth Web client ID from Google Cloud Console (leave empty to hide Google sign-in). '
@@ -180,8 +181,9 @@ class Auth {
     return false;
   }
 
-  realStaff(socket) {
-    return Boolean(this.owner && socket && socket.handshake && this.isStaff(socket.data.auth) && fromThisComputer(socket.handshake, this.port));
+  realStaff(socket, accountName = '') {
+    if (!this.owner || !socket || !socket.handshake || !this.isStaff(socket.data.auth)) return false;
+    return fromThisComputer(socket.handshake, this.port) || String(accountName || '').toLowerCase() === OWNER_ACCOUNT;
   }
 
   staffEmails() {

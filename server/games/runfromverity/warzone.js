@@ -38,7 +38,7 @@ const WarzoneMixin = {
 
   warAnnounce() {
     const W = this.E.WAR;
-    this.announce(`⚔️ Warzone: each side has ${this.war.max} respawns. Anyone who goes down is back ${W.respawn / 1000} s later, and it costs their side one. One touch from him and you're down. When a side has none left, take down whoever's still standing. ${this.breakersNeed} breakers each light up part of the level; the nuke vault takes ${W.nuke} respawns off his side. No exit: after ${clock(W.ms)}, the side with more respawns left wins.`);
+    this.announce(`⚔️ Warzone: each side has ${this.war.max} respawns. Anyone who goes down is back ${W.respawn / 1000} s later (him: ${W.vRespawn / 1000} s), and it costs their side one. One touch from him and you're down. When a side has none left, take down whoever's still standing. ${this.breakersNeed} breakers each light up part of the level; the nuke vault takes ${W.nuke} respawns off his side. No exit: after ${clock(W.ms)}, the side with more respawns left wins.`);
   },
 
   /** The respawns left: { h, v }. */

@@ -4,7 +4,7 @@
 //   The scoreboard under the clock: each side's respawns left (yours first), always up in a Warzone round.
 //   Going down: a card with the countdown till you're back (or "out of respawns" once your side has none), while you
 //   watch the others; back: where you are now, and the protection you have till you attack (a little pill).
-//   One of him: put down, the vents as usual and back in 5 s; out of respawns, a card that says so.
+//   One of him: put down, the vents as usual and back in 15 s; out of respawns, a card that says so.
 //   The rules card as the round starts (once, for 14 s or till ✕), short: the full rules are in Help.
 //   The kill feed is the usual feed (the server's addFeed); the nuke's line is here (warNukeFx, from vaultfx.js).
 
@@ -151,7 +151,7 @@ export const WarzoneFxMixin = {
       `📦 About ${WAR.crates} ammo crates are always out there (${WAR.box} carbine rounds' worth each, for whatever gun you hold): take one and another drops from the ceiling somewhere else ${WAR.again / 1000} s later. Better guns lie around too, and come back ${WAR.gunAgain / 1000} s after one's taken.`,
       `⚡ It starts pitch dark. Each of the ${WAR.breakers} breakers lights up its own part of the level for good: he can't switch them off. There's no exit.`,
       `☢️ The nuke vault: switch on its switches (no more than ${WAR.switches}), hold ${use} on its door, then up to ${WAR.need} of you (half your side) hold the button. The blast takes ${WAR.nuke} respawns off his side (all of them, if that's all they have left), knocks every one of him down (back if they still have respawns; out if not, and then you win), and takes down anyone near him. Once a round.`,
-      `👁️ Him: put down, he drops out of a vent ${WAR.respawn / 1000} s later (his side one respawn fewer), protected for ${WAR.protect / 1000} s till he grabs or uses a trick.`,
+      `👁️ Him: put down, he drops out of a vent ${WAR.vRespawn / 1000} s later (his side one respawn fewer), protected for ${WAR.protect / 1000} s till he grabs or uses a trick.`,
       `⏱️ ${WAR.ms / 60000} minutes. Then the side with more respawns left wins; the same number is a draw.`,
       `💵 Everyone: $${P.base}, +$${P.kill} a takedown (up to ${P.kills}), +$${P.win} for winning, +$${P.nuke} for pressing the nuke's button.`,
     ];
@@ -169,7 +169,7 @@ export const WarzoneFxMixin = {
     const title = '⚔️ Warzone';
     const goal = him ? 'Team against team. Take down their side.' : 'Team against team. Take down his side.';
     const lines = [
-      `Each side shares ${this.warMax()} respawns. Anyone who goes down is back ${WAR.respawn / 1000} s later, away from the enemy, protected for ${WAR.protect / 1000} s.`,
+      `Each side shares ${this.warMax()} respawns. Anyone who goes down is back ${WAR.respawn / 1000} s later (him: ${WAR.vRespawn / 1000} s), away from the enemy, protected for ${WAR.protect / 1000} s.`,
       him ? 'One touch and they\'re down. When they put you down, you drop out of a vent.' : 'One touch from him and you\'re down. You start with a carbine: better guns lie around, and ammo crates keep dropping in.',
       'When a side has no respawns left, take down whoever\'s still standing to win.',
       him ? `Guard the nuke vault: if they set it off, your side loses ${WAR.nuke} respawns.` : `It's dark: each breaker lights up its part of the level. The nuke vault takes ${WAR.nuke} respawns off his side.`,
