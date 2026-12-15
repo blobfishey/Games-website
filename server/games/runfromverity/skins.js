@@ -1,6 +1,7 @@
 'use strict';
 
 const GID = 'runfromverity';
+const WEAR = new Set(['antlers', 'elf']);
 
 const of = (wallet, id) => {
   const e = wallet && wallet.data && wallet.data.players[id];
@@ -20,24 +21,32 @@ const SkinsMixin = {
   skinGuns(h) {
     const wallet = this.room && this.room.manager && this.room.manager.wallet;
     const s = h && !h.bot && wallet ? of(wallet, h.id) : null;
-    return s ? Object.keys(s).filter((g) => this.skinned(h, g)) : [];
+    return s ? Object.keys(s).filter((g) => !WEAR.has(g) && this.skinned(h, g)) : [];
+  },
+
+  wearing(id, item) {
+    const wallet = this.room && this.room.manager && this.room.manager.wallet;
+    const s = wallet ? of(wallet, id) : null;
+    if (!s || !s[item] || !s[item].on) return false;
+    const p = this.player(id);
+    return !(p && p.isBot);
   },
 
   skinChanged(playerId) {
+    this.dirty = true;
     const h = this.hiders && this.hiders.get(playerId);
     if (!h || h.bot) return;
-    this.dirty = true;
     this.emit('mine', this.mine(h), h.id);
   },
 };
 
 function toggleSkin(gun, on, { wallet, playerId, game }) {
   const s = of(wallet, playerId);
-  if (!s || !s[gun]) return { ok: false, error: 'You haven\'t got that skin.' };
+  if (!s || !s[gun]) return { ok: false, error: 'You haven\'t got that one.' };
   s[gun] = { ...s[gun], on: Boolean(on), at: Date.now() };
   wallet.save();
   if (game && typeof game.skinChanged === 'function') game.skinChanged(playerId);
   return { ok: true };
 }
 
-module.exports = { SkinsMixin, toggleSkin };
+module.exports = { SkinsMixin, toggleSkin, WEAR };

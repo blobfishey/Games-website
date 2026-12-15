@@ -49,6 +49,10 @@ class Advent {
       const s = this.SK.SKINS[rec.gun]; const mine = this.skinOf(id, rec.gun);
       Object.assign(out, { gun: rec.gun, name: s ? s.name : rec.gun, icon: s ? s.icon : '🎁', gunName: s ? s.gunName : rec.gun, desc: s ? s.desc : '', on: Boolean(mine && mine.on), hasGun: this.wallet.owns(id, GID, rec.gun, staff) });
     }
+    if (rec.kind === 'wear') {
+      const w = this.SK.WEARS[rec.item]; const mine = this.skinOf(id, rec.item);
+      Object.assign(out, { item: rec.item, name: w ? w.name : rec.item, icon: w ? w.icon : '🎁', role: w ? w.role : '', desc: w ? w.desc : '', on: Boolean(mine && mine.on) });
+    }
     return out;
   }
 
@@ -167,6 +171,11 @@ Advent.GIVE = {
     (((e.skins ||= {})[GID] ||= {}))[g.gun] = { id: s.id, on: true, at: now };
     return { kind: 'skin', gun: g.gun };
   },
+  wear(id, e, g) {
+    if (this.skinOf(id, g.item)) { pay(e, g.or || 0); return { kind: 'money', amount: g.or || 0, instead: 'wear' }; }
+    (((e.skins ||= {})[GID] ||= {}))[g.item] = { id: g.item, on: true, at: Date.now() };
+    return { kind: 'wear', item: g.item };
+  },
 };
 
 function mergeAdvent(base, L, R, out) {
@@ -177,6 +186,8 @@ function mergeAdvent(base, L, R, out) {
   let back = 0;
   const lost = [];
   const kept = new Set();
+  const gone = [];
+  const worn = new Set();
   for (const y of years) {
     const l = (L.advent || {})[y] || {}; const r = (R.advent || {})[y] || {}; const b = (B.advent && B.advent[y]) || {};
     merged[y] = {};
@@ -189,10 +200,12 @@ function mergeAdvent(base, L, R, out) {
         if (!b[d] || (b[d].n !== a.n && b[d].n !== c.n)) {
           if (lose.kind === 'money' && !first) back += lose.amount || 0;
           if (lose.kind === 'upgrade') lost.push(lose.node);
+          if (lose.kind === 'wear') gone.push({ item: lose.item, by: win === a ? L : R });
         }
       }
       merged[y][d] = win;
       if (win.kind === 'upgrade') kept.add(win.node);
+      if (win.kind === 'wear') worn.add(win.item);
     }
   }
   if (years.size) out.advent = merged;
@@ -212,6 +225,10 @@ function mergeAdvent(base, L, R, out) {
           if (!have || (s.at || 0) > (have.at || 0)) skins[game][gun] = s;
         }
       }
+    }
+    for (const { item, by } of gone) {
+      const has = (w) => Boolean(w && w.skins && w.skins[GID] && w.skins[GID][item]);
+      if (!worn.has(item) && !has(by) && !has(base) && skins[GID]) delete skins[GID][item];
     }
     out.skins = skins;
   }

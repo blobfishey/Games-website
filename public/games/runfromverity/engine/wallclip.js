@@ -92,7 +92,7 @@ export function clipBody(T, body, clip = makeClip(T)) {
  * and pillars, and extra: blocks, the shut exit door), nearest first. off: draw all of it (the jump scare puts him
  * right in your face, wherever that is).
  */
-export function setClip(clip, map, x, z, extra = null, off = false) {
+export function setClip(clip, map, x, z, extra = null, off = false, reach = REACH) {
   if (!clip) return;
   if (off || !map) { clip.uClipN.value = 0; return; }
   const { seen, list } = clip;
@@ -101,10 +101,10 @@ export function setClip(clip, map, x, z, extra = null, off = false) {
     if (x >= rc[0] && x <= rc[2] && z >= rc[1] && z <= rc[3]) return; // (inside it: no use)
     const dx = x - Math.max(rc[0], Math.min(x, rc[2])); const dz = z - Math.max(rc[1], Math.min(z, rc[3]));
     const d = dx * dx + dz * dz;
-    if (d <= REACH * REACH) list.push([d, rc]);
+    if (d <= reach * reach) list.push([d, rc]);
   };
-  const c0 = Math.max(0, M.cellOf(x - REACH)); const c1 = Math.min(map.cols - 1, M.cellOf(x + REACH));
-  const r0 = Math.max(0, M.cellOf(z - REACH)); const r1 = Math.min(map.rows - 1, M.cellOf(z + REACH));
+  const c0 = Math.max(0, M.cellOf(x - reach)); const c1 = Math.min(map.cols - 1, M.cellOf(x + reach));
+  const r0 = Math.max(0, M.cellOf(z - reach)); const r1 = Math.min(map.rows - 1, M.cellOf(z + reach));
   for (let r = r0; r <= r1; r++) {
     for (let c = c0; c <= c1; c++) {
       for (const k of map.index[r * map.cols + c]) if (!seen.has(k)) { seen.add(k); take(M.seenRect(map, map.rects[k])); }

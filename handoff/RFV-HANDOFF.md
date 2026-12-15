@@ -3719,8 +3719,10 @@ Firebase (only the fake, built from the REST docs), nor in a browser, nor across
   (`CloudSync.WAIT_MS`), which delays the button and daily pop-up on a page load by that much.
 - This fix changes no server code. The general old/new file mix (a tab left open across an update) is what the
   push-update system added the same day (`core/update.js`, `server/core/Updater.js`) handles by reloading open pages.
-- Test: `node scripts/advent-test.js` (90 checks, ~50 s; ports 3152 and 3153, a fake database, a stand-in page). It now
+- Test: `node scripts/advent-test.js` (110 checks, ~50 s; ports 3152 and 3153, a fake database, a stand-in page). It now
   also points `BULLIS_SECRET_FILE` and `BULLIS_STAFF_KEY_FILE` at temp files.
+- Two looks-only gifts (kind `wear`): door 2 Reindeer antlers (every Verity), door 4 Elf outfit (hiders; its hat
+  replaces the Christmas hat). Models are in `engine/wear.js`; on/off uses the same socket action as the gun skins.
 
 ## What changed: push update (2026-12-14)
 
@@ -3743,3 +3745,21 @@ Firebase (only the fake, built from the REST docs), nor in a browser, nor across
   `BULLIS_REPO_DIR` names a repo whose origin is a local folder.
 - **Cut off mid-round:** rounds pay only at the end, so an update (or Ctrl+C) mid-round pays nothing.
 - Test: `node scripts/update-test.js` (temp repos, ports 3171 / 3172, ~2-3 min; `--serve` leaves a pair running).
+
+## What changed: glow occlusion (2026-12-14)
+
+- **Cause:** his glows were two real `PointLight`s with no shadows (`hisLights`), so they lit floors, ceilings and
+  walls on the far side of a wall (type glow, ball glow for every type, rage red, "down" crackle, Fun pink, nuke
+  orange).
+- **Now:** no three.js lights for him. `engine/glow.js` keeps a 512-bin distance map round each of the two nearest
+  glows (walls, pillars, blocks, the shut exit door, sealed barricades; parcels and objects by their height), and
+  `cellLit` (world.js) adds the glow itself with the same falloff, hidden by that map. The light's origin is kept
+  within the clear space round the middle of him (so his rage and "down" lights sit closer to him near a wall). None while he's gone, hidden, in a parcel, disguised, inside
+  a wall (noclip), on the other side (The Other Side) or still up in a vent.
+- **Also clipped or cut at walls:** Obesity's shockwave ring and its dust, the flames on him while he burns.
+- **Anything new attached to him:** add meshes before `clipBody` (or `clipMaterial` them with `m.clip`), keep sprites
+  depth-tested, and never add a `PointLight` for him: set `H.light`. Lit materials only get the glow if they go
+  through `cellLit` (the exit corridor's walls, vent grates and flying rubble no longer pick it up). Containment's glass blocks it.
+- **Kept (not glow, but they still tell through walls):** the lights stuttering round him (`updateLights` auras; very
+  visible in Lights Out), the fear vignette by distance, the shift glitch within 20 m.
+- **Check:** `node scripts/rfv-glow-check.mjs`.

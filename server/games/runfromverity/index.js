@@ -16,7 +16,7 @@ const { WarzoneMixin } = require('./warzone'); // (Warzone: team against team, s
 const { BringInMixin } = require('./bringin');
 const { TurncoatMixin } = require('./turncoat'); // (The Turncoat Event: the turncoat's tricks, and the vote)
 const { SeasonMixin } = require('./season'); // (the site's winter: presents, the Christmas hat)
-const { SkinsMixin, toggleSkin } = require('./skins'); // (holiday gun skins from the advent calendar: looks only)
+const { SkinsMixin, toggleSkin, WEAR } = require('./skins'); // (holiday gun skins from the advent calendar: looks only)
 const MI = require('./missions'); // (missions: goals that pay a lot: ./missions.js, engine/missions.js)
 const VS = require('./viewstaff');
 
@@ -446,6 +446,7 @@ class RunFromVerity extends BaseGame {
 
   static onGunsmith(action, { gun, slot, part, kit }, { wallet, playerId, staff, game }) {
     const GID = 'runfromverity';
+    if (action === 'skin' && WEAR.has(gun)) return toggleSkin(gun, part === 'on', { wallet, playerId, game });
     if (!AT.FITS[gun] || !G.GUNS[gun]) return { ok: false, error: 'Pick a gun.' };
     if (action === 'skin') return toggleSkin(gun, part === 'on', { wallet, playerId, game }); // (a holiday skin on or off: ./skins.js)
     if (!RunFromVerity.gunOk(wallet, playerId, gun, staff)) return { ok: false, error: `The ${G.GUNS[gun].name} is unavailable right now: it's being reworked.` };
@@ -4451,6 +4452,7 @@ class RunFromVerity extends BaseGame {
       form: v.form, shift: v.shift ? { from: v.shift.from, to: v.shift.to, at: v.shift.at, until: v.shift.until } : null,
       ...(v.box ? { box: v.box } : {}),
       ...(v.disguise ? { dis: v.disguise.as, disUntil: v.disguise.until } : {}),
+      ...(this.wearing(v.id, 'antlers') ? { xa: 1 } : {}),
     };
   }
 
@@ -4473,14 +4475,14 @@ class RunFromVerity extends BaseGame {
       const lc = gn.laserTint; // (their laser's colour, if it isn't red)
       const k = gn.kit ? AT.kitCode(h.gun, gn.kit) : ''; // (what's on their gun, for drawing it)
       const f = gn.beam && (h.f & 16) ? h.f & ~16 : h.f; // (a faint laser only they see; no laser, no beam)
-      out[h.id] = { s: h.status, ...(h.side ? { sd: h.side } : {}), p: h.p, r: h.r, f, g: h.gun, ...(h.brain ? { b: h.brain } : {}), ...(h.part ? { pt: h.part } : {}), ...(h.obj && this.objs.has(h.obj) ? { ob: this.objs.get(h.obj).k } : {}), ...(gf ? { gf } : {}), ...(lc ? { lc } : {}), ...(k ? { k } : {}), ...(h.flame && h.flame.on ? { fl: h.flame.blue ? 3 : 1 } : {}), ...(h.crawl ? { cw: 1 } : {}), ...(this.skinned(h) ? { sk: 1 } : {}) }; // (sk: their gun's holiday skin, ./skins.js. fl: their flamethrower going, 3 a blue one: ./flame.js. cw: Shrunk, in a mouse hole: not drawn)
+      out[h.id] = { s: h.status, ...(h.side ? { sd: h.side } : {}), p: h.p, r: h.r, f, g: h.gun, ...(h.brain ? { b: h.brain } : {}), ...(h.part ? { pt: h.part } : {}), ...(h.obj && this.objs.has(h.obj) ? { ob: this.objs.get(h.obj).k } : {}), ...(gf ? { gf } : {}), ...(lc ? { lc } : {}), ...(k ? { k } : {}), ...(h.flame && h.flame.on ? { fl: h.flame.blue ? 3 : 1 } : {}), ...(h.crawl ? { cw: 1 } : {}), ...(this.skinned(h) ? { sk: 1 } : {}), ...(this.wearing(h.id, 'elf') ? { el: 1 } : {}) }; // (sk: their gun's holiday skin, ./skins.js. fl: their flamethrower going, 3 a blue one: ./flame.js. cw: Shrunk, in a mouse hole: not drawn)
     }
     if (!forVerity) {
       for (const v of this.vs) {
         if (!v.disguise) continue;
         const o = this.hiders.get(v.disguise.as);
         const dark = this.lightAt(v.x, v.z, now) < 0.3;
-        out[`~${v.i}`] = { s: 'alive', p: [v.x, 0, v.z], r: [round2(v.yaw), 0], f: (dark ? 1 : 0) | (now - v.stepAt < 250 ? 8 : 0), g: o ? o.gun : G.DEFAULT_GUN, as: v.disguise.as, ...(o && this.skinned(o) ? { sk: 1 } : {}) };
+        out[`~${v.i}`] = { s: 'alive', p: [v.x, 0, v.z], r: [round2(v.yaw), 0], f: (dark ? 1 : 0) | (now - v.stepAt < 250 ? 8 : 0), g: o ? o.gun : G.DEFAULT_GUN, as: v.disguise.as, ...(o && this.skinned(o) ? { sk: 1 } : {}), ...(o && this.wearing(o.id, 'elf') ? { el: 1 } : {}) };
       }
     }
     return out;
@@ -4561,6 +4563,7 @@ class RunFromVerity extends BaseGame {
       status: h.status, gun: h.gun, ammo: h.ammo, reserve: h.reserve, blocks: h.blocks, water: h.water, fear: Math.round(h.fear),
       reloading: h.reloadUntil || 0, uplink: h.orbitalAt || 0, cash: h.cash || 0, brain: h.brain || null, tnt: h.tnt || 0, part: h.part || null, obj: h.obj || null, objK: h.obj && this.objs.has(h.obj) ? this.objs.get(h.obj).k : null,
       gear: this.gearMine(h), blind: h.blindUntil || 0, // (their ability: ./gear.js)
+      el: this.wearing(h.id, 'elf') ? 1 : 0,
       sk: this.skinGuns(h), // (which of their guns are in a holiday skin: ./skins.js)
     };
   }

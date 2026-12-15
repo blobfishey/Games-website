@@ -26,6 +26,8 @@ import { preload as preloadTextures, saveSoon as saveTextures, loadSculpt, saveS
 import { themeOf } from './engine/themes.js';
 import { levelFlicker } from './engine/levels.js';
 import { buildLevel, cellLit, rebuildWalls } from './engine/world.js';
+import { GLOW, placeGlow } from './engine/glow.js';
+import { kindOf } from './engine/objects.js';
 import { HP, gunOf, LIMB, bodyParts, partName, weak } from './engine/guns.js';
 import { INFECT } from './engine/events.js';
 import { glitchLevels, glitchTheme, buildPieces } from './engine/glitchworld.js';
@@ -297,8 +299,6 @@ class RunGame {
       const hook = (o) => { if (o.isMesh && o.material && !o.material.userData.cellLit && o.material.isMeshStandardMaterial) cellLit(o.material, this.Ufig || this.U); };
       m.root.traverse(hook); H.ball.root.traverse(hook);
       H.light = { position: new T.Vector3(), color: new T.Color(0x9fd8ff), intensity: 0 };
-      // (the real lights for their glows: two, once there's more than one of him)
-      while (this.hisLights && this.hisLights.length < Math.min(2, this.vs.length)) { const L = new T.PointLight(0x9fd8ff, 0, 5, 2); this.scene.add(L); this.hisLights.push(L); }
       if (this.fun) this.befriend(m, 'verity', true);
     }
     return H;
@@ -767,14 +767,7 @@ class RunGame {
     // muzzle flashes, his rage, him shorting out
     this.flashPoint = new T.PointLight(0xffd8a0, 0, 8, 2);
     this.scene.add(this.flashPoint);
-    // his glows (shorting out, angry, his type's, his ball's): each of him has his own (H.light: just the numbers), and
-    // the nearest two that are lit get the real lights (placeHisLights). Every light is in every lit shader, for every
-    // pixel, so one each made each more of him cost more everywhere; and the number never changes (no recompiles).
     for (const H of this.vs) H.light = { position: new T.Vector3(), color: new T.Color(0x9fd8ff), intensity: 0 };
-    this.hisLights = [];
-    // (Infection: two from the start, though there's one of him: a light added mid-round recompiles every lit shader)
-    const want = Math.min(2, Math.max(this.vs.length, this.state && this.state.event === 'infection' ? 2 : 0));
-    for (let i = 0; i < want; i++) { const L = new T.PointLight(0x9fd8ff, 0, 5, 2); this.scene.add(L); this.hisLights.push(L); }
     this.scareLight = new T.PointLight(0xff5040, 0, 5, 2);
     this.camera.add(this.scareLight);
     this.scareLight.position.set(0.05, -0.2, -0.15);
@@ -1046,6 +1039,7 @@ class RunGame {
       if (!r) r = this.makeRemote(id, t);
       const was = r.t.s;
       r.t = t;
+      r.fig.setElf(t.el);
       if (t.g && (r.fig.rifle.id !== t.g || (r.kc || '') !== (t.k || '') || Boolean(r.sk) !== Boolean(t.sk))) { r.kc = t.k || ''; r.sk = Boolean(t.sk); const kit = t.k ? kitFromCode(t.g, t.k) : null; r.lightK = kit && kit.laser === 'combo' ? 1.35 : 1; r.fig.setGun(t.g, kit, r.sk); } // (the parts on it: the Gunsmith's, cheap ones; sk: its holiday skin)
       if (was !== t.s && t.s === 'eaten') r.deadAt = this.time;
     }
@@ -1062,7 +1056,7 @@ class RunGame {
   /** Someone to draw (as: a stand-in, drawn as whoever it looks like: their name, their colour). */
   makeRemote(id, t) {
     const pl = this.ctx.player(t.as || id) || { name: 'Player', color: '#777' };
-    const fig = makeHider(this.T, this.Ufig || this.U, { name: pl.name, color: pl.color, gun: t.g || 'carbine', hat: this.hatOn(t.as || id), holiday: Boolean(t.sk) });
+    const fig = makeHider(this.T, this.Ufig || this.U, { name: pl.name, color: pl.color, gun: t.g || 'carbine', hat: this.hatOn(t.as || id), holiday: Boolean(t.sk), elf: Boolean(t.el) });
     this.scene.add(fig.root);
     const r = { id, fig, t, cur: t.p.slice(), yaw: t.r[0], pitch: t.r[1], stepAcc: 0, printAcc: 0, printSide: 1, xrayUntil: 0, speed: 0, as: t.as || null, sk: Boolean(t.sk) };
     this.remotes.set(id, r);
@@ -1095,6 +1089,7 @@ class RunGame {
       H.v = v;
       if (!H.vr && v.x != null) H.vr = { x: v.x, z: v.z, yaw: v.yaw, speed: 0 };
       if (v.type && v.type !== H.type) this.dressHim(H, v.type); // (typefx.js)
+      if (!v.hid) this.wearHim(H, v.xa);
       const k = v.sz || (v.sm ? INFECT.scale : 1); const ky = v.ys || k; // (Infection's small ones: smaller, the same shape; Colossus: huge, stooping; Hunting Season: small)
       if (H.m.root.scale.x !== k || H.m.root.scale.y !== ky) H.m.root.scale.set(k, ky, k);
       if (prev && prev.st !== v.st) this.onVerityState(H, prev.st, v.st);
@@ -1970,16 +1965,27 @@ class RunGame {
     this.placeHisLights();
   }
 
-  /** The real lights for his glows: the nearest of him that are glowing (setupLights). */
   placeHisLights() {
     const cam = this.camera.position;
-    const lit = this.vs.filter((H) => H.light && H.light.intensity > 0);
-    if (lit.length > this.hisLights.length) lit.sort((a, b) => a.light.position.distanceToSquared(cam) - b.light.position.distanceToSquared(cam));
-    this.hisLights.forEach((L, k) => {
-      const G = lit[k] && lit[k].light;
-      if (!G) { L.intensity = 0; return; }
-      L.position.copy(G.position); L.color.copy(G.color); L.intensity = G.intensity;
-    });
+    const lit = this.vs.filter((H) => H.light && H.light.intensity > 0 && this.glowShown(H));
+    if (lit.length > GLOW.lights) lit.sort((a, b) => a.light.position.distanceToSquared(cam) - b.light.position.distanceToSquared(cam));
+    const list = lit.slice(0, GLOW.lights).map((H) => ({ cx: H.vr.x, cz: H.vr.z, pos: H.light.position, color: H.light.color, intensity: H.light.intensity * (H.glowFade ?? 1) }));
+    placeGlow(this.U, this.map, list, this.clipRects(), (x, z) => this.glowLows(x, z));
+  }
+
+  glowShown(H) {
+    const v = H.v;
+    if (!v || !H.vr || v.hid || v.dis || v.x == null || v.st === 'box' || v.st === 'gone') return false;
+    return !this.sides || this.isMine(H) || (v.sd | 0) === this.sideShown;
+  }
+
+  glowLows(x, z) {
+    const out = [];
+    const R = GLOW.range;
+    const add = (rc, h) => { if (rc[2] > x - R && rc[0] < x + R && rc[3] > z - R && rc[1] < z + R) out.push([rc[0], rc[1], rc[2], rc[3], h]); };
+    for (const o of this.objs ? this.objs.values() : []) if (o.st === 'rest') add(o.rc, this.objSeal.has(o.id) ? this.ceil : kindOf(this.map, o.k).size[1]);
+    if (this.parcelFx) for (const P of this.parcelFx.live.values()) add([P.x - 0.31, P.z - 0.31, P.x + 0.31, P.z + 0.31], 0.56);
+    return out;
   }
 
   /** One of him (H: his record). */
@@ -2073,6 +2079,7 @@ class RunGame {
     let swallow = null;
     if (sv.st === 'eat' && H.type === 'obesity') { const E = H.eatFx; const now = this.ctx.serverNow(); swallow = E && E.until > E.at ? (now - E.at) / (E.until - E.at) : 1 - ((sv.until || now) - now) / 575; }
     const [dy, dropAir] = this.dropHeight(H, R, dt, mine); // (falling out of a vent: ventfx.js)
+    H.glowFade = 1 - clamp(dy / (this.ceil - 0.2), 0, 1);
     m.root.position.set(R.x, jy + dy, R.z);
     m.root.rotation.y = R.yaw;
     // whatever of him pokes through a wall isn't there (all of him, while it's you he's got)

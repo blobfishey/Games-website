@@ -151,6 +151,10 @@ body.advent-open .modal-backdrop { z-index: 950; }
 /* the 2D view: there from the start, under the 3D one till that's drawing (and for good if it can't) */
 .adv-flat { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; }
 .adv-flat .adv-up-i { font-size: 72px; }
+.adv-art { display: block; line-height: 0; }
+.adv-art svg { width: 100%; height: 100%; display: block; }
+.adv-inside .adv-art { width: 68%; max-width: 72px; aspect-ratio: 1; flex-shrink: 1; min-height: 0; }
+.adv-flat .adv-art { width: auto; height: 74%; aspect-ratio: 1; }
 .adv-flat small { min-height: 1.2em; font-weight: 800; opacity: 0.75; }
 .adv-preview.live canvas { opacity: 1; }
 .adv-preview.live .adv-flat { display: none; }

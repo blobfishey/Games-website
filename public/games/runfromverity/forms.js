@@ -10,6 +10,7 @@
 import { makeVerity } from '../verity/engine/figures.js';
 import { BALL_R } from '../verity/engine/office.js';
 import { cellLit } from './engine/world.js';
+import { ballAntlers } from './engine/wear.js';
 
 /** What the ball can't do, and what he can still do from inside a parcel (the server says the same). */
 export const NOT_BALL = ['lunge', 'sabotage', 'disguise', 'jump'];
@@ -31,6 +32,7 @@ export const FormFxMixin = {
   makeBall(H, mine = false) {
     const b = makeVerity(this.T);
     b.root.visible = false;
+    b.antlers = ballAntlers(this.T, b);
     if (mine) b.root.traverse((o) => o.layers.set(1));
     this.scene.add(b.root);
     H.ball = b;

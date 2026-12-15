@@ -2,9 +2,9 @@
 
 module.exports = {
   1: { kind: 'skin', gun: 'carbine', or: 500 },
-  2: { kind: 'money', amount: 250 },
+  2: { kind: 'wear', item: 'antlers', or: 250 },
   3: { kind: 'skin', gun: 'rpg', or: 750 },
-  4: { kind: 'upgrade', value: 450 },
+  4: { kind: 'wear', item: 'elf', or: 750 },
   5: { kind: 'skin', gun: 'flamer', or: 750 },
   6: { kind: 'money', amount: 600 },
   7: { kind: 'upgrade', value: 900 },

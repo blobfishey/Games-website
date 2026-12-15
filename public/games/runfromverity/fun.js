@@ -172,6 +172,7 @@ export const FunMixin = {
       L.end.material = on ? F.skin : F.mat0.get(L.end);
     }
     this.funMarks(m, type, on);
+    if (m.antlers) m.antlers.fit(on, type);
     if (!ghost && type) this.funColour(m, type);
   },
 

@@ -134,8 +134,35 @@ const GIFT_SVG = `<svg viewBox="0 0 200 200" aria-hidden="true">
   </g>
 </svg>`;
 
+const BELL = (x, y, r) => `<circle cx="${x}" cy="${y}" r="${r}" fill="#ffd04a" stroke="#8a610c" stroke-width="1.2"/><path d="M${x - r * 0.7} ${y + r * 0.35}H${x + r * 0.7}" stroke="#8a610c" stroke-width="1.2"/>`;
+const ART = {
+  antlers: `<svg viewBox="0 0 100 100" aria-hidden="true">
+    <g fill="none" stroke="#a96f3a" stroke-linecap="round" stroke-linejoin="round"><path d="M37 46C28 36 22 30 20 12M28 33L34 14M23 24L8 19M63 46C72 36 78 30 80 12M72 33L66 14M77 24L92 19" stroke-width="5.5"/></g>
+    <circle cx="50" cy="66" r="28" fill="#f5c518" stroke="#a9800c" stroke-width="1.5"/>
+    <path d="M27 49C38 34 62 34 73 49" fill="none" stroke="#b3122a" stroke-width="4" stroke-linecap="round"/>
+    <ellipse cx="41" cy="59" rx="2.6" ry="5" fill="#141008"/><ellipse cx="59" cy="59" rx="2.6" ry="5" fill="#141008"/>
+    <path d="M34 74C40 90 60 90 66 74" fill="none" stroke="#141008" stroke-width="2.6" stroke-linecap="round"/>
+    <circle cx="50" cy="69" r="10" fill="#ff2a1a" opacity="0.3"/><circle cx="50" cy="69" r="6.5" fill="#e0121c"/><circle cx="48" cy="67" r="1.8" fill="#ffd9d2"/>
+    ${BELL(8, 26, 4.5)}${BELL(34, 21, 4.5)}${BELL(66, 21, 4.5)}${BELL(92, 26, 4.5)}
+  </svg>`,
+  elf: `<svg viewBox="0 0 100 100" aria-hidden="true">
+    <path d="M36 26C40 10 52 2 66 4C74 5 79 10 81 15C74 12 68 14 66 26Z" fill="#228043" stroke="#0f4522" stroke-width="1.2"/>
+    <rect x="34" y="23" width="34" height="7" rx="3.5" fill="#c4202c"/>${BELL(81, 18, 4.5)}
+    <circle cx="51" cy="39" r="12" fill="#d9a988"/><circle cx="46.5" cy="38" r="1.7" fill="#141008"/><circle cx="55.5" cy="38" r="1.7" fill="#141008"/><path d="M46 44Q51 48 56 44" fill="none" stroke="#141008" stroke-width="1.5" stroke-linecap="round"/>
+    <path d="M37 51H65L69 74H33Z" fill="#228043"/><path d="M37 50L43 61L47 52L51 63L55 52L59 61L65 50Z" fill="#c4202c"/>
+    <path d="M37 53L24 68M65 53L78 68" stroke="#228043" stroke-width="7" stroke-linecap="round"/><circle cx="23" cy="70" r="4" fill="#7a1620"/><circle cx="79" cy="70" r="4" fill="#7a1620"/>
+    <rect x="34" y="68" width="34" height="6" fill="#241a14"/><rect x="47" y="67" width="8" height="8" fill="none" stroke="#ffd04a" stroke-width="2"/>
+    <path d="M39 74H49L47 90H40ZM53 74H63L62 90H55Z" fill="#a31d27"/>
+    <path d="M47 89H38C32 90 28 88 25 82C26 92 30 96 40 96H47ZM55 89H64C70 90 74 88 77 82C76 92 72 96 62 96H55Z" fill="#228043" stroke="#0f4522" stroke-width="1.2"/>
+    ${BELL(25, 81, 3.5)}${BELL(77, 81, 3.5)}
+  </svg>`,
+};
+const WEAR_NAMES = { antlers: '🦌 Reindeer antlers', elf: '🧝 Elf outfit' };
+const art = (item) => h('span.adv-art', { html: ART[item] || '', 'aria-hidden': 'true' });
+const keyOf = (g) => (g && g.kind === 'skin' ? g.gun : g && g.kind === 'wear' ? g.item : null);
+
 const DOOR_WOODS = 4;
-const summary = (g) => (g.kind === 'money' ? money(g.amount) : g.kind === 'upgrade' ? `${g.name} upgrade` : `${g.name} skin for the ${g.gunName}`);
+const summary = (g) => (g.kind === 'money' ? money(g.amount) : g.kind === 'upgrade' ? `${g.name} upgrade` : g.kind === 'wear' ? g.name : `${g.name} skin for the ${g.gunName}`);
 
 /** A tab still running the loader from before an update asks for this: it can't open the new calendar, only say so. */
 export function openCalendar() {
@@ -202,6 +229,7 @@ export function mountCalendar(frame, { state, reidentify }) {
     if (!g) return null;
     if (g.kind === 'money') return [h('b.adv-peek-i', '💵'), h('span', money(g.amount))];
     if (g.kind === 'upgrade') return [h('b.adv-peek-i', g.icon), h('span', g.name)];
+    if (g.kind === 'wear') return [art(g.item), h('span', g.name)];
     return [h('b.adv-peek-i', g.icon), h('span', g.name)];
   }
 
@@ -239,9 +267,9 @@ export function mountCalendar(frame, { state, reidentify }) {
     }
     const skins = Object.entries((store.state.wallet && store.state.wallet.skins && store.state.wallet.skins[GID]) || {}).filter(([, s]) => s);
     if (cal.account && skins.length) {
-      foot.append(h('div.adv-skins', h('span.adv-skins-h', 'Your holiday skins'), ...skins.map(([gun, s]) => {
-        const door = cal.doors.find((d) => d.gift && d.gift.kind === 'skin' && d.gift.gun === gun);
-        const name = door ? `${door.gift.icon} ${door.gift.name}` : gun;
+      foot.append(h('div.adv-skins', h('span.adv-skins-h', 'Your holiday looks'), ...skins.map(([gun, s]) => {
+        const door = cal.doors.find((d) => keyOf(d.gift) === gun);
+        const name = door ? `${door.gift.icon} ${door.gift.name}` : WEAR_NAMES[gun] || gun;
         return h(`button.adv-skin${s.on ? '.on' : ''}`, { type: 'button', 'aria-pressed': String(Boolean(s.on)), title: s.on ? 'Take it off' : 'Put it on', onclick: () => setSkin(gun, !s.on) },
           h('span', name), h('small', s.on ? 'on' : 'off'));
       })));
@@ -256,7 +284,7 @@ export function mountCalendar(frame, { state, reidentify }) {
     if (gone()) return false;
     if (!r || !r.ok) { warn((r && r.error) || "Couldn't change that.", () => setSkin(gun, on)); return false; }
     if (r.wallet) store.set({ wallet: r.wallet });
-    for (const d of cal.doors) if (d.gift && d.gift.kind === 'skin' && d.gift.gun === gun) d.gift.on = on;
+    for (const d of cal.doors) if (keyOf(d.gift) === gun) d.gift.on = on;
     sound.play('click');
     render();
     return true;
@@ -419,26 +447,28 @@ export function mountCalendar(frame, { state, reidentify }) {
       const amount = h('div.adv-money', '+$0');
       countUp(amount, g.amount, still);
       kids.push(h('div.adv-coins', { 'aria-hidden': 'true' }, '💰'), amount,
-        h('p', g.instead === 'skin' ? 'You already have that skin, so here\'s money instead.' : g.instead === 'upgrade' ? 'No upgrade left to give you at this level, so here\'s money instead.' : 'Spend it in Upgrade Development, in Run from Verity.'));
+        h('p', g.instead === 'skin' ? 'You already have that skin, so here\'s money instead.' : g.instead === 'wear' ? 'You already have that one, so here\'s money instead.' : g.instead === 'upgrade' ? 'No upgrade left to give you at this level, so here\'s money instead.' : 'Spend it in Upgrade Development, in Run from Verity.'));
     } else if (g.kind === 'upgrade') {
       kids.push(h('div.adv-up', h('div.adv-up-i', g.icon), h('div.adv-up-t', g.name), g.branch && h('div.adv-up-b', g.branch)),
         h('p', g.desc), h('p.adv-note', `Yours now: ${money(g.price)} of upgrade, free. It's in Upgrade Development.`));
-    } else if (g.kind === 'skin') {
-      const canvas = h('canvas', { role: 'img', 'aria-label': `The ${g.gunName} with its ${g.name} skin, turning round` });
+    } else if (keyOf(g)) {
+      const wear = g.kind === 'wear';
+      const canvas = h('canvas', { role: 'img', 'aria-label': wear ? `${g.name}, on show` : `The ${g.gunName} with its ${g.name} skin, turning round` });
       const coming = h('small', 'Loading the 3D view…');
-      const view = h('div.adv-preview', canvas, h('div.adv-flat', h('div.adv-up-i', g.icon), coming));
+      const view = h('div.adv-preview', canvas, h('div.adv-flat', wear ? art(g.item) : h('div.adv-up-i', g.icon), coming));
       const toggle = h('button.btn', { type: 'button' });
       const status = h('p.adv-note');
       let preview = null;
       const paintToggle = () => {
         toggle.textContent = g.on ? 'Take it off' : 'Put it on';
-        status.textContent = !g.hasGun ? `Kept for you: it goes on your ${g.gunName} as soon as you unlock the gun.`
+        if (wear) status.textContent = !g.on ? 'It\'s off. Put it back on whenever you like.' : g.item === 'antlers' ? 'It\'s on. You\'ll wear them whenever you play Verity.' : 'It\'s on. You\'ll wear it whenever you hide.';
+        else status.textContent = !g.hasGun ? `Kept for you: it goes on your ${g.gunName} as soon as you unlock the gun.`
           : g.on ? `It's on your ${g.gunName} now.` : `It's off. Your ${g.gunName} looks as before.`;
       };
       toggle.onclick = async () => {
         toggle.disabled = true;
         let ok = false;
-        try { ok = await setSkin(g.gun, !g.on); } finally { toggle.disabled = false; }
+        try { ok = await setSkin(keyOf(g), !g.on); } finally { toggle.disabled = false; }
         if (!ok) return;
         g.on = !g.on; // (setSkin's done the calendar's own copy; this one's the reveal's)
         const real = cal.doors.find((d) => d.n === door.n);
@@ -447,7 +477,7 @@ export function mountCalendar(frame, { state, reidentify }) {
         if (preview) preview.setSkin(g.on);
       };
       paintToggle();
-      kids.push(h('div.adv-skin-name', `${g.icon} ${g.name}`), h('div.adv-skin-gun', `${g.gunName} skin`), view, h('p', g.desc), status);
+      kids.push(h('div.adv-skin-name', `${g.icon} ${g.name}`), h('div.adv-skin-gun', wear ? (g.item === 'antlers' ? 'Verity accessory' : 'Player skin') : `${g.gunName} skin`), view, h('p', g.desc), status);
       let over = false; let slow = null; let begin = null;
       const flat = () => {
         clearTimeout(slow); coming.textContent = '';
@@ -460,7 +490,7 @@ export function mountCalendar(frame, { state, reidentify }) {
         slow = setTimeout(() => { coming.textContent = ''; }, PREVIEW_WAIT_MS);
         // (after the card's on screen: building the scene holds everything up for a moment)
         begin = setTimeout(() => {
-          import('./adventScene.js').then((m) => (over ? null : m.gunPreview(canvas, g.gun, { skin: g.on, spin: !calm(), onFail: flat }))).then((p) => {
+          import('./adventScene.js').then((m) => (over ? null : (wear ? m.wearPreview : m.gunPreview)(canvas, keyOf(g), { skin: g.on, spin: !calm(), onFail: flat }))).then((p) => {
             if (!p) return;
             if (over) { p.dispose(); return; }
             clearTimeout(slow);
@@ -472,7 +502,7 @@ export function mountCalendar(frame, { state, reidentify }) {
       }
       kids.push(h('div.adv-row', toggle, h('button.btn.btn-go.adv-ok', { type: 'button', onclick: () => done(door.n) }, 'Lovely!')));
     }
-    if (g.kind !== 'skin') kids.push(h('div.adv-row', h('button.btn.btn-go.adv-ok', { type: 'button', onclick: () => done(door.n) }, 'Lovely!')));
+    if (!keyOf(g)) kids.push(h('div.adv-row', h('button.btn.btn-go.adv-ok', { type: 'button', onclick: () => done(door.n) }, 'Lovely!')));
     clear(card);
     card.append(...kids.filter(Boolean));
   }

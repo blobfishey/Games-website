@@ -67,7 +67,10 @@ async function inProcess() {
   on('2026-12-15');
   const a1 = advent.open('u_a', 2);
   const a2 = advent.open('u_a', 2);
-  ok(!a1.already && a2.already && a1.gift.amount === 250 && a2.gift.amount === 250 && bal('u_a') === m0 + 250, 'a door pays once ($250), asked twice');
+  ok(!a1.already && a2.already && a1.gift.kind === 'wear' && a1.gift.item === 'antlers' && a2.gift.item === 'antlers' && a1.gift.on && bal('u_a') === m0, 'door 2 gives the reindeer antlers, put on, no money, asked twice');
+  const at2 = advent.skinOf('u_a', 'antlers').at;
+  advent.open('u_a', 2);
+  ok(advent.skinOf('u_a', 'antlers').at === at2 && Object.keys(wallet.entry('u_a').skins[GID]).join() === 'antlers', '…and one pair of them');
 
   // ---------------------------------------------------------- catching up, door 12, next year
   on('2026-12-25');
@@ -90,13 +93,14 @@ async function inProcess() {
 
   // ---------------------------------------------------------- upgrades
   const ups = got.filter(([, x]) => x.kind === 'upgrade');
-  ok(ups.length === 3, 'doors 4, 7 and 9 gave upgrades to a new account');
+  ok(ups.length === 2, 'doors 7 and 9 gave upgrades to a new account');
+  ok(got.some(([n, x]) => n === 4 && x.kind === 'wear' && x.item === 'elf' && x.on), 'door 4 gave the elf outfit, put on');
   for (const [n, x] of ups) {
     const node = TR.NODE[x.node];
     const owned = new Set(wallet.entry('u_a').owned[GID]);
     ok(node && !node.staffOnly && node.price > 0 && owned.has(x.node) && node.parents.every((p) => owned.has(p) || TR.isFree(p)), `door ${n}: ${x.name} ($${x.price}), in the tree, its prerequisites theirs`);
   }
-  ok(new Set(ups.map(([, x]) => x.node)).size === 3, 'three different upgrades');
+  ok(new Set(ups.map(([, x]) => x.node)).size === 2, 'two different upgrades');
   on('2026-12-25');
   const first = advent.pickNode('u_b', 2026, 4, 450);
   ok(first === advent.pickNode('u_b', 2026, 4, 450), 'the same player and door pick the same node (two linked servers agree)');
@@ -105,8 +109,8 @@ async function inProcess() {
   ok(second && second !== first, 'one they own already: a different one');
   for (const n of TR.NODES) if (!n.staffOnly && n.price > 0) wallet.grant('u_c', GID, n.id);
   const m2 = bal('u_c');
-  const none = advent.open('u_c', 4).gift;
-  ok(none.kind === 'money' && none.instead === 'upgrade' && none.amount === 450 && bal('u_c') === m2 + 450, 'nothing left to give: $450 instead');
+  const none = advent.open('u_c', 7).gift;
+  ok(none.kind === 'money' && none.instead === 'upgrade' && none.amount === 900 && bal('u_c') === m2 + 900, 'nothing left to give: $900 instead');
   const picked = new Set();
   for (let i = 0; i < 300; i++) for (const v of [450, 900, 1400]) picked.add(advent.pickNode(`u_${i}`, 2026, 4, v));
   picked.delete(null);
@@ -178,17 +182,72 @@ async function inProcess() {
     const out = merge(base, L, R, { money: 100, owned: { [GID]: [] } });
     ok(out.skins[GID].carbine.on === false && out.skins[GID].rpg.on, 'skins: either server\'s are kept; on or off is the latest change');
   }
+  {
+    const has = (on_, at) => ({ [GID]: { antlers: { id: 'antlers', on: on_, at } } });
+    const wear = (at, n) => rec(at, n, { kind: 'wear', item: 'antlers' });
+    const cash = (at, n) => rec(at, n, { kind: 'money', amount: 250 });
+    let out = merge(base, side({ 2026: { 2: wear(1, 'aa') } }, 100, [], has(true, 1)), side({ 2026: { 2: wear(2, 'bb') } }, 100, [], has(false, 3)), { money: 100, owned: { [GID]: [] } });
+    ok(out.money === 100 && out.advent[2026][2].n === 'aa' && Object.keys(out.skins[GID]).join() === 'antlers' && out.skins[GID].antlers.on === false, 'antlers claimed on two servers: one pair, on or off is the latest change');
+    out = merge(base, side({ 2026: { 2: wear(1, 'aa') } }, 100, [], has(true, 1)), side({ 2026: { 2: cash(2, 'bb') } }, 350), { money: 350, owned: { [GID]: [] } });
+    ok(out.money === 100 && out.advent[2026][2].kind === 'wear' && out.skins[GID].antlers, 'antlers first, money on the other server: the antlers count, the money comes off');
+    out = merge(base, side({ 2026: { 2: wear(2, 'aa') } }, 100, [], has(true, 2)), side({ 2026: { 2: cash(1, 'bb') } }, 350), { money: 350, owned: { [GID]: [] } });
+    ok(out.money === 350 && out.advent[2026][2].kind === 'money' && !(out.skins[GID] || {}).antlers, 'money first, antlers on the other server: the money counts, no antlers');
+    const B = { money: 100, owned: { [GID]: [] }, skins: has(true, 1) };
+    out = merge(B, side({ 2027: { 2: cash(1, 'aa') } }, 350, [], has(true, 1)), side({ 2027: { 2: wear(2, 'bb') } }, 100, [], has(true, 1)), { money: 350, owned: { [GID]: [] } });
+    ok(out.skins[GID].antlers, 'antlers already theirs are never taken away by a merge');
+  }
+
+  on('2027-12-17');
+  wallet.entry('u_w');
+  for (const [door, item] of [[2, 'antlers'], [4, 'elf']]) {
+    wallet.entry('u_w').skins = { ...wallet.entry('u_w').skins, [GID]: { ...((wallet.entry('u_w').skins || {})[GID]), [item]: { id: item, on: false, at: 1 } } };
+    const m = bal('u_w');
+    const got_ = advent.open('u_w', door).gift;
+    const amount = door === 2 ? 250 : 750;
+    ok(got_.kind === 'money' && got_.instead === 'wear' && got_.amount === amount && bal('u_w') === m + amount && advent.open('u_w', door).already && bal('u_w') === m + amount && !advent.skinOf('u_w', item).on, `already theirs: door ${door} gives $${amount} once, and leaves it as they had it`);
+  }
+
+  on('2026-12-18');
+  const numbers = () => JSON.stringify([gunSig(), wallet.entry('u_e').owned, wallet.entry('u_e').equip, wallet.entry('u_e').attachments || null]);
+  const before_ = numbers();
+  const money_ = bal('u_e');
+  advent.open('u_e', 2); advent.open('u_e', 4);
+  ok(numbers() === before_ && bal('u_e') === money_, 'antlers and elf outfit on: guns, owned items, equipment, parts and money are exactly as before');
+  const person = { room: { manager: { wallet } }, player: () => ({ isBot: false }), wearing: SkinsMixin.wearing, skinned: SkinsMixin.skinned, skinGuns: SkinsMixin.skinGuns };
+  const bot = { ...person, player: () => ({ isBot: true }) };
+  ok(person.wearing('u_e', 'antlers') && person.wearing('u_e', 'elf') && !bot.wearing('u_e', 'elf') && !person.wearing('u_new', 'elf'), 'people who have them wear them; bots and everyone else don\'t');
+  ok(!person.skinGuns({ id: 'u_e', gun: 'carbine' }).some((k) => k === 'antlers' || k === 'elf'), 'they\'re never listed as gun skins');
+
+  const him = { i: 0, id: 'u_e', type: 'falsity', x: 1, z: 2, yaw: 0, pitch: 0, state: 'hunt', f: 0, form: 'big', bot: false, stepAt: 0 };
+  const snapper = { ...person, maxHp: 100, sizeOf: () => 1, limbSnap: () => null, hidden: RFV.prototype.hidden };
+  const plainSnap = RFV.prototype.verSnap.call({ ...snapper, wearing: () => false }, him);
+  const worn = RFV.prototype.verSnap.call(snapper, him);
+  const { xa, ...rest } = worn;
+  ok(xa === 1 && !('xa' in plainSnap) && JSON.stringify(rest) === JSON.stringify(plainSnap), 'Verity\'s snapshot: only the antlers flag is added');
+  const disguised = { ...him, disguise: { as: 'u_w', until: Date.now() + 5000 } };
+  ok(!('xa' in RFV.prototype.verSnap.call(snapper, disguised, false)), 'a disguised Falsity: hiders are told nothing of the antlers');
+  toggleSkin('elf', true, { wallet, playerId: 'u_w' });
+  const target = { id: 'u_w', gun: 'carbine', status: 'alive', p: [0, 0, 0], r: [0, 0], f: 0 };
+  const round = { ...person, hiders: new Map([['u_w', target]]), vs: [disguised], lightAt: () => 1, gunFor: () => ({}), gearFlags: () => 0, objs: new Map() };
+  const snap = RFV.prototype.hiderSnap.call(round, false);
+  ok(snap.u_w.el === 1 && snap['~0'].el === 1 && !JSON.stringify(snap).includes('antlers') && !('xa' in snap['~0']), 'his disguise wears the elf outfit of whoever he looks like, and no antlers');
+  toggleSkin('elf', false, { wallet, playerId: 'u_w' });
+  const off = RFV.prototype.hiderSnap.call(round, false);
+  ok(!off.u_w.el && !off['~0'].el, '…and none when they take it off');
+  ok(RFV.onGunsmith('skin', { gun: 'elf', part: 'on' }, { wallet, playerId: 'u_w', staff: false, game: null }).ok && advent.skinOf('u_w', 'elf').on && !RFV.onGunsmith('skin', { gun: 'antlers', part: 'on' }, { wallet, playerId: 'u_new', staff: false, game: null }).ok, 'put on and off through the same button as gun skins; not one they haven\'t got');
+  ok(wallet.view('u_w', false).skins[GID].elf.on, 'the wallet view carries them');
+
   const cm = path.join(__dirname, '..', 'server', 'core', 'CloudMerge.js');
   if (fs.existsSync(cm)) {
     const CM = require(cm);
     const entry = (advent_, money, extra = {}) => ({ money, owned: { [GID]: [] }, equip: {}, name: 'p', since: 1, ...(advent_ ? { advent: advent_ } : {}), ...extra });
     const B = entry(null, 100);
     const L = entry({ 2026: { 2: rec(1, 'aa', { kind: 'money', amount: 250 }), 6: rec(3, 'cc', { kind: 'money', amount: 600 }) } }, 950);
-    const R = entry({ 2026: { 2: rec(2, 'bb', { kind: 'money', amount: 250 }), 8: rec(4, 'dd', { kind: 'money', amount: 1000 }) } }, 1350, { skins: { [GID]: { rpg: { id: 'present', on: true, at: 2 } } } });
+    const R = entry({ 2026: { 2: rec(2, 'bb', { kind: 'money', amount: 250 }), 4: rec(5, 'ee', { kind: 'wear', item: 'elf' }), 8: rec(4, 'dd', { kind: 'money', amount: 1000 }) } }, 1350, { skins: { [GID]: { rpg: { id: 'present', on: true, at: 2 }, elf: { id: 'elf', on: false, at: 6 } } } });
     const whole = (w) => ({ account: { username: 'p', key: 'p', created: 1 }, wallet: w, stats: {}, parkour: null });
     let out = null; let err = '';
     try { out = CM.merge(whole(B), whole(L), whole(R), { mode: () => 'add' }).wallet; } catch (e) { err = e.message; }
-    ok(out && out.money === 1950 && Object.keys(out.advent[2026]).sort().join() === '2,6,8' && out.skins[GID].rpg.on, `CloudMerge.js: doors are a union and the shared one pays once ($100 + 250 + 600 + 1000 = ${out ? `$${out.money}` : err})`);
+    ok(out && out.money === 1950 && Object.keys(out.advent[2026]).sort().join() === '2,4,6,8' && out.skins[GID].rpg.on && out.skins[GID].elf.on === false, `CloudMerge.js: doors are a union and the shared one pays once ($100 + 250 + 600 + 1000 = ${out ? `$${out.money}` : err})`);
   } else console.log('·  (no CloudMerge.js here: the sync\'s merge wasn\'t checked)');
   wallet.saveNow();
 }
@@ -201,7 +260,7 @@ async function overSockets() {
   const server = spawn(process.execPath, ['server/index.js'], {
     cwd: require('./test-site')(),
     stdio: ['ignore', out, out],
-    env: { ...process.env, ...FILES, PORT: String(PORT), STAFF_KEY: 't-test', BULLIS_MDNS: '0', BULLIS_PORT80: '0', BULLIS_TUNNEL: '0', GOOGLE_CLIENT_ID: '', BULLIS_COUNTDOWN_MS: '0', BULLIS_ADVENT_DATE: '2026-12-16' },
+    env: { ...process.env, ...FILES, PORT: String(PORT), STAFF_KEY: 't-test', BULLIS_MDNS: '0', BULLIS_PORT80: '0', BULLIS_TUNNEL: '0', GOOGLE_CLIENT_ID: '', BULLIS_COUNTDOWN_MS: '0', BULLIS_ADVENT_DATE: '2026-12-17' },
   });
   const sockets = [];
   try {
@@ -239,14 +298,18 @@ async function overSockets() {
     await sleep(200);
     const w = await a.req('advent:get');
     const view = (await a.req('profile:set', { id: a.id, name: 'x', avatar: '🦊', color: '#ff5d5d' })).wallet;
-    ok(both.every((x) => x.ok) && both.filter((x) => !x.already).length === 1 && view.money === money0 + 250, `two tabs and a double click at once: paid once ($${view.money - money0})`);
+    ok(both.every((x) => x.ok && x.gift.item === 'antlers') && both.filter((x) => !x.already).length === 1 && view.money === money0 && Object.keys(view.skins[GID]).join() === 'antlers', 'two tabs and a double click at once: the antlers once');
     ok(a.pushes.length >= 1 && b.pushes.length >= 1 && w.doors[1].status === 'opened', 'both tabs hear about it');
-    r = await a.req('advent:open', { door: 4 });
-    ok(!r.ok && /December 17/.test(r.error), 'a future door is refused');
+    r = await a.req('advent:open', { door: 5 });
+    ok(!r.ok && /December 18/.test(r.error), 'a future door is refused');
     a.socket.disconnect(); b.socket.disconnect();
     const again = await client('PatBack', { id: a.id, account: made.token });
     r = await again.req('advent:open', { door: 2 });
-    ok(r.ok && r.already && r.gift.amount === 250 && again.hello.wallet.money === money0 + 250, 'after a reconnect: still opened, not paid again');
+    ok(r.ok && r.already && r.gift.item === 'antlers' && again.hello.wallet.money === money0, 'after a reconnect: still opened, the same gift');
+    r = await again.req('advent:open', { door: 4 });
+    ok(r.ok && r.gift.kind === 'wear' && r.gift.item === 'elf' && r.gift.on, 'door 4: the elf outfit');
+    r = await again.req('wallet:gunsmith', { gameId: GID, action: 'skin', gun: 'antlers', part: 'off' });
+    ok(r.ok && r.wallet.skins[GID].antlers.on === false, 'antlers taken off over the socket');
     r = await again.req('advent:open', { door: 1 });
     ok(r.ok && r.gift.kind === 'skin' && r.gift.gun === 'carbine' && r.gift.hasGun, 'door 1, late: the Candy Cane carbine skin');
     r = await again.req('wallet:gunsmith', { gameId: GID, action: 'skin', gun: 'carbine', part: 'off' });
@@ -262,6 +325,7 @@ async function overSockets() {
     const me = again.hello.profile.id;
     ok(again.state && again.state.me && again.state.me.gun === 'carbine' && JSON.stringify(again.state.me.sk) === '["carbine"]', `in the round: mine.sk = ${JSON.stringify(again.state && again.state.me && again.state.me.sk)}`);
     ok(again.state.hiders[me] && again.state.hiders[me].sk === 1, 'the snapshot entry everyone gets has sk');
+    ok(again.state.me.el === 1 && again.state.hiders[me].el === 1, 'the elf outfit is on in the round, for them and everyone else');
     await sleep(600);
     again.socket.emit('game:action', { type: 'shoot', payload: { d: [1, 0, 0] } });
     for (let i = 0; i < 40 && !again.events.some((e) => e.type === 'shot'); i++) await sleep(100);
@@ -274,6 +338,12 @@ async function overSockets() {
     const mine = again.events.filter((e) => e.type === 'mine').pop();
     const mp = mine && (mine.payload || mine.p || mine);
     ok(mp && Array.isArray(mp.sk) && mp.sk.length === 0, 'taken off mid-round: your view is told');
+    again.events.length = 0;
+    await again.req('wallet:gunsmith', { gameId: GID, action: 'skin', gun: 'elf', part: 'off' });
+    for (let i = 0; i < 30 && !again.events.some((e) => e.type === 'mine'); i++) await sleep(100);
+    const bare = again.events.filter((e) => e.type === 'mine').pop();
+    const bp = bare && (bare.payload || bare.p || bare);
+    ok(bp && bp.el === 0, 'the elf outfit taken off mid-round: your view is told');
   } finally {
     for (const s of sockets) s.disconnect();
     server.kill();
@@ -529,7 +599,7 @@ async function withCloud() {
     await c.req('auth:resume', { account: made.token });
     const money0 = (await c.req('profile:set', profile)).wallet.money;
     let paid = 0;
-    const MONEY = { 2: 250, 6: 600, 8: 1000, 10: 1500, 11: 2000 };
+    const MONEY = { 2: 0, 6: 600, 8: 1000, 10: 1500, 11: 2000 };
     for (const [mode, door, ms] of [['slow', 2, 1500], ['hang', 6, 0], ['offline', 8, 0]]) {
       Object.assign(cloud.db, { mode, ms });
       c.socket.disconnect(); c = await connect();
@@ -538,7 +608,7 @@ async function withCloud() {
       const got = await c.req('advent:get');
       const opened = await c.req('advent:open', { door });
       paid += MONEY[door];
-      ok(resumed.account && resumed.took < 3500 && got.ok && got.took < 500 && opened.ok && opened.gift.amount === MONEY[door] && opened.took < 500,
+      ok(resumed.account && resumed.took < 3500 && got.ok && got.took < 500 && opened.ok && (door === 2 ? opened.gift.item === 'antlers' : opened.gift.amount === MONEY[door]) && opened.took < 500,
         `database ${mode}: signed in after ${resumed.took} ms (never more than a moment), the calendar in ${got.took} ms, door ${door} in ${opened.took} ms`);
     }
     Object.assign(cloud.db, { mode: 'slow', ms: 400 });
@@ -559,7 +629,7 @@ async function withCloud() {
     const money = (await c.req('profile:set', profile)).wallet.money;
     const doc = Object.values((cloud.db.root.bullis || {}).accounts || {}).map((a) => JSON.parse(a.data)).find((d) => d.account.username === 'Cloud Pat');
     ok(during.ok && money === money0 + paid, `every door paid once, synced or not ($${money - money0} of $${paid})`);
-    ok(doc && doc.wallet.money === money && Object.keys(doc.wallet.advent['2026']).length === Object.keys(MONEY).filter((d) => process.platform !== 'win32' || d !== '11').length, '…and the database ends up with the same money and doors');
+    ok(doc && doc.wallet.skins[GID].antlers.on && doc.wallet.money === money && Object.keys(doc.wallet.advent['2026']).length === Object.keys(MONEY).filter((d) => process.platform !== 'win32' || d !== '11').length, '…and the database ends up with the same money and doors');
   } finally {
     for (const s of sockets) s.disconnect();
     server.kill('SIGCONT'); server.kill();

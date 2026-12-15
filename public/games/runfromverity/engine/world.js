@@ -13,6 +13,7 @@ import { makeVault } from './vault.js';
 import { makeLift } from './lift.js';
 import { themeOf } from './themes.js';
 import { buildProps } from './props.js';
+import { GLOW_PARS, GLOW_LIGHT, glowUniforms } from './glow.js';
 
 export const LIGHT_RES = 4; // light texels per cell, each way
 
@@ -100,6 +101,7 @@ export function cellUniforms(T, field, map, base = [1.0, 0.93, 0.72]) {
     uCellFloor: { value: 0.0025 }, // a little light that's always there (more for him: he sees in the dark)
     uCellCeil: { value: M.ceilOf(map) },
     uFun: { value: 0 }, // 🌈 Fun mode (fun.js): 1, every surface clean and pastel, a soft colour per stretch of the level
+    ...glowUniforms(T),
   };
 }
 
@@ -123,8 +125,9 @@ const FUN_GLSL = `
  * Points outside the level (the exit corridor) get the corridor's own light instead.
  */
 export function cellLit(mat, U) {
-  if (!mat || mat.userData.cellLit) return mat;
+  if (!mat || !U || mat.userData.cellLit) return mat;
   mat.userData.cellLit = true;
+  const glow = Boolean(U.uGlowMap);
   const prev = mat.onBeforeCompile;
   const prevKey = mat.customProgramCacheKey ? mat.customProgramCacheKey.bind(mat) : null;
   mat.onBeforeCompile = (sh, r) => {
@@ -147,7 +150,7 @@ export function cellLit(mat, U) {
       .replace('#include <common>', `#include <common>
         varying vec3 vCellPos; varying vec3 vCellN;
         uniform sampler2D uCellTex; uniform vec2 uCellSize; uniform vec3 uCellColor; uniform float uCellGain; uniform float uCellFloor; uniform float uCellCeil;
-        uniform float uFun;${FUN_GLSL}`)
+        uniform float uFun;${FUN_GLSL}${glow ? GLOW_PARS : ''}`)
       .replace('#include <lights_physical_fragment>', `if (uFun > 0.001) diffuseColor.rgb = mix(diffuseColor.rgb, funPastel(diffuseColor.rgb, vCellPos), uFun);
         #include <lights_physical_fragment>`)
       .replace('#include <lights_fragment_maps>', `#include <lights_fragment_maps>
@@ -159,9 +162,9 @@ export function cellLit(mat, U) {
           float hgt = 0.58 + 0.42 * smoothstep(0.0, uCellCeil, vCellPos.y);
           float facing = 1.0 - 0.48 * max(-cn.y, 0.0) + 0.06 * max(cn.y, 0.0);
           irradiance += uCellColor * (cl * (uCellGain * hgt * facing) + uCellFloor) * PI;
-        }`);
+        }${glow ? GLOW_LIGHT : ''}`);
   };
-  mat.customProgramCacheKey = () => `${prevKey ? prevKey() : ''}|cell`;
+  mat.customProgramCacheKey = () => `${prevKey ? prevKey() : ''}|cell${glow ? '|glow' : ''}`;
   mat.needsUpdate = true;
   return mat;
 }

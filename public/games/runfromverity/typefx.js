@@ -4,8 +4,9 @@ import { makeHider } from './engine/figures.js';
 import { makeMonster } from '../verity/engine/monster.js';
 import { makeVerity } from '../verity/engine/figures.js';
 import { BALL_R } from '../verity/engine/office.js';
-import { clipBody, setClip } from './engine/wallclip.js';
+import { clipBody, clipMaterial, makeClip, setClip } from './engine/wallclip.js';
 import { cellLit } from './engine/world.js';
+import { ballAntlers, headAntlers } from './engine/wear.js';
 
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const lerpAngle = (a, b, t) => { let d = ((b - a + Math.PI) % (Math.PI * 2)) - Math.PI; if (d < -Math.PI) d += Math.PI * 2; return a + d * t; };
@@ -220,6 +221,13 @@ export const TypeFxMixin = {
     }
     for (const list of Object.values(marks)) for (const o of list) { o.visible = false; o.traverse((x) => { if (x.isMesh) { x.castShadow = true; x.frustumCulled = false; } }); }
     m.marks = marks;
+    m.antlers = headAntlers(T, m.headG);
+  },
+
+  wearHim(H, on) {
+    H.antlers = Boolean(on);
+    if (H.m.antlers) H.m.antlers.show(H.antlers);
+    if (H.ball && H.ball.antlers) H.ball.antlers.show(H.antlers);
   },
 
   /** Dress one of him (H: his record) as a type: his skin, his eyes, his ball, his mark. */
@@ -251,6 +259,7 @@ export const TypeFxMixin = {
     if (m.torso) m.torso.scale.set(L.fat ? L.fat[0] : 1, 1, L.fat ? L.fat[1] : 1); // (Obesity: wide, and deep)
     m.thick = L.thick || 1;
     if (m.fun && m.fun.on) this.befriend(m, type, true); // (🌈 Fun mode: his friendly look, in this type's colour: fun.js)
+    if (m.antlers) m.antlers.fit(Boolean(m.fun && m.fun.on), type);
   },
 
   // ----------------------------------------------------------------- Obesity
@@ -295,12 +304,16 @@ export const TypeFxMixin = {
     const ring = new T.Mesh(this.ringGeo, new T.MeshBasicMaterial({ color: 0xffe2b8, transparent: true, opacity: 0.6, depthWrite: false, side: T.DoubleSide }));
     ring.rotation.x = -Math.PI / 2;
     ring.position.set(p.x, 0.06, p.z);
+    const ringClip = makeClip(T);
+    clipMaterial(ring.material, ringClip);
+    setClip(ringClip, this.map, p.x, p.z, this.clipRects(), false, p.r || 5);
     this.scene.add(ring);
     this.fx.push({ m: ring, life: 0.6, t: 0, kind: 'ring', r: p.r || 5 });
     for (let k = 0; k < 14; k++) {
       const a = (k / 14) * Math.PI * 2 + Math.random() * 0.3; const r = 1.2 + Math.random() * 2.5;
       const puff = new T.Sprite(this.dustMat.clone());
       puff.position.set(p.x + Math.cos(a) * r, 0.2 + Math.random() * 0.6, p.z + Math.sin(a) * r);
+      if (!M.clearLine(this.map, [p.x, p.z], [puff.position.x, puff.position.z], this.clipRects())) continue;
       puff.scale.setScalar(0.5);
       this.scene.add(puff);
       this.fx.push({ m: puff, life: 1.2 + Math.random() * 0.8, t: 0, kind: 'puff', big: true });
@@ -360,6 +373,7 @@ export const TypeFxMixin = {
     H.m.root.visible = false;
     if (H.ball) H.ball.root.visible = false;
     H.light.intensity = 0;
+    const elf = Boolean((this.remotes.get(sv.dis) || { t: {} }).t.el);
     const skinned = Boolean((this.remotes.get(sv.dis) || { t: {} }).t.sk); // (their holiday skin too: a plain gun would give him away)
     if (!H.fig || H.figAs !== sv.dis || H.figSkin !== skinned) {
       if (H.fig) { this.scene.remove(H.fig.root); H.fig.dispose(); }
@@ -373,6 +387,7 @@ export const TypeFxMixin = {
       H.figPhase = 0;
     }
     const f = H.fig;
+    f.setElf(elf);
     f.root.visible = true;
     f.root.position.set(R.x, 0, R.z);
     f.root.rotation.y = R.yaw;
@@ -527,6 +542,7 @@ export const TypeFxMixin = {
         const b = makeVerity(this.T);
         b.mat.color.setHex(L.ball[0]); b.mat.emissive.setHex(L.ball[1]); b.mat.sheenColor.setHex(L.ball[2]);
         b.root.visible = false;
+        b.antlers = ballAntlers(this.T, b);
         this.scene.add(b.root);
         this.decoyBalls.push(b);
       }
@@ -590,6 +606,8 @@ export const TypeFxMixin = {
     const lord = this.vs.find((H) => H.v && H.v.type === 'lord' && !H.v.hid && H.v.x != null);
     if (lord) this.decoyForm = this.formShow(lord.v, this.ctx.serverNow()).form;
     const ball = this.decoyForm === 'ball';
+    const worn = Boolean((this.vs.find((H) => H.v && H.v.type === 'lord') || {}).antlers);
+    for (const rig of [...rigs, ...(this.decoyBalls || [])]) if (rig.antlers) rig.antlers.show(worn);
     const cam = this.camera.position;
     const k = 1 - Math.exp(-8 * dt);
     const list = [];

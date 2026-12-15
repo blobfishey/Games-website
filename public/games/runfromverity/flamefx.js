@@ -574,7 +574,8 @@ export const FlameFxMixin = {
       if (!H.m || !H.m.root.visible) continue;
       const left = clamp((B.until - now) / 3000, 0, 1);
       H.burnAcc = (H.burnAcc || 0) + dt * (24 + left * 46) * (this.qualityNow === 'lowpower' ? 0.4 : this.qualityNow === 'low' ? 0.6 : 1);
-      const pts = this.burnPoints(H, B.parts);
+      const at = H.vr || H.v; const walls = this.clipRects();
+      const pts = this.burnPoints(H, B.parts).filter((p) => M.clearLine(this.map, [at.x, at.z], [p[0], p[2]], walls));
       if (!pts.length) continue;
       while (H.burnAcc >= 1) {
         H.burnAcc -= 1;

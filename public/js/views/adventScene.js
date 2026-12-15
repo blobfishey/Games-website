@@ -1,9 +1,11 @@
 // 🎄 The advent calendar's look at a holiday gun skin: the gun itself (engine/figures.js buildGun, as the game builds
 // it), turning slowly with its effect going. One small renderer, made for the reveal and thrown away after.
 
-import { buildGun, disposeGun } from '/games/runfromverity/engine/figures.js';
+import { buildGun, disposeGun, makeHider } from '/games/runfromverity/engine/figures.js';
 import { applySkin } from '/games/runfromverity/engine/skins.js';
 import { stripeTexture } from '/games/runfromverity/skinfx.js';
+import { ballAntlers } from '/games/runfromverity/engine/wear.js';
+import { makeVerity } from '/games/verity/engine/figures.js';
 
 const PI = Math.PI;
 const rnd = Math.random;
@@ -199,4 +201,90 @@ async function preview(T, renderer, canvas, gunId, { skin, spin, onFail }) {
     setSkin(on) { if (!dead && Boolean(on) !== skinned) build(Boolean(on)); },
     dispose,
   };
+}
+
+function wearSubject(T, item, on) {
+  if (item === 'antlers') {
+    const him = makeVerity(T);
+    const antlers = ballAntlers(T, him);
+    antlers.show(on);
+    him.face.uMood.value = 1;
+    return {
+      root: him.root,
+      half: [0.9, 0.66],
+      middle: 0.35,
+      set: (v) => antlers.show(v),
+      pose(time, spin) { him.update(0, 0, 0, 'ground', 0); him.body.position.set(0, 0, 0); him.body.scale.set(1, 1, 1); him.root.rotation.y = spin ? Math.sin(time * 0.8) * 0.75 : 0.25; },
+      dispose() { him.root.traverse((o) => { if (o.geometry) o.geometry.dispose(); if (o.material) o.material.dispose(); }); },
+    };
+  }
+  const fig = makeHider(T, null, { name: ' ', color: '#3a6ea5', unarmed: true, elf: on });
+  fig.tag.visible = false;
+  return {
+    root: fig.root,
+    half: [0.55, 1.08],
+    middle: 0.99,
+    set: (v) => fig.setElf(v),
+    pose(time, spin) { fig.animate(0, 0, 0, 0); fig.root.rotation.y = spin ? time * 0.55 : 0.4; },
+    dispose() { fig.dispose(); },
+  };
+}
+
+export async function wearPreview(canvas, item, { skin = true, spin = true, onFail = null } = {}) {
+  const T = await import('/vendor/three/three.module.js');
+  const renderer = new T.WebGLRenderer({ canvas, antialias: true, alpha: true });
+  let env = null; let subject = null;
+  let raf = 0; let dead = false; let time = 0; let last = performance.now();
+  const fail = () => {
+    if (dead) return;
+    try { dispose(); } catch (err) { console.warn(err); }
+    if (onFail) onFail();
+  };
+  const dispose = () => {
+    if (dead) return;
+    dead = true; cancelAnimationFrame(raf);
+    canvas.removeEventListener('webglcontextlost', fail);
+    if (subject) subject.dispose();
+    if (env) env.dispose();
+    renderer.dispose(); renderer.forceContextLoss();
+  };
+  try {
+    renderer.setPixelRatio(Math.min(2, window.devicePixelRatio || 1));
+    renderer.toneMapping = T.ACESFilmicToneMapping;
+    const scene = new T.Scene();
+    env = environment(T, renderer);
+    scene.environment = env.texture;
+    scene.environmentIntensity = 0.6;
+    scene.add(new T.HemisphereLight(0xdfe8ff, 0x3a2a20, 1.2));
+    const key = new T.DirectionalLight(0xfff1dc, 1.8); key.position.set(1.2, 2, -1.8); scene.add(key);
+    const rim = new T.DirectionalLight(0x7fb4ff, 1.2); rim.position.set(-2, 1, 1.5); scene.add(rim);
+    const camera = new T.PerspectiveCamera(30, 1.6, 0.01, 30);
+    subject = wearSubject(T, item, skin);
+    scene.add(subject.root);
+    const show = () => {
+      const w = canvas.clientWidth || 360; const hh = canvas.clientHeight || 220;
+      if (canvas.width !== Math.round(w * renderer.getPixelRatio()) || canvas.height !== Math.round(hh * renderer.getPixelRatio())) {
+        renderer.setSize(w, hh, false); camera.aspect = w / hh; camera.updateProjectionMatrix();
+      }
+      const half = Math.tan((camera.fov * PI) / 360);
+      const d = Math.max(subject.half[0] / (half * camera.aspect), subject.half[1] / half) * 1.12;
+      camera.position.set(0, subject.middle + d * 0.1, -d); camera.lookAt(0, subject.middle, 0);
+      subject.pose(time, spin);
+      renderer.render(scene, camera);
+    };
+    if (renderer.getContext().isContextLost()) throw new Error('the graphics context was lost');
+    show();
+    canvas.addEventListener('webglcontextlost', fail);
+    const draw = (now) => {
+      if (dead) return;
+      time += Math.min(0.05, (now - last) / 1000); last = now;
+      try { show(); } catch (err) { console.warn(err); fail(); return; }
+      raf = requestAnimationFrame(draw);
+    };
+    raf = requestAnimationFrame(draw);
+  } catch (err) {
+    dispose();
+    throw err;
+  }
+  return { setSkin(v) { if (!dead) subject.set(Boolean(v)); }, dispose };
 }

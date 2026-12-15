@@ -12,6 +12,7 @@ import { gunOf } from './engine/guns.js';
 import { makeMonster } from '../verity/engine/monster.js';
 import { cellLit } from './engine/world.js';
 import { ghostMaterial } from './engine/figures.js';
+import { headAntlers } from './engine/wear.js';
 import { clipBody, makeClip, setClip } from './engine/wallclip.js';
 
 const lerpAngle = (a, b, t) => { let d = ((b - a + Math.PI) % (Math.PI * 2)) - Math.PI; if (d < -Math.PI) d += Math.PI * 2; return a + d * t; };
@@ -200,6 +201,7 @@ export const EventFxMixin = {
     try {
       const m = await makeMonster(T, this.lib, () => {}, { quick: this.rushed });
       if (this.destroyed) return;
+      m.antlers = headAntlers(T, m.headG);
       m.root.traverse((o) => { if (o.isMesh && o.material && !o.material.userData.cellLit && o.material.isMeshStandardMaterial) cellLit(o.material, this.Ufig || this.U); });
       clipBody(T, m); // (like him: what pokes through a wall isn't there)
       m.root.visible = false;
@@ -478,6 +480,7 @@ export const EventFxMixin = {
     R.yaw = lerpAngle(R.yaw, t[2], Math.min(1, dt * 7));
     R.speed += (Math.hypot(R.x - px, R.z - pz) / Math.max(dt, 1e-3) - R.speed) * Math.min(1, dt * 8);
     m.root.visible = true;
+    m.antlers.show(Boolean(this.vs[0] && this.vs[0].antlers));
     m.setMode('crawl');
     m.root.position.set(R.x, 0, R.z);
     m.root.rotation.y = R.yaw;

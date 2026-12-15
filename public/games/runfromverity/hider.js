@@ -174,6 +174,7 @@ export const HiderMixin = {
     if (this.mine && this.mine.gun && this.mine.gun !== this.gunId) this.onMyGun(this.mine.gun);
     // the parts on it (the Gunsmith: engine/attachments.js), changed while you hide at the start
     if (this.gunView && (this.gunView.kitFor !== g || this.gunView.skinsFor !== (this.mine && this.mine.sk)) && this.gunView.id === g.id) { this.gunView.kitFor = g; this.gunView.skinsFor = this.mine && this.mine.sk; this.gunView.setGun(g.id, g.kit); } // (or a holiday skin put on or off)
+    if (this.gunView) this.gunView.setElf(this.mine && this.mine.el);
     if (g.beam === 'none' && this.laserOn) this.laserOn = false; // (no laser on it)
     // the sights come up (not while running, reloading or panicking; never on the minigun)
     const canAds = alive && this.ads && g.sight !== 'none' && !p.running && !(this.reloadUntil > now) && !(this.terrorUntil > now) && !this.placing;
