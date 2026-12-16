@@ -48,7 +48,7 @@ jobs:
           npm install
 
           # Start the app and save its process ID so the next deploy can stop it.
-          $command = "set port=4080&& npm run dev >> `"$logFile`" 2>&1"
+          $command = "port=4080 npm start >> `"$logFile`" 2>&1"
           $p = Start-Process -FilePath "cmd.exe" `
             -ArgumentList "/c", $command `
             -WorkingDirectory $site `
