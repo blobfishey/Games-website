@@ -17,6 +17,8 @@ jobs:
     steps:
       - name: Check out pushed code
         uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
 
       - name: Deploy and restart
         shell: powershell -ExecutionPolicy Bypass -File "{0}"
@@ -37,15 +39,32 @@ jobs:
             Remove-Item $pidFile -Force
           }
 
-          # Copy the checked-out repository into the live site folder.
-          # Keep .git and node_modules out of the copy.
-          robocopy.exe "$env:GITHUB_WORKSPACE" "$site" /E /XD .git node_modules
-          if ($LASTEXITCODE -ge 8) {
-            throw "File copy failed; robocopy exit code: $LASTEXITCODE"
+          # Make the site folder a real git clone at the pushed commit, so the
+          # lock's git checks (checkout, no local edits, ancestry) can pass.
+          # data/ and node_modules are untracked and left alone.
+          $sha = $env:GITHUB_SHA
+          $repoUrl = "https://github.com/$($env:GITHUB_REPOSITORY).git"
+          $ErrorActionPreference = "Continue"
+          if (-not (Test-Path (Join-Path $site ".git"))) {
+            git -C $site init -q -b main
+            if ($LASTEXITCODE -ne 0) { throw "git init failed" }
           }
+          git -C $site config core.autocrlf false
+          git -C $site config core.fileMode false
+          git -C $site remote remove origin 2>$null
+          git -C $site remote add origin $repoUrl
+          git -C $site fetch --no-tags -q "$env:GITHUB_WORKSPACE" $sha
+          if ($LASTEXITCODE -ne 0) { throw "git fetch failed" }
+          git -C $site reset --hard -q $sha
+          if ($LASTEXITCODE -ne 0) { throw "git reset failed" }
+          git -C $site branch -f main $sha
+          git -C $site symbolic-ref HEAD refs/heads/main
+          $ErrorActionPreference = "Stop"
 
           Set-Location $site
           npm install
+
+          $env:BULLIS_ORIGINS = "https://games.lehn.dev"
 
           # Start the app and save its process ID so the next deploy can stop it.
           $command = "port=4080 npm start >> `"$logFile`" 2>&1"

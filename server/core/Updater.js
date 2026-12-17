@@ -170,6 +170,7 @@ class Updater {
       ok: true,
       role: this.off ? 'off' : publisher ? 'publisher' : 'receiver',
       auto: Boolean(config.auto),
+      problem: this.blocked || null,
       canPush: publisher && local && staff && !this.blocked && this.isDeveloper(socket),
       canLock: Boolean(publisher && local && !this.blocked && this.locker && this.locker.available && this.isDeveloper(socket)),
       lockPending: Boolean(this.locker && this.locker.pending),

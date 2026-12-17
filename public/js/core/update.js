@@ -156,6 +156,8 @@ async function pushUpdate(button) {
   });
 }
 
+let warned = false;
+
 export function updatePanel(cleanups) {
   const el = h('section.update-bar', { hidden: true });
   let s = null;
@@ -174,7 +176,9 @@ export function updatePanel(cleanups) {
         if (r.ok) { s = r; render(); toast(r.message || r.note || 'Checked.', r.state === 'failed' || r.state === 'skipped' ? 'warn' : 'info', 6000); } else toast(r.error, 'error');
       },
     }, '🔄 Check for updates');
+    if (s.problem && !warned) { warned = true; toast(`⚠️ ${s.problem}`, 'warn', 15000); }
     const what = [
+      s.problem ? `⚠️ ${s.problem}` : null,
       s.version ? `Version ${s.version}` : 'No version (not a git copy)',
       s.message,
       s.note && s.note !== s.message ? s.note : null,
