@@ -5,6 +5,7 @@ import { settingsForm } from '../core/settingsForm.js';
 import { GameHost, toggleFullscreen } from '../core/gameHost.js';
 import { topbar, setMyName } from './shared.js';
 import { maybeAsk } from '../core/helping.js';
+import { showLoader, hideLoader, holdLoader, releaseLoader, loaderGrowing } from '../core/loader.js';
 
 export function RoomView({ code, navigate }) {
   const me = store.state.me;
@@ -97,6 +98,8 @@ export function RoomView({ code, navigate }) {
   });
 
   const leaveBtn = h('button.btn.btn-sm.btn-danger', { onclick: () => leave('/') }, 'Leave');
+  const gameMenuBtn = h('button.btn.btn-sm.game-menu-btn', { type: 'button', title: 'Fullscreen, end round, practice', 'aria-label': 'Game menu', style: { display: 'none' }, onclick: () => openGameMenu() }, '⋯');
+  const spectateChip = h('span.chip.warn.game-spectate', { style: { display: 'none' } }, '👀', h('span.hide-sm', ' Spectating'));
   // (when you can't get back to the home page's name box, you change your name here)
   const nameBtn = h('button.btn.btn-sm', { onclick: () => renameMe(), title: 'Change your name' }, '✏️', h('span.hide-sm', ' Name'));
   const el = h('div.room',
@@ -107,7 +110,7 @@ export function RoomView({ code, navigate }) {
         onclick: () => toggleDrawer(), title: 'Staff controls for this room',
       }, '🛡️', h('span.hide-sm', ' Controls')),
       h('button.btn.btn-sm', { onclick: () => openInvite() }, '📨 Invite'),
-        nameBtn, leaveBtn],
+        nameBtn, leaveBtn, spectateChip, gameMenuBtn],
     }),
     h('div.room-layout',
       stage,
@@ -119,17 +122,22 @@ export function RoomView({ code, navigate }) {
   stage.append(h('div.boot', { style: { minHeight: '400px' } }, h('div.boot-bomb', '🚪'), `Joining room ${code}…`));
 
   // ------------------------------------------------------------- countdown
-  // The host pressed start: 5…4…3…2…1 over everything (and what the game wants to show: Run from Verity's level and Event).
-  const cdEl = h('div.countdown-overlay', { 'aria-live': 'assertive' });
+  // The host pressed start: 5…4…3…2…1 in a small bar at the top (you can keep walking and clicking), then the bar's
+  // darkness widens over the whole screen and that is the loading screen (core/loader.js) until the game is up.
+  const cdEl = h('div.cd-pill', { role: 'timer', 'aria-live': 'polite' });
   el.append(cdEl);
   let cdTimer = null;
   let cdKey = '';
+  let curtainOn = false;
+  let curtainAt = 0;
+  let curtainTimer = null;
   function renderCountdown() {
     const cd = room && room.status === 'lobby' && room.countdown;
     if (!cd) {
       if (cdTimer) { clearInterval(cdTimer); cdTimer = null; }
-      cdEl.classList.remove('on');
       cdKey = '';
+      if (cdEl.classList.contains('on') && room && room.status === 'playing') { startCurtain(); return; }
+      if (!curtainOn) cdEl.classList.remove('on');
       return;
     }
     const endsAt = Date.now() + cd.msLeft;
@@ -137,39 +145,66 @@ export function RoomView({ code, navigate }) {
     if (cdKey === key && cdTimer) return; // (already counting)
     cdKey = key;
     const p = cd.preview;
-    const num = h('div.countdown-num');
+    const num = h('div.cd-num');
     clear(cdEl);
-    const card = h('div.countdown-card',
-      h('div.countdown-label', 'Starting in'),
+    cdEl.classList.remove('away');
+    cdEl.style.removeProperty('--cd-accent');
+    const where = [p && p.place && p.place.title && `${p.place.icon || ''} ${p.place.title}`.trim(), p && p.title && `${p.icon || ''} ${p.title}`.trim()].filter(Boolean).join(' · ');
+    add(cdEl,
       num,
-      // (where it is, if the game says: Run from Verity's level)
-      p && p.place && h('div.countdown-preview.countdown-place', { style: { '--cd-place': p.place.color || 'currentColor' } },
-        p.place.kicker && h('div.countdown-kicker', p.place.kicker),
-        h('div.countdown-title', h('span.countdown-icon', p.place.icon || ''), ' ', p.place.title || ''),
-        p.place.text && h('p.countdown-text', p.place.text)),
-      p && h('div.countdown-preview',
-        p.kicker && h('div.countdown-kicker', p.kicker),
-        h('div.countdown-title', h('span.countdown-icon', p.icon || ''), ' ', p.title || ''),
-        p.text && h('p.countdown-text', p.text)),
-      isHost() && h('button.btn.btn-sm.btn-ghost.countdown-cancel', { onclick: () => net.send('room:cancelStart') }, 'Cancel'));
-    if (p && p.color) card.style.setProperty('--cd-accent', p.color); // (the game's colour for it: each Event has its own)
-    add(cdEl, card);
+      h('div.cd-label', 'Starting in'),
+      where && h('div.cd-where', where),
+      isHost() && h('button.btn.btn-sm.btn-ghost.cd-cancel', { onclick: () => net.send('room:cancelStart') }, 'Cancel'));
+    if (p && p.color) cdEl.style.setProperty('--cd-accent', p.color); // (the game's colour for it: each Event has its own)
     cdEl.classList.add('on');
     let shown = -1;
     const tick = () => {
       const left = Math.max(0, Math.ceil((endsAt - Date.now()) / 1000));
       if (left !== shown) {
         shown = left;
-        num.textContent = left > 0 ? String(left) : 'GO';
+        num.textContent = String(left);
         num.classList.remove('pop'); void num.offsetWidth; num.classList.add('pop'); // (restart the pop)
         if (left > 0) sound.play('countdown'); else sound.play('go');
+        if (left === 0) startCurtain();
       }
     };
     tick();
     clearInterval(cdTimer);
     cdTimer = setInterval(tick, 100);
   }
-  cleanups.push(() => clearInterval(cdTimer));
+  function startCurtain() {
+    if (curtainOn) return;
+    curtainOn = true;
+    curtainAt = Date.now();
+    const r = cdEl.classList.contains('on') ? cdEl.getBoundingClientRect() : null;
+    holdLoader();
+    showLoader('Starting', r && r.width ? { from: r } : {});
+    cdEl.classList.add('away');
+    clearInterval(curtainTimer);
+    curtainTimer = setInterval(settleCurtain, 120);
+  }
+  function gameUp() {
+    if (!room || room.status !== 'playing' || !gameHost || !gameHost.instance || gameHost.pending) return false;
+    const mount = stage.querySelector('.game-mount');
+    if (!mount || mount.querySelector('.boot')) return false;
+    const load = mount.querySelector('.rv-loading');
+    return !load || getComputedStyle(load).display === 'none';
+  }
+  function settleCurtain() {
+    if (!curtainOn) return;
+    const age = Date.now() - curtainAt;
+    const aborted = room && room.status !== 'playing' && !room.countdown && age > 2500;
+    if ((!gameUp() || age < 800) && !aborted) return;
+    curtainOn = false;
+    clearInterval(curtainTimer);
+    cdEl.classList.remove('on', 'away');
+    requestAnimationFrame(() => requestAnimationFrame(() => releaseLoader()));
+  }
+  cleanups.push(() => {
+    clearInterval(cdTimer);
+    clearInterval(curtainTimer);
+    if (curtainOn) { curtainOn = false; hideLoader(true); }
+  });
 
   let drawer = null;
   let drawerSettingsOpen = false;
@@ -210,6 +245,7 @@ export function RoomView({ code, navigate }) {
     });
   }
   cleanups.push(() => drawer && drawer.remove());
+  cleanups.push(() => document.documentElement.classList.remove('room-playing'));
 
   // --------------------------------------------------------------- helpers
   const isHost = () => room && room.hostId === me;
@@ -242,6 +278,7 @@ export function RoomView({ code, navigate }) {
     const link = inviteUrl();
     const qrSrc = `/api/qr?text=${encodeURIComponent(link)}`;
     const staffMe = Boolean(store.state.auth && store.state.auth.staff);
+    const devMe = Boolean(store.state.developer);
     const webSlot = h('div');
     const renderWeb = () => {
       const n = store.state.network || {};
@@ -256,8 +293,8 @@ export function RoomView({ code, navigate }) {
               h('div.invite-box', h('input.input', { value: web, readonly: true, onclick: (e) => e.target.select() }),
                 h('button.btn.btn-sm', { onclick: () => { copyText(web); toast('Internet link copied!', 'success'); } }, 'Copy')),
               h('div.hint', n.tunnelProvider === 'ngrok' ? 'The first time, ngrok shows a page saying who runs the site: click "Visit Site". ' : '', 'Anyone with this link can join, so share it with people you know.'),
-              staffMe && h('button.btn.btn-sm.btn-ghost', { style: { marginTop: '6px' }, onclick: () => net0('tunnel', { on: false }) }, 'Turn the internet link off')))));
-      } else if (staffMe) {
+              devMe && h('button.btn.btn-sm.btn-ghost', { style: { marginTop: '6px' }, onclick: () => net0('tunnel', { on: false }) }, 'Turn the internet link off')))));
+      } else if (devMe) {
         add(webSlot, h('div.invite-step',
           h('div.label', '🌍 Someone can\'t get in?'),
           h('button.btn.btn-sm', { onclick: () => net0('tunnel', { on: true }) }, 'Start an internet link'),
@@ -396,7 +433,9 @@ export function RoomView({ code, navigate }) {
     const mode = room.status;
     renderCountdown();
     if (mode !== stageMode || (mode === 'playing' && gameHost && gameHost.meta.id !== room.gameId)) {
-      switchStage(mode);
+      if (mode === 'playing' && loaderGrowing()) {
+        if (!stageWait) { stageWait = true; window.addEventListener('bullis:loader-covered', afterCover, { once: true }); }
+      } else switchStage(mode);
     } else if (mode === 'lobby') {
       lobbyUi.update();
     } else if (mode === 'playing') {
@@ -405,8 +444,18 @@ export function RoomView({ code, navigate }) {
     }
   }
 
+  let stageWait = false;
+  function afterCover() {
+    stageWait = false;
+    if (room && !left) onRoomState(room);
+  }
+  cleanups.push(() => window.removeEventListener('bullis:loader-covered', afterCover));
+
   function switchStage(mode) {
+    if (mode === 'playing' && stageMode === 'lobby') startCurtain();
     stageMode = mode;
+    el.classList.toggle('playing', mode === 'playing');
+    document.documentElement.classList.toggle('room-playing', mode === 'playing');
     pkCan = false;
     if (gameHost) { gameHost.destroy(); gameHost = null; }
     clearInterval(resultsTimer);
@@ -418,9 +467,8 @@ export function RoomView({ code, navigate }) {
       lobbyUi = buildLobby();
       add(stage, lobbyUi.el);
     } else if (mode === 'playing') {
-      const toolbar = h('div.game-toolbar');
       const mount = h('div.game-mount');
-      add(stage, toolbar, mount);
+      add(stage, mount);
       renderGameToolbar();
       gameHost = new GameHost(mount, meta());
       gameHost.start();
@@ -431,31 +479,28 @@ export function RoomView({ code, navigate }) {
     } else if (mode === 'results') {
       add(stage, buildResults());
     }
+    renderGameToolbar();
   }
 
   function renderGameToolbar() {
-    const bar = stage.querySelector('.game-toolbar');
-    if (!bar) return;
-    clear(bar);
-    const m = meta();
+    const playing = stageMode === 'playing' && room && meta();
+    gameMenuBtn.style.display = playing ? '' : 'none';
+    spectateChip.style.display = playing && !room.participantIds.includes(me) ? '' : 'none';
+    gameMenuBtn.textContent = '⋯';
+  }
+
+  function openGameMenu() {
+    if (stageMode !== 'playing' || !room) return;
     const spectating = !room.participantIds.includes(me);
-    add(bar, 
-      h('div.row', h('span', { style: { fontSize: '22px' } }, m.icon), h('b', m.name),
-        spectating && h('span.chip.warn', '👀 Spectating — you\'ll join next round')),
-      h('div.spacer'),
-      room.gameId === 'runfromverity' && (spectating || pkCan) && h('button.btn.btn-sm', { title: 'Parkour practice while you wait (you keep your place here)', onclick: practice }, '🧗 Practice'),
-      h('button.btn.btn-sm.btn-ghost', {
-        title: 'Full screen (Esc to leave)',
-        onclick: () => toggleFullscreen(stage.querySelector('.game-mount')),
-      }, document.fullscreenElement ? '⤢ Exit fullscreen' : '⛶ Fullscreen'),
-      isHost() && h('button.btn.btn-sm.btn-ghost', {
-        onclick: () => modal({
-          title: 'End this round?',
-          body: h('p.muted', 'Everyone goes back to the lobby. No stats are recorded.'),
-          actions: [{ label: 'Keep playing', class: 'btn-ghost' }, { label: 'End round', class: 'btn-danger', onClick: () => net.send('room:stop') }],
-        }),
-      }, '⏹ End round'),
-    );
+    menu(gameMenuBtn, [
+      { label: document.fullscreenElement ? '⤢ Exit fullscreen' : '⛶ Fullscreen', onClick: () => toggleFullscreen(stage.querySelector('.game-mount')) },
+      room.gameId === 'runfromverity' && (spectating || pkCan) && { label: '🧗 Practice', onClick: practice },
+      isHost() && { label: '⏹ End round', danger: true, onClick: () => modal({
+        title: 'End this round?',
+        body: h('p.muted', 'Everyone goes back to the lobby. No stats are recorded.'),
+        actions: [{ label: 'Keep playing', class: 'btn-ghost' }, { label: 'End round', class: 'btn-danger', onClick: () => net.send('room:stop') }],
+      }) },
+    ].filter(Boolean));
   }
 
   // ----------------------------------------------------------------- lobby
@@ -763,7 +808,7 @@ export function RoomView({ code, navigate }) {
 
   // Typing anywhere (outside inputs) focuses chat, unless a game wants the keys.
   const onKey = (e) => {
-    if (window.bullisPractice) return; // (🧗 practice open over the room: its keys)
+    if (window.bullisPractice || stageMode === 'playing') return; // (🧗 practice open over the room, or the chat is hidden while playing: the game's keys)
     // Enter (or "/") anywhere outside an input jumps into chat — during games too, when it isn't your turn.
     const idle = !document.activeElement || document.activeElement === document.body;
     if (idle && e.key === '/') {

@@ -1,0 +1,39 @@
+.pk-root.pk-embed { position: absolute; background: none; pointer-events: none; z-index: 4; }
+.pk-root.pk-embed button, .pk-root.pk-embed .pk-card-wrap.on { pointer-events: auto; }
+
+.hub-running .hub-top, .hub-running .hub-chat, .hub-running .hub-help, .hub-running .hub-prompt, .hub-running .hub-dot { display: none !important; }
+.hub-running .hub-pads { opacity: 0; }
+.hub-running .hub-pads, .hub-running .hub-pads * { pointer-events: none !important; }
+
+.wing-hud { position: absolute; inset: 0; z-index: 2; pointer-events: none; color: #fff6e6; text-shadow: 0 2px 5px rgba(0, 0, 0, 0.8); }
+.wing-armed .hub-dot, .wing-armed .hub-help, .wing-armed .hub-touch-btn.jump { display: none !important; }
+.wing-cross { position: absolute; left: 50%; top: 50%; width: 8px; height: 8px; margin: -4px 0 0 -4px; border-radius: 50%; border: 2px solid rgba(255, 246, 230, 0.85); box-shadow: 0 0 4px rgba(0, 0, 0, 0.8); }
+.wing-marker { position: absolute; left: 50%; top: 50%; width: 0; height: 0; opacity: 0; }
+.wing-marker i { position: absolute; width: 12px; height: 3px; margin: -1.5px 0 0 -6px; background: #fff; box-shadow: 0 0 3px #000; }
+.wing-marker i:nth-child(1) { transform: translate(-11px, -11px) rotate(45deg); }
+.wing-marker i:nth-child(2) { transform: translate(11px, -11px) rotate(-45deg); }
+.wing-marker i:nth-child(3) { transform: translate(-11px, 11px) rotate(-45deg); }
+.wing-marker i:nth-child(4) { transform: translate(11px, 11px) rotate(45deg); }
+.wing-marker.bull i { background: #ffd23a; }
+.wing-marker.on { animation: wing-hit 0.28s ease-out; }
+@keyframes wing-hit { from { opacity: 1; } to { opacity: 0; } }
+.wing-scope { position: absolute; inset: 0; display: none; background: radial-gradient(circle at center, transparent 0 31vmin, #000 31.6vmin); }
+.wing-scope.on { display: block; }
+.wing-scope.on::before, .wing-scope.on::after { content: ''; position: absolute; left: 50%; top: 50%; background: rgba(10, 10, 10, 0.85); }
+.wing-scope.on::before { width: 62vmin; height: 2px; margin: -1px 0 0 -31vmin; }
+.wing-scope.on::after { height: 62vmin; width: 2px; margin: -31vmin 0 0 -1px; }
+.wing-round { position: absolute; left: 50%; top: 58px; transform: translateX(-50%); font-weight: 900; font-size: 20px; white-space: nowrap; }
+.wing-gun { position: absolute; left: 50%; bottom: 62px; transform: translateX(-50%); display: flex; flex-direction: column; align-items: center; gap: 2px; white-space: nowrap; }
+.wing-ammo { font-size: 22px; font-weight: 900; }
+.wing-gun small { font-size: 11px; opacity: 0.8; }
+.wing-buttons button { position: absolute; pointer-events: auto; touch-action: none; border-radius: 50%; border: 2px solid rgba(255, 246, 230, 0.45); background: rgba(20, 12, 8, 0.55); color: #fff6e6; font-weight: 800; font-size: 13px; width: 62px; height: 62px; padding: 0; }
+.wing-buttons button:active, .wing-buttons button.on { background: rgba(184, 24, 43, 0.85); }
+.wing-btn.fire { right: max(100px, env(safe-area-inset-right)); bottom: max(34px, env(safe-area-inset-bottom)); width: 86px !important; height: 86px !important; font-size: 18px !important; }
+.wing-btn.aim { right: max(20px, env(safe-area-inset-right)); bottom: max(190px, env(safe-area-inset-bottom)); }
+.wing-btn.reload { right: max(100px, env(safe-area-inset-right)); bottom: max(134px, env(safe-area-inset-bottom)); }
+.wing-btn.away { right: max(20px, env(safe-area-inset-right)); bottom: max(264px, env(safe-area-inset-bottom)); }
+@media (pointer: coarse) {
+  .wing-gun { bottom: auto; top: 112px; }
+  .wing-round { top: 172px; }
+}
+.wing-guns { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px; }

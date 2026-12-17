@@ -1,5 +1,6 @@
 import { store } from './net.js';
 import { music } from './music.js';
+import { seasonNow as gunSeason } from '../../games/runfromverity/engine/guns.js';
 
 let deco = null;
 let now = null;
@@ -17,6 +18,7 @@ function decorations(id) {
 
 function apply(info) {
   const id = (info && info.id) || null;
+  gunSeason.id = id;
   if (id === now) return;
   const html = document.documentElement;
   for (const c of [...html.classList]) if (c.startsWith('season-')) html.classList.remove(c);

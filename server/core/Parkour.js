@@ -25,6 +25,7 @@ class Parkour {
     this.instances = new Map();
     this.bySocket = new Map();
     this.cans = new Map();
+    this.peeked = new Map();
     this.data = this.load();
     this._saveTimer = null;
   }
@@ -93,11 +94,22 @@ class Parkour {
     const key = code || 'public';
     let inst = this.instances.get(key);
     if (!inst) {
-      const seed = crypto.randomInt(1, 2 ** 31 - 1);
+      const seed = this.peeked.get(key) || crypto.randomInt(1, 2 ** 31 - 1);
+      this.peeked.delete(key);
       inst = { key, room: code || null, seed, epoch: now, course: new this.E.Course(seed), runners: new Map(), keptAt: 0 };
       this.instances.set(key, inst);
     }
     return inst;
+  }
+
+  peek(code) {
+    const inst = this.instances.get(code);
+    if (inst) return inst.seed;
+    if (!this.peeked.has(code)) {
+      if (this.peeked.size > 500) this.peeked.clear();
+      this.peeked.set(code, crypto.randomInt(1, 2 ** 31 - 1));
+    }
+    return this.peeked.get(code);
   }
 
   hatOn(id, staff) {
@@ -115,7 +127,7 @@ class Parkour {
     }
   }
 
-  enter(sock, { room = null } = {}, now = Date.now()) {
+  enter(sock, { room = null, x = null } = {}, now = Date.now()) {
     const p = sock.data && sock.data.profile;
     if (!p) return { ok: false, error: 'Say hello first.' };
     if (!this.data.open) return { ok: false, error: 'Parkour practice is closed right now.', closed: true };
@@ -140,7 +152,7 @@ class Parkour {
     };
     inst.runners.set(p.id, r);
     this.bySocket.set(sock.id, r);
-    this.startRun(r, now);
+    this.startRun(r, now, x);
     this.players(inst);
     return { ok: true, ...this.hello(r, now) };
   }
@@ -153,9 +165,9 @@ class Parkour {
     };
   }
 
-  startRun(r, now) {
+  startRun(r, now, x = null) {
     const h = [...String(r.id)].reduce((a, c) => (a * 31 + c.charCodeAt(0)) >>> 0, 7);
-    r.s = this.E.newState(((h % 300) / 100) - 1.5, -1);
+    r.s = this.E.newState(Number.isFinite(x) ? Math.max(-1.5, Math.min(1.5, x)) : ((h % 300) / 100) - 1.5, -1);
     r.seq = -1; r.tok = TOKENS; r.tokAt = now; r.lastIn = now; r.hit = null; r.ended = null; r.pull = null; r.punchAt = 0;
     r.run = { n: ++r.runs, at: now, best: 0, money: 0, paid: 0, knocks: 0, capped: null, flew: false };
     r.noFly = false;
@@ -503,7 +515,14 @@ class Parkour {
     socket.on('pk:check', safe((d, cb) => {
       const p = socket.data.profile;
       const rm = p && d && this.manager && this.manager.getRoom(String(d.room || ''));
-      ack(cb, { ok: Boolean(rm && this.data.open && socket.data.roomCode === rm.code && !this.notNow(rm, p.id)), open: this.data.open });
+      const inside = Boolean(rm && socket.data.roomCode === rm.code);
+      const out = { ok: Boolean(inside && this.data.open && !this.notNow(rm, p.id)), open: this.data.open };
+      const now = Date.now();
+      if (d && d.look && inside && rm.gameId === GID && !(now - socket.data.pkLookAt < 1000)) {
+        socket.data.pkLookAt = now;
+        Object.assign(out, { seed: this.peek(rm.code), board: this.board(p.id, 8), limits: this.publicLimits() });
+      }
+      ack(cb, out);
     }));
     socket.on('disconnect', safe(() => this.leave(socket, 'disconnect', Date.now())));
   }

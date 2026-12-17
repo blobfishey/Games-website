@@ -499,6 +499,24 @@ table.lb .num { text-align: right; font-variant-numeric: tabular-nums; }
 .game-mount:fullscreen > .wb { flex: 1; padding: 18px 22px; }
 .game-mount:fullscreen .wb-arena { height: calc(100vh - 150px); }
 .game-mount:-webkit-full-screen { width: 100vw; height: 100vh; height: 100dvh; display: flex; flex-direction: column; overflow: auto; background: var(--bg); }
+/* while a round is on: only the top bar and the game (the players, the chat and the toolbar come back in the lobby and the results) */
+html.room-playing, html.room-playing body { overflow: hidden; }
+.room.playing { height: 100vh; height: 100dvh; display: flex; flex-direction: column; overflow: hidden; }
+.room.playing > .topbar { position: relative; flex: none; }
+.room.playing .room-layout { flex: 1 1 auto; min-height: 0; height: auto; display: block; padding: 0; }
+.room.playing .sidebar { display: none; }
+.room.playing .stage { height: 100%; overflow: hidden; border-radius: 0; }
+.room.playing .game-mount { height: 100%; overflow: auto; }
+.room.playing .game-mount > .rv, .room.playing .game-mount > .vr, .room.playing .game-mount > .vy, .room.playing .game-mount > .bc { height: 100%; min-height: 0; border-radius: 0; }
+.room.playing .game-mount > .wb { height: 100%; box-sizing: border-box; padding: 10px 12px; overflow: hidden; align-items: stretch; grid-template-columns: minmax(0, 1fr) 260px; grid-template-rows: minmax(0, 1fr); }
+.room.playing .game-mount > .wb .wb-main { min-height: 0; height: 100%; }
+.room.playing .game-mount > .wb .wb-arena { height: auto; flex: 1 1 0; min-height: 200px; }
+.room.playing .game-mount > .wb .wb-side { position: static; display: flex; min-height: 0; overflow: auto; }
+@media (max-width: 900px) {
+  .room.playing .game-mount > .wb { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr) auto; }
+  .room.playing .game-mount > .wb .wb-side { display: grid; max-height: 26vh; max-height: 26dvh; }
+}
+.room.playing .topbar .chip.game-spectate { white-space: nowrap; }
 
 /* ======================================================================
    Staff effects ("troll zone") — applied to <html> for a few seconds
@@ -608,27 +626,19 @@ html.fx-flash body::after { content: ''; position: fixed; inset: 0; background: 
 .invite-help summary { cursor: pointer; font-weight: 700; }
 .invite-help ul { margin: 8px 0 0; padding-left: 20px; display: grid; gap: 6px; line-height: 1.4; }
 
-/* the countdown before a round (and what the game shows during it: Run from Verity's Event) */
-.countdown-overlay { position: fixed; inset: 0; z-index: 900; display: none; align-items: center; justify-content: center; padding: 16px; background: radial-gradient(ellipse at center, rgba(10, 12, 30, 0.82), rgba(4, 5, 14, 0.95)); backdrop-filter: blur(4px); }
-.countdown-overlay.on { display: flex; animation: cd-in 0.25s ease-out; }
-@keyframes cd-in { from { opacity: 0; } }
-.countdown-card { --cd-accent: #ff6b8a; text-align: center; max-width: 560px; width: 100%; color: #fff; }
-.countdown-label { font-weight: 800; letter-spacing: 0.3em; text-transform: uppercase; font-size: 13px; opacity: 0.7; }
-.countdown-num { font-family: var(--font-display); font-size: clamp(96px, 22vw, 180px); line-height: 1; font-weight: 900; color: var(--cd-accent); text-shadow: 0 0 40px color-mix(in srgb, var(--cd-accent) 60%, transparent); margin: 6px 0 14px; }
-.countdown-num.pop { animation: cd-pop 0.45s cubic-bezier(.2, 1.6, .4, 1); }
-@keyframes cd-pop { from { transform: scale(1.6); opacity: 0.3; } }
-.countdown-preview { margin: 0 auto; padding: 16px 18px; border-radius: 16px; background: rgba(255, 255, 255, 0.06); border: 1px solid color-mix(in srgb, var(--cd-accent) 50%, transparent); box-shadow: 0 0 30px color-mix(in srgb, var(--cd-accent) 25%, transparent); }
-.countdown-kicker { font-size: 12px; font-weight: 800; letter-spacing: 0.25em; text-transform: uppercase; color: var(--cd-accent); }
-.countdown-title { font-family: var(--font-display); font-size: clamp(24px, 5vw, 34px); font-weight: 900; margin-top: 4px; }
-.countdown-icon { display: inline-block; animation: cd-wobble 1.2s ease-in-out infinite; }
-@keyframes cd-wobble { 50% { transform: rotate(-8deg) scale(1.12); } }
-.countdown-text { margin: 8px 0 0; font-size: 15px; line-height: 1.45; opacity: 0.88; }
-/* where the round is (Run from Verity's level): a smaller card above the Event, in its own colour */
-.countdown-place { margin-bottom: 10px; padding: 10px 16px; border-color: color-mix(in srgb, var(--cd-place) 55%, transparent); box-shadow: 0 0 24px color-mix(in srgb, var(--cd-place) 22%, transparent); }
-.countdown-place .countdown-kicker { color: var(--cd-place); }
-.countdown-place .countdown-title { font-size: clamp(20px, 4vw, 26px); }
-.countdown-place .countdown-text { font-size: 13.5px; }
-.countdown-cancel { margin-top: 16px; color: #fff; border-color: rgba(255, 255, 255, 0.3); }
+/* the countdown before a round: a small dark bar, top middle, that lets everything through but its Cancel button */
+.cd-pill { --cd-accent: #ffc94d; position: fixed; top: 8px; left: 50%; z-index: 900; display: none; align-items: center; gap: 10px; max-width: min(94vw, 560px); min-height: 44px; padding: 5px 8px 5px 14px; border-radius: 999px; box-sizing: border-box; transform: translateX(-50%); pointer-events: none; color: #ffe7b8; font-size: 13px; background: linear-gradient(180deg, #060f1c, #0a2220); border: 1px solid rgba(255, 231, 184, 0.22); box-shadow: 0 6px 22px rgba(0, 0, 0, 0.45); transition: opacity 0.35s ease-out 0.15s; }
+.cd-pill.on { display: flex; animation: cd-in 0.25s ease-out; }
+.cd-pill.away { opacity: 0; }
+.cd-pill.away .cd-cancel { pointer-events: none; }
+@keyframes cd-in { from { opacity: 0; transform: translate(-50%, -8px); } }
+.cd-num { flex: none; min-width: 1.1em; text-align: center; font-family: var(--font-display); font-size: 26px; line-height: 1; font-weight: 900; font-variant-numeric: tabular-nums; color: var(--cd-accent); text-shadow: 0 0 14px color-mix(in srgb, var(--cd-accent) 55%, transparent); }
+.cd-num.pop { animation: cd-pop 0.4s cubic-bezier(.2, 1.6, .4, 1); }
+@keyframes cd-pop { from { transform: scale(1.5); opacity: 0.4; } }
+.cd-label { flex: none; font-weight: 800; letter-spacing: 0.16em; text-transform: uppercase; font-size: 11px; opacity: 0.75; }
+.cd-where { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 800; }
+.cd-cancel { flex: none; pointer-events: auto; color: #fff; border-color: rgba(255, 255, 255, 0.3); }
+@media (max-width: 480px) { .cd-label { display: none; } }
 
 /* ---- helper computers (core/helping.js): the badge, the Computers panel, the /helper tab ---- */
 .help-badge { position: fixed; left: 12px; bottom: 12px; z-index: 900; display: flex; align-items: center; gap: 6px; padding: 4px 4px 4px 12px; border-radius: 999px; background: var(--surface-2); border: 1px solid var(--border-strong); box-shadow: var(--shadow); font-weight: 800; font-size: 13px; }

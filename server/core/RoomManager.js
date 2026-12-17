@@ -52,7 +52,7 @@ class RoomManager {
     }
     for (const s of this.io.sockets.sockets.values()) {
       const signedOut = locked && Boolean(s.data.account || s.data.auth);
-      if (locked) { s.data.account = null; s.data.auth = null; s.leave('staff'); }
+      if (locked) { s.data.account = null; s.data.auth = null; s.leave('staff'); this._dropDeveloper(s); }
       if (signedOut && s.data.baseProfile && s.data.profile) this.refreshProfile(s);
       s.emit('lock:state', { ...this.lock.info(), signedOut });
     }
@@ -60,6 +60,15 @@ class RoomManager {
 
   realStaff(socket) {
     return Boolean(socket.data.profile && socket.data.profile.staff && this.auth.isStaff(socket.data.auth));
+  }
+
+  _dropDeveloper(socket) {
+    socket.data.developer = null;
+    socket.leave('developer');
+  }
+
+  isDeveloper(socket) {
+    return Boolean(socket.data.developer === true && this.realStaff(socket));
   }
 
   maySeeStaff(socket) {
@@ -200,6 +209,8 @@ class RoomManager {
     profile.email = user && user.email ? user.email : null;
     profile.staffView = this.auth.isStaff(user);
     profile.staff = this.auth.realStaff(socket, acct && acct.username);
+    profile.developer = Boolean(profile.staff && socket.data.developer === true);
+    if (!profile.developer) this._dropDeveloper(socket);
     profile.incognito = profile.staff ? this.incognito.has(profile.id) : profile.staffView && this.viewState(profile.id).incognito;
     const named = !acct && this.wallet && this.wallet.staffName(profile.id);
     if (named) { profile.name = named; profile.named = true; }
@@ -219,6 +230,8 @@ class RoomManager {
     }
     if (profile.staffView) socket.join('staff');
     else socket.leave('staff');
+    if (profile.developer) socket.join('developer');
+    else socket.leave('developer');
     const room = this._currentRoom(socket);
     if (room) room.updateProfile(profile.id, profile);
     return profile;
@@ -281,6 +294,7 @@ class RoomManager {
     this.roomListChanged();
 
     const signedIn = (cb, user) => {
+      this._dropDeveloper(socket);
       socket.data.auth = user;
       const token = this.auth.issue(user);
       ack(cb, { ok: true, token, user: this.auth.publicUser(user) });
@@ -288,6 +302,8 @@ class RoomManager {
     socket.on('auth:resume', async ({ token, account } = {}, cb) => {
       if (this.updateRequired()) return ack(cb, this.updateRequired());
       const user = token ? this.auth.resume(token) : null;
+      const before = socket.data.auth;
+      if (!user || !before || ['kind', 'email', 'sub', 'keyVersion'].some((k) => before[k] !== user[k])) this._dropDeveloper(socket);
       socket.data.auth = user && user.kind !== 'account' ? user : null;
       if (this.cloud && account && this.accounts) {
         const t = this.auth.resume(account);
@@ -324,6 +340,7 @@ class RoomManager {
       }
     });
     socket.on('auth:logout', (_d, cb) => {
+      this._dropDeveloper(socket);
       socket.data.auth = null;
       ack(cb, { ok: true });
     });
@@ -375,6 +392,8 @@ class RoomManager {
         account: profile.account ? { name: profile.account } : null,
         user: this.auth.publicUser(socket.data.auth),
         incognito: profile.incognito,
+        developer: profile.developer,
+        ...(this.hub && this.hub.sees(socket) ? { hub: true, classic: this.hub.mayUseClassic(socket) } : {}),
         wallet: this.wallet && !this.updateRequired() ? this.wallet.viewFor(socket) : null,
         ...(profile.staff ? { hold: this.absoluteInfo() } : { home: this.homeOf(socket) }),
         ...(view && view.absolute ? { hold: view.absolute } : {}),

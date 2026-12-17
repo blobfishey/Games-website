@@ -8,7 +8,7 @@ import { topbar } from './shared.js';
 import { adventButton } from '../core/advent.js';
 import { updatePanel } from '../core/update.js';
 
-export function HomeView({ navigate, reidentify }) {
+export function HomeView({ navigate, reidentify, parts = false }) {
   const cleanups = [];
   const { games } = store.state;
   const el = h('div.home');
@@ -87,10 +87,10 @@ export function HomeView({ navigate, reidentify }) {
     });
   }
 
-  function profileCard() {
+  function profileCard(open = false) {
     const p = store.state.profile;
     const card = h('div.card.profile-card');
-    let pickerOpen = Boolean(p.isNew);
+    let pickerOpen = open || Boolean(p.isNew);
     const money = h('span.chip.money-chip', { title: 'Your money: every round you play pays a little. Spend it in Run from Verity\'s Upgrade Development.' });
     const showMoney = () => {
       const w = store.state.wallet;
@@ -201,6 +201,8 @@ export function HomeView({ navigate, reidentify }) {
     render();
     return card;
   }
+
+  if (parts) return { profileCard, openCreateModal, destroy: () => cleanups.forEach((fn) => fn()) };
 
   const rejoinBtn = h('button.btn.btn-lg.btn-primary', { style: { display: 'none' } }, '↩ Rejoin your game');
   async function checkRejoin() {

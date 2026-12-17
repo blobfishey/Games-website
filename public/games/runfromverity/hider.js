@@ -95,13 +95,14 @@ export const HiderMixin = {
   },
 
   hiderMouse(button, down) {
-    if (button === 0 && !down) { this.trigger = false; this.flameTrigger(false); } // (the flamethrower: let go, it stops: flamefx.js)
+    if (button === 0 && !down) { this.trigger = false; this.flameTrigger(false); this.accelTrigger(false); } // (the flamethrower and the Accelerator: let go, it stops: flamefx.js, accelfx.js)
     if (this.status !== 'alive') return;
     if (button !== 0 || !down) return;
     if (this.placing) { this.placeBlock(); return; }
     if (this.objToss()) return; // (carrying an object: both hands full, so a click throws it: objectsfx.js)
     this.trigger = true;
     if (this.myGun().mode === 'flame') { this.flameTrigger(true); return; } // (it sprays while it's held: flamefx.js)
+    if (this.myGun().mode === 'accel') { this.accelTrigger(true); return; } // (it winds up while it's held: accelfx.js)
     this.pullTrigger();
   },
 
@@ -123,6 +124,7 @@ export const HiderMixin = {
     this.gunId = id;
     if (this.gunView) { this.gunView.setGun(id, this.myGun().kit); this.gunView.kitFor = this.myGun(); }
     this.flameStopMine('swap');
+    this.accelStopMine('swap');
     this.bloom = 0; this.recoil = 0; this.spinT = 0; this.trigger = false; this.wantShot = 0; this.reloadUntil = 0; this.rpgWind = null;
     if (this.audio) this.audio.spin(false);
     if (this.loadoutUi) this.loadoutUi.update();
@@ -177,7 +179,7 @@ export const HiderMixin = {
     if (this.gunView) this.gunView.setElf(this.mine && this.mine.el);
     if (g.beam === 'none' && this.laserOn) this.laserOn = false; // (no laser on it)
     // the sights come up (not while running, reloading or panicking; never on the minigun)
-    const canAds = alive && this.ads && g.sight !== 'none' && !p.running && !(this.reloadUntil > now) && !(this.terrorUntil > now) && !this.placing;
+    const canAds = alive && this.ads && g.sight !== 'none' && !this.accelBusy() && !p.running && !(this.reloadUntil > now) && !(this.terrorUntil > now) && !this.placing;
     this.adsT = clamp(this.adsT + (canAds ? dt * g.adsSpeed : -dt * 7), 0, 1);
     this.kick = Math.max(0, this.kick - dt * 7);
     // the minigun spins up while you hold the trigger (and down when you let go)
@@ -203,7 +205,7 @@ export const HiderMixin = {
     const shift = held('run') || (this.touch && (this.touchRun || this.touchPush)); // (by touch: 🏃, or the stick pushed past its ring: touch.js)
     if (shift && this.crouchToggle && fwd > 0) this.crouchToggle = false; // running stands you up
     p.crouch = Boolean(this.crouchToggle) || held('crouchHold');
-    const firing = (this.trigger && (g.mode === 'auto' || g.mode === 'spin')) || this.myFlame(); // (the flamethrower going: no running)
+    const firing = (this.trigger && (g.mode === 'auto' || g.mode === 'spin')) || this.myFlame() || this.accelBusy(); // (the flamethrower going, the Accelerator winding up or beaming: no running)
     if (firing) this.noSprintUntil = Math.max(this.noSprintUntil, now + 250);
     const shield = this.shieldOn(); // (the riot shield up: slower, and no running: gearfx.js)
     const stim = this.stimNow(); // (the adrenaline shot: running that never tires you, then the crash: gearfx.js)
@@ -217,7 +219,7 @@ export const HiderMixin = {
     if (p.stamina < 0.02) this.winded = 2.2;
     this.winded = Math.max(0, (this.winded || 0) - dt);
     let speed = p.crouch ? SPEED.crouch : p.running ? SPEED.run * (this.eventId === 'adrenaline' ? 1.22 : 1) * (stim === 'rush' ? this.gearDef().speed : 1) : SPEED.walk; // (your ability's numbers, upgrades on: gearfx.js)
-    speed *= (1 - this.adsT * 0.45) * g.speed * (this.spinT > 0.05 ? 0.6 : 1) * carrySpeed(this.mine && this.mine.part) * (this.cash && this.cash.carrier === this.ctx.me ? CASHOUT.slow : 1) * this.objCarryMul() * (shield ? this.gearDef().speed : 1) * (stim === 'crash' ? this.gearDef().slow : 1) * (M.wading(this.map, p.pos[0], p.pos[2]) ? M.WADE.speed : 1); // (floor 2: one of the elevator's parts is heavy; wading a channel: Pipe Dreams)
+    speed *= (1 - this.adsT * 0.45) * g.speed * (this.spinT > 0.05 ? 0.6 : 1) * (this.accelBusy() ? 0.7 : 1) * carrySpeed(this.mine && this.mine.part) * (this.cash && this.cash.carrier === this.ctx.me ? CASHOUT.slow : 1) * this.objCarryMul() * (shield ? this.gearDef().speed : 1) * (stim === 'crash' ? this.gearDef().slow : 1) * (M.wading(this.map, p.pos[0], p.pos[2]) ? M.WADE.speed : 1); // (floor 2: one of the elevator's parts is heavy; wading a channel: Pipe Dreams)
     const sy = Math.sin(p.yaw); const cy = Math.cos(p.yaw);
     let wx = -sy * fwd + cy * str; let wz = -cy * fwd - sy * str;
     if (len > 0) { const m = Math.min(1, len) / len; wx *= m * speed; wz *= m * speed; }
@@ -441,7 +443,7 @@ export const HiderMixin = {
     const now = this.ctx.serverNow();
     const me = this.mine || {};
     const g = this.myGun();
-    if (this.terrorUntil > now || now < (this.dazedUntil || 0) || this.ride || g.mode === 'flame') return; // (the flamethrower sprays: flamefx.js)
+    if (this.terrorUntil > now || now < (this.dazedUntil || 0) || this.ride || g.mode === 'flame' || g.mode === 'accel') return; // (the flamethrower sprays, the Accelerator winds up: flamefx.js, accelfx.js)
     if (this.shieldOn() || this.inParcel() || this.hackOpen) { if (!held && now - (this.fullAt || 0) > 1500) { this.fullAt = now; this.message(this.shieldOn() ? `Your shield's up: lower it (${this.keyHint('hider', 'gear')}) to shoot.` : this.inParcel() ? 'Not from in here.' : 'Not while the laptop\'s open.', 1500); } return; }
     if (g.mode === 'orbital') { this.callStrike(now); return; }
     if (this.reloadUntil > now) { if (g.shells && (me.ammo ?? 0) > 0) this.reloadUntil = 0; else return; }

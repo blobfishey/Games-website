@@ -13,7 +13,7 @@ import { kitCode } from './attachments.js';
 import { WRAPS } from './winter.js';
 
 import { applySkin } from './skins.js';
-import { ELF, makeElf } from './wear.js';
+import { ELF, makeElf, makeCrown } from './wear.js';
 const PI = Math.PI;
 
 // ------------------------------------------------------------------- guns
@@ -444,6 +444,78 @@ function buildFlamer(T, U) {
   });
 }
 
+/**
+ * The Accelerator (Tower Defense Simulator's tower, as a gun in your hands): a chunky plasma cannon in graphite and tan,
+ * loosely a Half-Life gluon gun: a thick barrel in glowing coils ending in two open claws with a void-gem core floating
+ * between them (purple, the tower's colour), an energy canister on the side (the factory 'mag': the Supercharger swaps it
+ * for two big ones), a hose, grips, and two more canisters on your back. The core, the coils and the claws are what the
+ * wind-up works on (gunMotion accel()).
+ */
+function buildAccel(T, U) {
+  const K = gunKit(T, U, { metal: 0x4c4f56, poly: 0x1b1d22, tan: 0x9c8460, steel: 0xa4a9b0 });
+  const { M, box, cyl, profile, slot, at } = K;
+  const glowCol = (r, g, b) => new T.MeshBasicMaterial({ color: new T.Color(r, g, b) });
+  const accGlow = glowCol(0.5, 0.14, 1.0); // (the core: gunMotion brightens it as it winds up)
+  const accRing = glowCol(0.3, 0.08, 0.6);
+  const accHot = glowCol(0.8, 0.5, 1.4);
+  const strip = glowCol(0.45, 0.12, 0.95);
+  // the body: a side profile with a stepped back, armour plates in tan over it
+  profile([[0.17, 0.05], [-0.1, 0.062], [-0.135, 0.04], [-0.135, -0.04], [-0.02, -0.052], [0.02, -0.05], [0.17, -0.04]], 0.082, M.poly, 0.006);
+  box(0.09, 0.016, 0.2, M.tan, 0, 0.068, -0.01);
+  box(0.092, 0.05, 0.05, M.tan, 0, 0.01, 0.15);
+  for (const sx of [-1, 1]) { box(0.006, 0.05, 0.16, M.metal, sx * 0.044, 0.004, -0.02); box(0.004, 0.012, 0.13, strip, sx * 0.0475, 0.01, -0.02); }
+  box(0.05, 0.006, 0.12, strip, 0, 0.077, -0.01);
+  for (let k = 0; k < 4; k++) box(0.092, 0.004, 0.012, M.metal, 0, 0.056, 0.06 + k * 0.02);
+  // the barrel: a thick tube in three glowing coils, and a shroud behind it
+  cyl(0.034, 0.12, M.metal, 0, 0.004, -0.2, 18);
+  cyl(0.026, 0.3, M.steel, 0, 0.004, -0.31, 14);
+  const coils = new T.Group(); coils.position.set(0, 0.004, 0); K.g.add(coils);
+  for (const z of [-0.2, -0.265, -0.33]) { const c = new T.Mesh(new T.TorusGeometry(0.044, 0.0085, 8, 26), accRing); c.position.set(0, 0, z); coils.add(c); }
+  for (const z of [-0.2, -0.265, -0.33]) { const c = new T.Mesh(new T.CylinderGeometry(0.036, 0.036, 0.02, 14), M.tan); c.rotation.x = PI / 2; c.position.set(0, 0.004, z + 0.026); K.g.add(c); }
+  // the emitter: two open claws and the core floating between them
+  const claws = [];
+  for (const sx of [-1, 1]) {
+    const g = new T.Group(); g.position.set(sx * 0.03, 0.004, -0.46); g.userData.sx = sx;
+    const prong = new T.Mesh(new T.BoxGeometry(0.014, 0.05, 0.2), M.steel); prong.position.set(0, 0, 0.0); prong.castShadow = true; g.add(prong);
+    const tip = new T.Mesh(new T.BoxGeometry(0.01, 0.034, 0.05), M.tan); tip.position.set(-sx * 0.003, 0, -0.1); tip.rotation.y = sx * 0.2; g.add(tip);
+    const rail = new T.Mesh(new T.BoxGeometry(0.004, 0.01, 0.15), accGlow); rail.position.set(-sx * 0.0085, 0, 0.0); g.add(rail);
+    K.g.add(g); claws.push(g);
+  }
+  const core = new T.Mesh(new T.SphereGeometry(0.027, 18, 12), accGlow); core.position.set(0, 0.004, -0.455); K.g.add(core);
+  const hot = new T.Mesh(new T.SphereGeometry(0.013, 12, 8), accHot); hot.position.set(0, 0.004, -0.455); K.g.add(hot);
+  cyl(0.012, 0.03, M.steel, 0, 0.004, -0.4, 10); // (the cradle the core floats off)
+  // the energy canister on the left (the factory 'mag': one grey canister with a glowing window)
+  const tk = slot('mag');
+  cyl(0.034, 0.24, M.steel, -0.085, 0.0, 0.0, 20, tk);
+  for (const z of [-0.12, 0.12]) { const cap = new T.Mesh(new T.SphereGeometry(0.034, 18, 10), M.steel); cap.scale.set(1, 1, 0.5); cap.position.set(-0.085, 0, z); cap.castShadow = true; tk.add(cap); }
+  for (const z of [-0.07, 0.07]) cyl(0.0355, 0.014, M.tan, -0.085, 0.0, z, 20, tk);
+  box(0.006, 0.05, 0.1, strip, -0.1195, 0.0, 0.0, 0, 0, 0, tk);
+  box(0.03, 0.012, 0.05, M.metal, -0.06, 0.0, 0.07, 0, 0, 0, tk);
+  at('magwell', 0, 0, 0);
+  // the hose from the canister to the receiver, the grips (the pistol grip with its trigger, a handle under the front)
+  const hose = new T.Mesh(new T.TubeGeometry(new T.CatmullRomCurve3([new T.Vector3(-0.085, -0.02, 0.12), new T.Vector3(-0.06, -0.075, 0.13), new T.Vector3(-0.02, -0.08, 0.1), new T.Vector3(0.0, -0.03, 0.09)]), 14, 0.008, 6, false), M.poly);
+  hose.castShadow = true; K.g.add(hose);
+  profile([[-0.03, -0.05], [-0.055, -0.13], [-0.082, -0.138, -0.07, -0.145], [-0.092, -0.13], [-0.075, -0.05]], 0.038, M.poly, 0.005);
+  box(0.008, 0.005, 0.06, M.metal, 0, -0.062, 0.03);
+  box(0.008, 0.034, 0.012, M.steel, 0, -0.044, 0.02, 0.35);
+  box(0.034, 0.1, 0.04, M.poly, 0, -0.085, -0.2, 0.1);
+  box(0.04, 0.014, 0.05, M.tan, 0, -0.03, -0.2);
+  at('under', 0, -0.03, -0.2);
+  at('bore', 0, 0.004, -0.5);
+  const o = K.optics([0, 0.0, 0.0], [-0.05, 0.0, -0.2], 0.002, 0.012);
+  o.laserTip.parent.visible = false;
+  // the canisters on your back: two tall grey ones with a glowing window each, the frame and the straps
+  const back = new T.Group();
+  const BK = (r, len, m, x, y) => { const c = new T.Mesh(new T.CylinderGeometry(r, r, len, 16), m); c.position.set(x, y, 0); c.castShadow = true; back.add(c); const tp = new T.Mesh(new T.SphereGeometry(r, 16, 8, 0, PI * 2, 0, PI / 2), m); tp.position.set(x, y + len / 2, 0); back.add(tp); return c; };
+  BK(0.07, 0.46, M.steel, -0.09, 0); BK(0.07, 0.46, M.steel, 0.09, 0);
+  for (const x of [-0.09, 0.09]) { const w = new T.Mesh(new T.BoxGeometry(0.02, 0.3, 0.012), strip); w.position.set(x, 0.0, 0.07); back.add(w); }
+  for (const y of [-0.15, 0.15]) { const b = new T.Mesh(new T.BoxGeometry(0.34, 0.025, 0.18), M.tan); b.position.set(0, y, 0.0); back.add(b); }
+  return K.done({
+    id: 'accel', muzzle: K.anchor(0, 0.004, -0.5), ...o, sightPt: [0, 0.07], grips: [[0, -0.075, 0.02], [0, -0.1, -0.2]],
+    accGlow, accRing, accHot, claws, coils, accCore: [core, hot], back, mats2: [accGlow, accRing, accHot, strip],
+  });
+}
+
 /** The orbital strike cannon: white composite, a dish and an antenna, three glowing coils round the emitter. */
 function buildOrbital(T, U) {
   const K = gunKit(T, U, { metal: 0x8a8f96, poly: 0x24262b });
@@ -482,7 +554,7 @@ function buildOrbital(T, U) {
   });
 }
 
-const BUILD = { carbine: buildRifle, pistol: buildPistol, revolver: buildRevolver, shotgun: buildShotgun, rifle: buildAssault, minigun: buildMinigun, flamer: buildFlamer, sniper: buildSniper, rpg: buildRpg, orbital: buildOrbital };
+const BUILD = { carbine: buildRifle, pistol: buildPistol, revolver: buildRevolver, shotgun: buildShotgun, rifle: buildAssault, minigun: buildMinigun, flamer: buildFlamer, sniper: buildSniper, rpg: buildRpg, accel: buildAccel, orbital: buildOrbital };
 
 /**
  * Any of the guns (engine/guns.js), facing −z. Returns { id, group, muzzle, laserTip, lightTip, laserMat,
@@ -512,6 +584,7 @@ export function gunMotion(gun) {
   let t = 9; // seconds since the last shot
   let spin = 0; let spinWant = 0; let ang = 0; let cyl = 0; let cylWant = 0; let charge = 0; let clock = 0;
   let heat = 0; let heatWant = 0; // (the flamethrower's nozzle: how hot it is, 0…1)
+  let acc = 0; let accWant = 0; let coilAng = 0; // (the Accelerator's charge)
   return {
     shot() { t = 0; if (gun.cylinder) cylWant += PI / 3; if (gun.warhead) for (const m of gun.warhead) m.visible = false; },
     /** The launcher: a rocket in the tube or not. */
@@ -520,6 +593,8 @@ export function gunMotion(gun) {
     get spin() { return spin; },
     /** The flamethrower going (its nozzle heats up, and cools slowly after). */
     burning(on) { heatWant = on ? 1 : 0; },
+    /** The Accelerator winding up (0…1) or beaming (1.3): its core, coils and claws. */
+    accel(k) { accWant = k; },
     get heat() { return heat; },
     charge(k) { charge = k; },
     update(dt) {
@@ -549,6 +624,19 @@ export function gunMotion(gun) {
         gun.pilot[0].scale.set(1, f, 1); gun.pilot[1].scale.set(f, f, 2 * f);
         const h = heat * heat;
         gun.glowMat.color.setRGB(0.06 + h * 5.5, 0.012 + h * 1.6, 0.002 + h * 0.25);
+      }
+      if (gun.accGlow) {
+        acc += (accWant - acc) * Math.min(1, dt * (accWant > acc ? 3.5 : 1.8));
+        const a = Math.max(0, acc); const fl = 1 + Math.sin(clock * (9 + a * 36)) * 0.16 * a + Math.sin(clock * 53) * 0.05 * a;
+        const k = (0.3 + a * a * 2.8) * fl;
+        gun.accGlow.color.setRGB(0.55 * k, 0.15 * k, 1.1 * k);
+        gun.accRing.color.setRGB(0.3 * (0.4 + a * a * 3) * fl, 0.08 * (0.4 + a * a * 3) * fl, 0.65 * (0.4 + a * a * 3) * fl);
+        gun.accHot.color.setRGB(0.8 + a * 1.2, 0.5 + a * 1.1, 1.4 + a * 1.3);
+        const s = 1 + Math.min(1.3, a) * 0.5 + (a > 1 ? Math.sin(clock * 60) * 0.06 : 0);
+        for (const m of gun.accCore) m.scale.setScalar(s);
+        for (const c of gun.claws) c.rotation.y = -c.userData.sx * Math.min(1, a) * 0.22;
+        coilAng += dt * (1.2 + a * 18);
+        gun.coils.rotation.z = coilAng;
       }
       if (gun.glow) {
         const k = 0.45 + charge * 1.6 + Math.sin(clock * 9) * 0.12 * (0.4 + charge);
@@ -589,7 +677,7 @@ function segMesh(T, r, mat) {
  * animate(dt, speed, pitch, flags): flags 1 light, 2 crouch, 4 run, 8 moving, 16 laser.
  * pose('stand' | 'grabbed' | 'dead'), setGun(id, kit, skin), shot() (a shot's moving parts), setXray(on), dispose().
  */
-export function makeHider(T, U, { name, color, gun: gunId = 'carbine', kit = null, hat = false, unarmed = false, holiday = false, elf = false }) {
+export function makeHider(T, U, { name, color, gun: gunId = 'carbine', kit = null, hat = false, unarmed = false, holiday = false, elf = false, crown = false }) {
   const root = new T.Group();
   const body = new T.Group();
   root.add(body);
@@ -656,13 +744,16 @@ export function makeHider(T, U, { name, color, gun: gunId = 'carbine', kit = nul
     return { s, up, lo, hand, side: k === 0 ? 1 : -1, grip: new T.Vector3() };
   });
   const elfKit = makeElf(T, U, { body, headG, legs, forearms: arms.map((a) => a.lo) });
+  const crownKit = makeCrown(T, U, { headG });
   const plain = { jacket: looks.jacket, pants: looks.pants };
-  let elfOn = false; let hatOn = Boolean(hat);
+  let elfOn = false; let hatOn = Boolean(hat); let crownOn = false;
   const dress = () => {
     const show = elfOn && !zombie;
     elfKit.show(show);
     for (const pivot of legs) pivot.userData.boot.visible = !show;
-    hatG.visible = hatOn && !show;
+    elfKit.hat.visible = show && !crownOn;
+    crownKit.show(crownOn && !zombie);
+    hatG.visible = hatOn && !show && !crownOn;
   };
   const setElf = (on) => {
     on = Boolean(on);
@@ -673,7 +764,14 @@ export function makeHider(T, U, { name, color, gun: gunId = 'carbine', kit = nul
     if (!zombie) { jacket.color.setHex(looks.jacket); pants.color.setHex(looks.pants); }
     dress();
   };
+  const setCrown = (on) => {
+    on = Boolean(on);
+    if (on === crownOn) return;
+    crownOn = on;
+    dress();
+  };
   setElf(elf);
+  setCrown(crown);
   let kitNow = ''; let skinNow = false;
   const arm = (id, kit = null, skin = false) => {
     if (gun) { gunPivot.remove(gun.group); disposeGun(gun); }
@@ -688,7 +786,7 @@ export function makeHider(T, U, { name, color, gun: gunId = 'carbine', kit = nul
   };
   arm(gunId, kit, holiday);
   if (unarmed) { gunPivot.visible = false; if (gun.back) gun.back.visible = false; pack.visible = true; } // (🧗 parkour practice: no gun, arms swinging, a punch)
-  let swing = 0; let punchT = 0;
+  let swing = 0; let punchT = 0; let handsBy = null;
   const tag = nameTag(T, name || 'Player');
   tag.position.y = 2.02;
   root.add(tag);
@@ -723,6 +821,7 @@ export function makeHider(T, U, { name, color, gun: gunId = 'carbine', kit = nul
         const p = a.side === 1 ? Math.sin(Math.min(1, punchT / 0.28) * PI) : 0;
         hand.set(a.s.x * 1.08, a.s.y - 0.56 + Math.abs(swing) * 0.08, -swing * a.side * 0.32);
         if (p > 0) hand.lerp(tmp.set(a.s.x * 0.35, a.s.y - 0.02, -0.62), p);
+        if (handsBy) handsBy(a.side, a.s, hand);
         elbow.copy(a.s).add(hand).multiplyScalar(0.5); elbow.x += a.side * 0.05; elbow.z += 0.04;
         span(a.up, a.s, elbow); span(a.lo, elbow, hand); a.hand.position.copy(hand);
       }
@@ -742,10 +841,14 @@ export function makeHider(T, U, { name, color, gun: gunId = 'carbine', kit = nul
     get motion() { return motion; },
     tag,
     headG,
+    legs,
+    setHands(fn) { handsBy = fn; },
     /** The Christmas hat on or off (it's always there, hidden: nothing new to compile when it goes on). */
     setHat(on) { hatOn = Boolean(on); dress(); },
     setElf,
+    setCrown,
     get elf() { return elfOn; },
+    get crown() { return crownOn; },
     get hat() { return hatG.visible; },
     /**
      * Infection's zombie (on), or themselves again: green skin with a glow (seen in the dark), ragged greyed clothes,
@@ -831,7 +934,7 @@ export function makeHider(T, U, { name, color, gun: gunId = 'carbine', kit = nul
     tint(b) { tag.material.opacity = b; },
     dispose() {
       root.traverse((o) => { if (o.geometry) o.geometry.dispose(); if (o.material && o.material.map && o.isSprite) o.material.map.dispose(); });
-      for (const m of gun.mats.concat(gun.mats2 || [], gun.extra || [], elfKit.materials)) m.dispose();
+      for (const m of gun.mats.concat(gun.mats2 || [], gun.extra || [], elfKit.materials, crownKit.materials)) m.dispose();
     },
   };
 }
@@ -868,6 +971,7 @@ const VIEW = {
   rifle: { hip: [0.17, -0.19, -0.46, 0.04], ads: [0, -0.078, -0.25] },
   minigun: { hip: [0.15, -0.25, -0.42, 0.06], ads: null },
   flamer: { hip: [0.2, -0.27, -0.42, 0.09], ads: null },
+  accel: { hip: [0.19, -0.23, -0.44, 0.07], ads: null },
   sniper: { hip: [0.17, -0.2, -0.48, 0.04], ads: [0, -0.085, -0.2] },
   rpg: { hip: [0.16, -0.17, -0.4, 0.03], ads: [0.045, -0.1, -0.26] },
   orbital: { hip: [0.17, -0.2, -0.47, 0.04], ads: [0, -0.08, -0.3] },

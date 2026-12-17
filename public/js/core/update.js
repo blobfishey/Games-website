@@ -158,7 +158,7 @@ export function updatePanel(cleanups) {
   const after = (e) => { s = e.detail; render(); };
   window.addEventListener('bullis:update-status', after);
   cleanups.push(() => window.removeEventListener('bullis:update-status', after));
-  cleanups.push(net.on('update:status', (v) => { s = v; render(); }), store.on('auth', load), store.on('identifiedAt', load));
+  cleanups.push(net.on('update:status', (v) => { s = v; render(); }), store.on('auth', load), store.on('identifiedAt', load), store.on('developer', load));
   load();
   return el;
 }

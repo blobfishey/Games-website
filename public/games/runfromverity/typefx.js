@@ -374,6 +374,7 @@ export const TypeFxMixin = {
     if (H.ball) H.ball.root.visible = false;
     H.light.intensity = 0;
     const elf = Boolean((this.remotes.get(sv.dis) || { t: {} }).t.el);
+    const crown = Boolean((this.remotes.get(sv.dis) || { t: {} }).t.cr);
     const skinned = Boolean((this.remotes.get(sv.dis) || { t: {} }).t.sk); // (their holiday skin too: a plain gun would give him away)
     if (!H.fig || H.figAs !== sv.dis || H.figSkin !== skinned) {
       if (H.fig) { this.scene.remove(H.fig.root); H.fig.dispose(); }
@@ -388,6 +389,7 @@ export const TypeFxMixin = {
     }
     const f = H.fig;
     f.setElf(elf);
+    f.setCrown(crown);
     f.root.visible = true;
     f.root.position.set(R.x, 0, R.z);
     f.root.rotation.y = R.yaw;

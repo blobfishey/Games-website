@@ -1,7 +1,7 @@
 'use strict';
 
 const GID = 'runfromverity';
-const WEAR = new Set(['antlers', 'elf']);
+const WEAR = new Set(['antlers', 'elf', 'crown']);
 
 const of = (wallet, id) => {
   const e = wallet && wallet.data && wallet.data.players[id];

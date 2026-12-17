@@ -704,6 +704,91 @@ export class RoomsAudio extends OfficeAudio {
     this.idleFlameG.gain.setTargetAtTime(on && !this.funOn ? 0.012 : 0, c.currentTime, 0.3);
   }
 
+  // ------------------------------------------------------------ the Accelerator (pos: null = yours; else theirs)
+  /**
+   * The wind-up: a whine climbing for ms, with a growing hum under it. { set(pos, muffle) each frame, stop(): it winds down
+   * (cancelled) or just ends (the beam takes over) }.
+   */
+  accelWind(ms, pos = null) {
+    if (!this.ctx) return null;
+    const c = this.ctx; const t = c.currentTime; const secs = Math.max(0.4, ms / 1000);
+    const out = c.createGain(); out.gain.value = 0;
+    const lp = c.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 18000;
+    out.connect(lp);
+    let pan = null;
+    if (pos) { pan = this.panner(pos); pan.refDistance = 4; lp.connect(pan).connect(this.master); } else lp.connect(this.master);
+    const whine = c.createOscillator(); whine.type = 'sawtooth'; whine.frequency.setValueAtTime(120, t); whine.frequency.exponentialRampToValueAtTime(1500, t + secs);
+    const wf = c.createBiquadFilter(); wf.type = 'bandpass'; wf.frequency.setValueAtTime(400, t); wf.frequency.exponentialRampToValueAtTime(3200, t + secs); wf.Q.value = 3;
+    const wg = c.createGain(); wg.gain.setValueAtTime(0.02, t); wg.gain.linearRampToValueAtTime(0.16, t + secs);
+    whine.connect(wf).connect(wg).connect(out);
+    const hum = c.createOscillator(); hum.type = 'square'; hum.frequency.setValueAtTime(48, t); hum.frequency.exponentialRampToValueAtTime(190, t + secs);
+    const hf = c.createBiquadFilter(); hf.type = 'lowpass'; hf.frequency.value = 500;
+    const hg = c.createGain(); hg.gain.setValueAtTime(0.01, t); hg.gain.linearRampToValueAtTime(0.1, t + secs);
+    hum.connect(hf).connect(hg).connect(out);
+    const hiss = this.loop(this.white); const sf = c.createBiquadFilter(); sf.type = 'highpass'; sf.frequency.setValueAtTime(2500, t); sf.frequency.exponentialRampToValueAtTime(7000, t + secs);
+    const sg = c.createGain(); sg.gain.setValueAtTime(0.0, t); sg.gain.linearRampToValueAtTime(0.05, t + secs);
+    hiss.connect(sf).connect(sg).connect(out);
+    whine.start(t); hum.start(t);
+    out.gain.setTargetAtTime(pos ? 1 : 0.85, t, 0.05);
+    const self = this;
+    return {
+      set(p, muffle = 0) { const n = c.currentTime; if (pan && p) self.placeNode(pan, p); lp.frequency.setTargetAtTime(18000 - 17000 * Math.min(1, muffle), n, 0.1); },
+      stop(fast = false) {
+        const n = c.currentTime;
+        out.gain.setTargetAtTime(0, n, fast ? 0.03 : 0.25);
+        setTimeout(() => { for (const s of [whine, hum]) { try { s.stop(); } catch { /* (gone) */ } } try { hiss.stop(); } catch { /* (gone) */ } try { out.disconnect(); } catch { /* (gone) */ } }, fast ? 300 : 1400);
+      },
+    };
+  }
+
+  /** The beam breaking out: a crack of plasma and a deep thump. */
+  accelFire(pos = null, muffle = 0) {
+    const o = pos ? { pos, ref: 5, muffle } : {};
+    this.noise({ buf: 'white', type: 'highpass', freq: 2600, gain: 0.5, dur: 0.08, attack: 0.001, ...o });
+    this.tone({ type: 'sawtooth', freq: 1500, toFreq: 180, gain: 0.16, dur: 0.3, attack: 0.002, ...o });
+    this.tone({ freq: 70, toFreq: 32, gain: 0.9, dur: 0.4, attack: 0.002, ...o });
+    this.noise({ buf: 'brown', type: 'lowpass', freq: 500, gain: 1.2, dur: 0.35, attack: 0.002, ...o });
+  }
+
+  /** The beam while it's going, a loop: { set(pos, k, muffle) each frame, stop() }: a steady throbbing hum, a bright buzz and crackle. */
+  accelBeam(pos = null) {
+    if (!this.ctx) return null;
+    const c = this.ctx; const t = c.currentTime;
+    const out = c.createGain(); out.gain.value = 0;
+    const lp = c.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 18000;
+    out.connect(lp);
+    let pan = null;
+    if (pos) { pan = this.panner(pos); pan.refDistance = 5; lp.connect(pan).connect(this.master); } else lp.connect(this.master);
+    const srcs = [];
+    const osc = (type, freq, gain, filt) => { const o = c.createOscillator(); o.type = type; o.frequency.value = freq; const f = c.createBiquadFilter(); f.type = filt[0]; f.frequency.value = filt[1]; f.Q.value = filt[2] || 0.7; const g = c.createGain(); g.gain.value = gain; o.connect(f).connect(g).connect(out); o.start(t); srcs.push(o); return o; };
+    osc('sawtooth', 96, 0.2, ['lowpass', 700]);
+    osc('square', 192.7, 0.07, ['bandpass', 900, 1.2]);
+    const lfo = c.createOscillator(); lfo.frequency.value = 7; const lg = c.createGain(); lg.gain.value = 0.06; const th = c.createGain(); th.gain.value = 0.25; lfo.connect(lg).connect(th.gain); lfo.start(t); srcs.push(lfo);
+    const src = this.loop(this.pink); const nf = c.createBiquadFilter(); nf.type = 'bandpass'; nf.frequency.value = 2200; nf.Q.value = 1.4; src.connect(nf).connect(th).connect(out); srcs.push(src);
+    const crk = this.loop(this.white); const cf = c.createBiquadFilter(); cf.type = 'highpass'; cf.frequency.value = 5200; const cg = c.createGain(); cg.gain.value = 0.04; crk.connect(cf).connect(cg).connect(out); srcs.push(crk);
+    const lfo2 = c.createOscillator(); lfo2.type = 'square'; lfo2.frequency.value = 23; const l2 = c.createGain(); l2.gain.value = 0.035; lfo2.connect(l2).connect(cg.gain); lfo2.start(t); srcs.push(lfo2);
+    out.gain.setTargetAtTime(pos ? 1 : 0.8, t, 0.05);
+    const self = this;
+    return {
+      set(p, k = 1, muffle = 0) { const n = c.currentTime; if (pan && p) self.placeNode(pan, p); out.gain.setTargetAtTime((pos ? 1 : 0.8) * k, n, 0.08); lp.frequency.setTargetAtTime(18000 - 17000 * Math.min(1, muffle), n, 0.1); },
+      stop() { out.gain.setTargetAtTime(0, c.currentTime, 0.12); setTimeout(() => { for (const s of srcs) { try { s.stop(); } catch { /* (gone) */ } } try { out.disconnect(); } catch { /* (gone) */ } }, 900); },
+    };
+  }
+
+  /** The beam cutting out: a falling whine and a hiss of vented plasma. */
+  accelDown(pos = null, muffle = 0) {
+    const o = pos ? { pos, ref: 5, muffle } : {};
+    this.tone({ type: 'sawtooth', freq: 900, toFreq: 70, gain: 0.12, dur: 0.7, attack: 0.01, ...o });
+    this.noise({ buf: 'white', type: 'highpass', freq: 3000, gain: 0.14, dur: 0.8, attack: 0.02, ...o });
+    this.noise({ buf: 'brown', type: 'lowpass', freq: 300, toFreq: 120, gain: 0.8, dur: 0.5, ...o });
+  }
+
+  /** The cooldown's over: ready. A soft rising chime. */
+  accelReady() {
+    this.tone({ freq: 660, gain: 0.05, dur: 0.18, attack: 0.005 });
+    this.tone({ freq: 990, gain: 0.05, dur: 0.3, attack: 0.005, delay: 0.1 });
+  }
+
   /** The minigun's motor: spinning up (on) and down. */
   spin(on) {
     if (!this.ctx) return;

@@ -357,7 +357,8 @@ class Helping {
     if (this._push) return;
     this._push = setTimeout(() => {
       this._push = null;
-      this.io.to('staff').emit('help:all', this.allView());
+      const view = this.allView();
+      for (const s of this.io.sockets.sockets.values()) if (s.rooms.has('developer') && this.manager.isDeveloper(s)) s.emit('help:all', view);
     }, 400);
   }
 
@@ -483,8 +484,8 @@ class Helping {
 
     socket.on('help:join', ({ token } = {}, cb) => ack(cb, this.join(socket, token)));
 
-    const isStaff = () => this.manager.maySeeStaff(socket);
-    const refused = () => this.manager.updateRequired() || { ok: false, error: 'Staff only.' };
+    const isStaff = () => this.manager.isDeveloper(socket);
+    const refused = () => this.manager.updateRequired() || { ok: false, error: 'Developer only.' };
     socket.on('help:all', (_d, cb) => ack(cb, isStaff() ? { ok: true, view: this.allView() } : refused()));
     socket.on('help:computers', ({ code } = {}, cb) => {
       if (!isStaff()) return ack(cb, refused());

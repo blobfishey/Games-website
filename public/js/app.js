@@ -2,6 +2,7 @@ import { net, store } from './core/net.js';
 import { loadProfile, saveProfile } from './core/profile.js';
 import { toast, clear, h } from './core/ui.js';
 import { resumeSession, getAccountToken, signOutAccount, dropAccount, ACCOUNT_KEY } from './core/auth.js';
+import { developerCheck } from './core/developer.js';
 import { openSignIn } from './views/account.js';
 import { runFx } from './core/fx.js';
 import './core/power.js';
@@ -9,6 +10,7 @@ import './core/lag.js';
 import './core/helping.js';
 import './core/season.js';
 import { initAdvent } from './core/advent.js';
+import { hideLoader, expectRoom, roomPath } from './core/loader.js';
 import { showLock } from './core/update.js';
 import { HomeView } from './views/home.js';
 import { RoomView } from './views/room.js';
@@ -16,6 +18,7 @@ import { RoomView } from './views/room.js';
 const app = document.getElementById('app');
 let view = null;
 let booted = false;
+if (roomPath()) expectRoom();
 
 function navigate(path, { replace = false } = {}) {
   if (location.pathname !== path) history[replace ? 'replaceState' : 'pushState']({}, '', path);
@@ -24,6 +27,7 @@ function navigate(path, { replace = false } = {}) {
 
 let routeSeq = 0;
 async function route() {
+  if (view && view.keep && view.keep()) return;
   const seq = ++routeSeq;
   if (view) {
     try { view.destroy(); } catch (err) { console.error('view destroy failed', err); }
@@ -31,6 +35,7 @@ async function route() {
   view = null;
   clear(app);
   window.scrollTo(0, 0);
+  if (!roomPath()) hideLoader(true);
   if (store.state.banned) {
     app.append(banScreen(store.state.banned));
     return;
@@ -45,7 +50,10 @@ async function route() {
   if (m) {
     const code = m[1].toUpperCase();
     if (location.pathname !== `/room/${code}`) history.replaceState({}, '', `/room/${code}`);
-    view = RoomView({ code, navigate });
+    if (store.state.hub) expectRoom(); else hideLoader(true);
+    const gate = store.state.hub ? await hubGate() : null;
+    if (seq !== routeSeq) return;
+    view = gate ? gate.roomView({ code, navigate, reidentify, reroute: route, RoomView }) : RoomView({ code, navigate });
   } else if (location.pathname === '/helper' && store.state.games.some((g) => g.helpers)) {
     const { HelperView } = await import('./views/helper.js');
     if (seq !== routeSeq) return;
@@ -62,9 +70,22 @@ async function route() {
     }
   } else {
     if (location.pathname !== '/') history.replaceState({}, '', '/');
-    view = HomeView({ navigate, reidentify });
+    const gate = store.state.hub ? await hubGate() : null;
+    if (seq !== routeSeq) return;
+    if (gate && gate.wants3d() && store.state.profile && store.state.profile.isNew) { app.append(nameGate()); return; }
+    view = gate ? gate.homeView({ navigate, reidentify, reroute: route, HomeView }) : HomeView({ navigate, reidentify });
   }
   app.append(view.el);
+}
+
+const hubGate = () => import('./core/hubGate.js').catch((err) => { console.warn('3D lobby:', err); return null; });
+
+function hubChanged(on, classic) {
+  const same = Boolean(store.state.hub) === on && Boolean(store.state.hubClassic) === classic;
+  if (same) return;
+  store.set({ hubClassic: classic });
+  store.set({ hub: on });
+  if (booted && location.pathname === '/') route();
 }
 
 window.addEventListener('popstate', (e) => { if (window.bullisPopGuard && window.bullisPopGuard(e)) return; route(); });
@@ -146,11 +167,15 @@ async function reidentify() {
   }
   const wasBanned = Boolean(store.state.banned);
   const wasHome = home();
+  const hubWas = Boolean(store.state.hub);
   if (res.games) store.set({ games: res.games, commands: res.commands });
+  const classicWas = Boolean(store.state.hubClassic);
+  store.set({ hubClassic: Boolean(res.classic) });
   adoptAccount(res.account || null);
   adoptName(res.named ? res.profile.name : null, res.named);
   store.set({ banned: null, me: res.profile.id, auth: res.user, account: res.account || null, incognito: res.incognito, wallet: res.wallet || null, home: res.home || null, hold: res.hold || null, identifiedAt: Date.now() });
-  if (wasBanned || (booted && wasHome !== home())) route();
+  developerCheck(res);
+  if (wasBanned || (booted && wasHome !== home())) { store.set({ hub: Boolean(res.hub) }); route(); } else if (hubWas !== Boolean(res.hub) || (res.hub && classicWas !== Boolean(res.classic))) { store.set({ hub: Boolean(res.hub) }); if (booted && location.pathname === '/') route(); }
   return true;
 }
 
@@ -197,6 +222,7 @@ net.on('profile:named', ({ name, own } = {}) => {
   toast(name ? `✨ A staff member renamed you to ${name}.` : '✨ You can choose your own name again.', 'info', 4000);
 });
 
+net.on('hub:state', ({ on, classic } = {}) => hubChanged(Boolean(on), Boolean(classic)));
 net.on('fx', runFx);
 net.on('nav:force', ({ path, reason }) => {
   if (reason) toast(reason, 'success', 4000);

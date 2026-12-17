@@ -1,0 +1,11 @@
+export const DOOR = { x: 6.5, z: 8 };
+export const HEIGHT = 4.4;
+export const WING = { west: -20, east: 11, north: 8.3, south: 23 };
+export const GATE = { x: 5.5, half: 1.7, height: 3.2 };
+export const ORIGIN = { x: 5.5, z: 25.1 };
+export const EDGE = 23.3;
+export const LINE = -4.15;
+export const LANES = [10.6, 14.1, 17.6, 21.1];
+export const LANE_WIDTH = 3.5;
+export const LANDING = { x: 5.5, z: 21.4 };
+export const GUN_AREA = { x0: -4, x1: 3.4, z0: 8.36, z1: 23 };

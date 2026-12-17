@@ -207,6 +207,12 @@
 .rv-fuel-fill { height: 100%; width: 100%; background: linear-gradient(90deg, #c2361a, #ff8a2a 70%, #ffd27a); box-shadow: 0 0 10px rgba(255, 120, 40, 0.7); transition: width 0.1s linear; }
 .rv-fuel-fill.low { background: linear-gradient(90deg, #8a1c12, #e0441f); animation: rv-fuel-low 0.6s ease-in-out infinite alternate; }
 @keyframes rv-fuel-low { from { opacity: 1; } to { opacity: 0.45; } }
+.rv-ammo.acc .rv-fuel-bar { border-color: rgba(190, 140, 255, 0.6); background: rgba(14, 8, 24, 0.6); }
+.rv-ammo.acc .rv-fuel-fill { background: linear-gradient(90deg, #5b1fd0, #a56bff 70%, #e6d2ff); box-shadow: 0 0 10px rgba(165, 107, 255, 0.75); transition: width 0.08s linear; }
+.rv-ammo.acc .rv-fuel-fill.cool { background: linear-gradient(90deg, #2c3a6a, #5f78c8); box-shadow: none; }
+.rv-ammo.acc .rv-fuel-fill.low { background: linear-gradient(90deg, #6a1fa0, #d06bff); }
+.rv-ammo.acc .rv-fuel-text { color: rgba(226, 204, 255, 0.95); }
+.rv-acc { position: absolute; inset: 0; z-index: 4; pointer-events: none; opacity: 0; background: radial-gradient(ellipse at 50% 55%, rgba(150, 90, 255, 0) 50%, rgba(150, 90, 255, 0.26) 80%, rgba(190, 130, 255, 0.5) 100%); mix-blend-mode: screen; }
 .rv-fuel-text { font: 700 11px/1 'Courier New', monospace, "Noto Color Emoji"; letter-spacing: 0.1em; color: rgba(255, 214, 160, 0.9); }
 .rv-ammo.fuel.empty .rv-fuel-text { color: var(--rv-red); }
 /* the flamethrower going: the screen's edges warm (flamefx.js; opacity set each frame) */

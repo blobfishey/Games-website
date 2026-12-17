@@ -193,6 +193,17 @@ export const GUNS = {
     zoom: 0.3, sight: 'irons', adsSpeed: 3.2, loud: 80, ammo: 1, speed: 0.9, stagger: 1400, // (ammo: as many rockets as the sniper gets rounds. ×0.8, 2026-12-03: dmg 500 → 400, a direct hit to the head 80% of his health (headFrac), the blast 0.6 → 0.48 of it and 260 → 208 to a limb)
     rocket: { speed: 38, radius: 4, hp: 0.48, limb: 208, push: 1.4, pushMs: 260, daze: 2.4, wallRadius: 0.9 }, // (wallRadius: walls within it come down; TNT's 1.7)
   },
+  // The Accelerator (2026-12-17, the owner's ask: Tower Defense Simulator's tower of that name). A winter exclusive: bought for a flat
+  // price, and only there while the site's winter season is on. Hold the trigger to wind it up, then a beam of plasma for a burst, then
+  // it cools: no magazine, all of it by the clock. The beam only ever hurts his body (never an arm, a leg or his head: accelBody).
+  accel: {
+    id: 'accel', name: 'Accelerator', short: 'ACCEL', icon: '⚡', price: 10000, season: 'winter',
+    blurb: 'A winter exclusive: a plasma cannon from a tower game. {accel}',
+    mode: 'accel', dmg: 8.46, fireMs: 100, mag: null, reloadMs: 0, // (dmg: what a tick of the beam takes off him at 500 health: accelPerTick works it out from his real health)
+    accel: { windMs: 4000, burstMs: 6500, coolMs: 6000, tickMs: 100, total: 1.1, reach: 30, assist: 0.105, hold: 0.26, steer: 11, lose: 300, grace: 250, alert: 1500, chest: 0.6 },
+    spread: [0, 0, 0], bloom: [0, 0, 0, 1], climb: [0.002, 0.002], shake: 1,
+    zoom: 0, sight: 'none', adsSpeed: 0, loud: 40, ammo: 1, speed: 0.8, beam: 'none',
+  },
   orbital: {
     id: 'orbital', name: 'Orbital Strike Cannon', short: 'ORBITAL', icon: '🛰️', price: null, staffOnly: true,
     blurb: 'Staff only. Paint a target, and the sky opens: a crossfire of lasers erases whatever is there, walls and all. No recharge: call them down as fast as you can click.',
@@ -211,7 +222,7 @@ export const GUNS = {
 export const MELEE = { reach: 1.5, arc: 1.1, frac: 1 / 8, push: 0.5, flinch: 500, cd: 800, ms: 380 };
 
 /** The order they're shown in. */
-export const ORDER = ['carbine', 'pistol', 'revolver', 'shotgun', 'rifle', 'minigun', 'flamer', 'sniper', 'rpg', 'orbital'];
+export const ORDER = ['carbine', 'pistol', 'revolver', 'shotgun', 'rifle', 'minigun', 'flamer', 'sniper', 'rpg', 'accel', 'orbital'];
 export const DEFAULT_GUN = 'carbine';
 
 export const gunOf = (id) => GUNS[id] || GUNS[DEFAULT_GUN];
@@ -219,7 +230,13 @@ export const gunOf = (id) => GUNS[id] || GUNS[DEFAULT_GUN];
 /** Is it unavailable right now (off: being reworked)? Nobody can buy, pick, upgrade or carry it: they get the carbine. */
 export const gunOff = (id) => Boolean(GUNS[id] && GUNS[id].off);
 export const OFF_TEXT = 'Unavailable right now: it\'s being reworked.';
-export const gunBlocked = (w, id, gameId = 'runfromverity') => gunOff(id) && !(w && (w.staff || ((w.gifts || {})[gameId] || []).includes(id)));
+/** The season the site's in right now, as a browser knows it (set by the app; undefined: not known yet). */
+export const seasonNow = { id: undefined };
+/** A seasonal gun, and it isn't its season (nobody can pick or carry it; an owner keeps owning it). */
+export const gunOutOfSeason = (id) => Boolean(GUNS[id] && GUNS[id].season && seasonNow.id !== undefined && seasonNow.id !== GUNS[id].season);
+export const gunBlocked = (w, id, gameId = 'runfromverity') => (gunOff(id) && !(w && (w.staff || ((w.gifts || {})[gameId] || []).includes(id)))) || gunOutOfSeason(id);
+/** Why it's blocked (for a button or a note). */
+export const blockText = (id) => (gunOutOfSeason(id) ? `${GUNS[id].name}: winter only. It's still yours, and it's back with the season.` : OFF_TEXT);
 
 /** The damage one round of this gun is worth (for working out how much ammo it gets). */
 const worth = (g) => g.perRound || g.dmg * (g.pellets || 1);
@@ -345,9 +362,42 @@ export function fireText(id) {
 
 for (const g of Object.values(GUNS)) {
   if (!g.blurb.includes('{')) continue;
+  if (g.mode === 'accel') { g.blurb = g.blurb.replace('{accel}', accelText(g.id)); continue; }
   if (g.mode === 'flame') { g.blurb = g.blurb.replace('{fire}', fireText(g.id)); continue; }
   const t = shotsText(g.id);
   g.blurb = g.blurb.replace('{shots}', t).replace('{Shots}', t[0].toUpperCase() + t.slice(1));
+}
+
+// ------------------------------------------------------------ the Accelerator's beam (shared: the server hurts with it, the
+// browsers draw it and say its numbers)
+/** Ticks in a burst. */
+export function accelTicks(g) { return Math.max(1, Math.round(g.accel.burstMs / g.accel.tickMs)); }
+/** What one tick takes off him (health), out of his health hp: the whole burst takes accel.total of it (110%). */
+export function accelPerTick(g, hp = HP) { return (g.accel.total * hp) / accelTicks(g); }
+/** Seconds of the whole burst on his body to put him down (hp his health, 500 on a small team). */
+export function accelToDown(g, hp = HP) { return Math.round((hp / accelPerTick(g, hp)) * g.accel.tickMs) / 1000; }
+/** The point on his body the beam sticks to: his chest (a→b: his body's two ends; chest: how far along it). */
+export const accelChest = (g, a, b) => { const k = g.accel.chest; return [a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k, a[2] + (b[2] - a[2]) * k]; };
+/**
+ * Soft aim assist: of the bodies c ({ id, p: where on him the beam would stick, [x, y, z] }, already known to be in sight and
+ * in range), the one nearest where the crosshair is (aim: unit vector from eye) within accel.assist radians; the one it's
+ * already on (lockId) keeps it out to accel.hold. Returns that body's id, or null.
+ */
+export function accelPick(g, eye, aim, cands, lockId = null) {
+  let best = null; let bestA = Infinity;
+  for (const c of cands) {
+    const d = [c.p[0] - eye[0], c.p[1] - eye[1], c.p[2] - eye[2]]; const l = Math.hypot(d[0], d[1], d[2]);
+    if (l < 0.3 || l > g.accel.reach) continue;
+    const ang = Math.acos(Math.max(-1, Math.min(1, (d[0] * aim[0] + d[1] * aim[1] + d[2] * aim[2]) / l)));
+    const lim = c.id === lockId ? g.accel.hold : g.accel.assist;
+    if (ang <= lim && ang < bestA) { best = c.id; bestA = ang; }
+  }
+  return best;
+}
+/** "Winds up for 4 seconds, then a 6.5 second beam…" (the blurb's {accel}). */
+export function accelText(id) {
+  const g = gunOf(id); const A = g.accel; const s = (ms) => `${ms / 1000 % 1 ? (ms / 1000).toFixed(1) : ms / 1000} seconds`;
+  return `Hold the trigger: it winds up for ${s(A.windMs)} (you can't run or aim while it does), then a beam of plasma for ${s(A.burstMs)} follows your crosshair, and bends onto his body if he's in sight within a few degrees of it (${A.reach} m). Only his body takes it, never an arm, a leg or his head: a whole beam on him is ${Math.round(A.total * 100)}% of his health (${accelToDown(g).toFixed(1)} seconds of it puts him down), if he stays in sight. Then it cools down for ${s(A.coolMs)}. Walls, doors and blocks stop it. No ammo.`;
 }
 
 /** Directions for a shot's pellets: `n` directions in a cone of `spread` around `dir` (unit). */

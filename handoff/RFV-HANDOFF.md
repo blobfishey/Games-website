@@ -3764,3 +3764,76 @@ Firebase (only the fake, built from the REST docs), nor in a browser, nor across
   visible in Lights Out), the fear vignette by distance, the shift glitch within 20 m.
 - **Check:** `node scripts/rfv-glow-check.mjs`.
 - Warzone: him now 15 s (WAR.vRespawn); hiders 5 s unchanged. Edited events.js, index.js, warzone.js, warzonefx.js.
+
+## What changed: the Accelerator (winter exclusive gun, 2026-12-17)
+
+The ⚡ Accelerator (`GUNS.accel`, mode `'accel'`), modelled on Tower Defense Simulator's tower of that name. Winter only,
+$10,000 flat. Server `server/games/runfromverity/accel.js`, browser `accelfx.js`.
+
+### Research (done before building; sources and what was matched or approximated)
+- **Sources:** tds.wiki (`/w/Accelerator`, `/w/Accelerator/History`, `/w/Accelerator/Gallery`), towerdefensesimulator.com
+  (`/towers/accelerator/`), towerdefensesimulatorroblox.wiki (`/towers/accelerator/`) and web-search snippets of the TDS
+  fandom wiki and the v1.7.2 patch notes. The fandom wiki itself sat behind a bot check (HTTP 402/403), which was not
+  bypassed; the mirrors above were used instead.
+- **What the tower is:** a Hardcore tower (2,500 gems, level 50): "charge up a void-gem powered laser to deal exceptional
+  damage at an unmatched rate". It charges, then fires a burst (later reworked into a damage-based "Overcharge") on one
+  enemy it locks on to until that enemy dies, leaves range or the overcharge ends, then cools down. Its gun is loosely a
+  Half-Life gluon gun, its look is tan skin, a dark grey torso, grey energy canister(s) on the back and blue neon trim
+  (purple at the top level); its effects are purple.
+- **TDS numbers (for the record, Oct 2026):** charge-up 5 s base, 4 s at level 2, 2.5 s at level 4 (the upgrade is called
+  "Supercharger"), 1.5 s at level 5; tick 0.25 s falling to 0.125 s; cooldown 2.5 s falling to 1 s; earlier versions had a
+  6.5 s charge-up. The owner's numbers were used instead (below).
+- **Matched:** the name "Supercharger" for the wind-up upgrade, the lock-on-one-target behaviour (soft aim assist that sticks
+  to one Verity until sight is lost), purple void-gem effects, the grey canister(s) on the gun and on your back, neon trim,
+  the gluon-gun-style emitter (two open claws round a floating core).
+- **Approximated (the wiki gives no detail):** the beam's look (purple halo, white-hot core, jagged arcs, a flare and sparks
+  at the end), every sound (rising whine, steady hum, wind-down), and the model's proportions.
+
+### The numbers
+- Price $10,000 flat (money only, through the normal wallet buy; the tree never discounts or auto-unlocks it: it is in
+  `SEASON_NODES`, not `NODES`). Part "Supercharger" (Gunsmith, Energy core slot) $4,000, winter only with the gun.
+- Wind-up 4.0 s (2.0 s with the Supercharger), then a 6.5 s beam while the trigger is held (65 ticks of 0.1 s), then a 6.0 s
+  cooldown (also after letting go early). Letting go before the wind-up completes resets it, with 0.25 s of grace for a flicker.
+  No magazine, no ammo.
+- Damage per tick = 1.1 x his health / 65 = 8.46 at 500 health. A full burst on his body is 110% of his health (550 at 500);
+  5.9 s of beam puts him down. One kill per burst per Verity at most. Body only (his torso part, `parts: ['torso']`): never a
+  limb, never the head.
+- Aim assist: a cone of 0.105 rad (about 6 degrees) round his chest, who is in sight (the same wall, door and block checks as
+  the flamethrower); once locked the cone is 0.26 rad (about 15 degrees); lock lost after 0.3 s without sight; reach 30 m.
+  The beam steers onto his chest at 11 rad/s. With nothing in sight it still shows where you aim and does no damage.
+- While winding up or beaming: no running, no aiming, 0.7 x speed (on top of the gun's 0.8). Loudness 40 m, he hears a
+  gunshot alert every 1.5 s.
+
+### Rules decisions worth knowing
+- Winter only is enforced on the server: buying, equipping, picking, `arm()` (a round starts with the carbine if winter is
+  off), the Gunsmith (buying, fitting) and the staff give-gun action all refuse out of season. An owner keeps owning it.
+  Staff are not exempt. Client: `gunOutOfSeason` and `gunBlocked` in `engine/guns.js` use `seasonNow.id` (set by
+  `public/js/core/season.js`); shown as "Winter only" in the armory, Gunsmith and range menu.
+- States: down, gone, held, nuked, rage and Stone take no damage (the usual `hurt()`); Falsity in disguise is never
+  locked on, a direct crosshair hit hurts her x1.25 and ends the disguise; boxed Veritys are never locked on; ball form
+  counts as his body; Lovity dodges per tick; the Colossus uses `fracHp` (110% of his health before the tripling, as the
+  sniper and rocket do); the beam passes through limbs and head (no damage, no stop) and objects, parcels, ghosts, copies and
+  zombies are not hurt.
+- Hit markers and sounds are throttled (a marker 3.5 times a second); a burst counts as one shot, ticks count as one hit per
+  second per Verity.
+- No discount code exists in the repo, so none applies.
+
+### Files
+Shared: `engine/guns.js` (GUNS.accel, ORDER, `accelPick`, `accelPerTick`, `seasonNow`, `gunOutOfSeason`), `engine/attachments.js`
+(Energy core slot: Standard core, Supercharger; `ACCEL_ROWS`), `engine/tree.js` (winter node, shop item), `engine/figures.js`
+(`buildAccel`, `gunMotion` charge), `engine/attachmodels.js` (Supercharger twin canisters), `engine/audio.js` (wind-up, fire,
+beam hum, wind-down). Server: `accel.js` (new), `index.js`, `objects.js`. Browser: `accelfx.js` (new), `client.js`, `hider.js`,
+`hud.js`, `style.css`, `armory.js`, `upgrades.js`, `gunsmith.js`, `public/js/core/season.js`. Hub: `public/hub/rfv/armory.js`
+(a winter-only mount above the rack), `public/hub/rfv/wing/range.js` (the range: wind-up, beam, body points only; new fx kind
+`rng.acc`, about 6 a second plus one at the start; no `Hub.js` change). Docs: README.md, the room's How to play.
+
+### Tested (isolated server, port 3182, temp data)
+- In process: arithmetic, wind-up, tick damage on the body only (limbs stay at full health), wall blocking, aim cone edges,
+  burst length, cooldown, cancel on release and flicker, down/gone/held/nuked/rage, Falsity, ball form, season off.
+- Over the wire: 9,999 refused; exactly 10,000 buys; second buy refused; winter off refuses buy, equip, Gunsmith, part buy;
+  an owner with winter off starts a round with the carbine; Supercharger bought for exactly 4,000 and the wind-up is 2,000 ms;
+  a round with a player as Verity: events wind, burst, cool, 19 to 20 body hits in 2 s, 161 damage (hp 500 to 339) at 10 m.
+- Browser: first-person model, wind-up glow, beam locked on a Verity (health bar drops 25 per tick marker), a second player's
+  view of the beam, the armory mount, the range beam and a spectator seeing the gun and beam; no console errors.
+- Not tested: audio by ear, a phone/touch layout, Fun mode, the mobile hub, an interrupted wind-up on the client by being swatted,
+  the 30 s hub range round with the Accelerator, two Veritys at once.

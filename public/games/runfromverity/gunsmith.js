@@ -1,7 +1,7 @@
 import { h, toast } from '/js/core/ui.js';
 import { touchNow } from './touchtext.js';
 import { net, store } from '/js/core/net.js';
-import { GUNS, gunBlocked } from './engine/guns.js';
+import { GUNS, gunBlocked, gunOutOfSeason } from './engine/guns.js';
 import { effectsOf, gunWith } from './engine/tree.js';
 import * as AT from './engine/attachments.js';
 import { buildGun, disposeGun } from './engine/figures.js';
@@ -225,14 +225,14 @@ class Gunsmith {
     const k = (id) => keysLabel(this.keys[id] || []);
     this.tools.replaceChildren(
       h(`button.rv-gs-tool${this.laser ? '.on' : ''}`, { disabled: !hasLaser, title: hasLaser ? `Laser test (${k('gsLaser')})` : 'No laser on this gun', onclick: () => this.setLaser(!this.laser) }, `🔦 Laser test${this.laser ? ': on' : ''}`),
-      opt && h(`button.rv-gs-tool${this.look ? '.on' : ''}`, { title: `Look through the sight (${k('gsLook')})`, onclick: () => this.setLook(!this.look) }, this.look ? '👁 Looking through' : '👁 Look through'),
+      ...(opt ? [h(`button.rv-gs-tool${this.look ? '.on' : ''}`, { title: `Look through the sight (${k('gsLook')})`, onclick: () => this.setLook(!this.look) }, this.look ? '👁 Looking through' : '👁 Look through')] : []),
       h('button.rv-gs-tool', { title: `Reset the view (${k('gsView')}, or double-click)`, onclick: () => this.resetView() }, '⟲ View'));
   }
 
   // ------------------------------------------------------------ the panel
   renderPanel() {
     const gun = this.gun; const G0 = GUNS[gun]; const kit = this.kit(); const w = this.wallet();
-    if (gunBlocked(w, gun)) { this.panel.replaceChildren(h('div.rv-gs-note', h('b', `⛔ ${G0.name}`), h('p', 'Unavailable right now: it\'s being reworked. You can\'t change its parts or buy any for it till it\'s back.'))); return; }
+    if (gunBlocked(w, gun)) { this.panel.replaceChildren(h('div.rv-gs-note', h('b', `⛔ ${G0.name}`), h('p', gunOutOfSeason(gun) ? 'Winter only: it\'s still yours, and so are any parts you bought. You can\'t change its parts or buy any for it till winter\'s back.' : 'Unavailable right now: it\'s being reworked. You can\'t change its parts or buy any for it till it\'s back.'))); return; }
     const slots = AT.slotsOf(gun);
     const kids = [];
     const note = w.notes && w.notes[`${GID}:gunsmith`];
@@ -336,7 +336,7 @@ class Gunsmith {
   }
 
   /** The rows a gun's numbers are shown in (the flamethrower's own: a stream, not shots: engine/attachments.js FLAME_ROWS). */
-  rowsFor(gun) { return GUNS[gun] && GUNS[gun].mode === 'flame' ? AT.FLAME_ROWS : AT.STAT_ROWS; }
+  rowsFor(gun) { return GUNS[gun] && GUNS[gun].mode === 'flame' ? AT.FLAME_ROWS : GUNS[gun] && GUNS[gun].mode === 'accel' ? AT.ACCEL_ROWS : AT.STAT_ROWS; }
 
   /** The gun's numbers: as it's saved → as it is here (bars; green better, red worse). */
   statsEl() {
@@ -344,18 +344,19 @@ class Gunsmith {
     const a = this.statGun(gun, this.saved(gun)); const b = this.statGun(gun, this.kit());
     if (!this.maxes) { // (the bars' full lengths: the most any gun gets, with room)
       this.maxes = {};
-      for (const [key, , val] of AT.STAT_ROWS) this.maxes[key] = Math.max(...AT.GUN_ORDER.filter((id) => GUNS[id].mode !== 'orbital' && GUNS[id].mode !== 'flame').map((id) => val(this.statGun(id, null)) || 0)) * 1.35 || 1;
+      for (const [key, , val] of AT.STAT_ROWS) this.maxes[key] = Math.max(...AT.GUN_ORDER.filter((id) => GUNS[id].mode !== 'orbital' && GUNS[id].mode !== 'flame' && GUNS[id].mode !== 'accel').map((id) => val(this.statGun(id, null)) || 0)) * 1.35 || 1;
       for (const [key, , val] of AT.FLAME_ROWS) if (!this.maxes[`fl.${key}`]) this.maxes[`fl.${key}`] = (val(this.statGun('flamer', null)) || 1) * 1.6; // (the flamethrower's bars: against its own numbers)
+      for (const [key, , val] of AT.ACCEL_ROWS) this.maxes[`ac.${key}`] = (val(this.statGun('accel', null)) || 1) * 1.6; // (the Accelerator's, the same)
     }
     const rows = [];
-    const fl = this.rowsFor(gun) === AT.FLAME_ROWS;
+    const fl = this.rowsFor(gun) === AT.FLAME_ROWS; const ac = this.rowsFor(gun) === AT.ACCEL_ROWS;
     for (const [key, name, val, better, text] of this.rowsFor(gun)) {
       const x = val(a); const y = val(b);
       if (!(x > 0) && !(y > 0)) continue;
       if (key === 'zoom' && a.sight === 'none') continue;
       const diff = Math.abs(y - x) > Math.max(1e-6, Math.abs(x) * 0.004);
       const good = (y > x) === (better === 'up');
-      const m = this.maxes[fl ? `fl.${key}` : key];
+      const m = this.maxes[fl ? `fl.${key}` : ac ? `ac.${key}` : key];
       rows.push(h(`div.rv-gs-stat${diff ? (good ? '.good' : '.bad') : ''}`, h('span.rv-gs-stat-n', name),
         h('span.rv-gs-bar', h('i.was', { style: { width: `${clamp((x / m) * 100, 2, 100)}%` } }), h('i.now', { style: { width: `${clamp((y / m) * 100, 2, 100)}%` } })),
         h('span.rv-gs-stat-v', diff ? `${text(x)} → ${text(y)}` : text(y))));
@@ -737,7 +738,7 @@ class Gunsmith {
     gun.group.position.x = GUN_AT[0] - c.x;
     this.scene.add(gun.group);
     const len = box.max.x - box.min.x; this.gunLen = len; this.fitView();
-    const under = { minigun: 0.045, pistol: 0.004, revolver: 0.016, rpg: 0.024, shotgun: 0.03, flamer: 0.12 }[this.gun] ?? 0.036; // (the flamethrower's bottle hangs under its wand)
+    const under = { minigun: 0.045, pistol: 0.004, revolver: 0.016, rpg: 0.024, shotgun: 0.03, flamer: 0.12, accel: 0.03 }[this.gun] ?? 0.036; // (the flamethrower's bottle hangs under its wand)
     this.cradle.forEach((cr, i) => {
       const x = GUN_AT[0] + (i ? 0.26 : -0.26) * len; const top = GUN_AT[1] - under - 0.008;
       cr.g.position.set(x, 0, 0); cr.post.scale.y = top - 0.94; cr.post.position.y = 0.94 + (top - 0.94) / 2; cr.v.position.y = top;

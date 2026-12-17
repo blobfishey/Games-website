@@ -221,7 +221,82 @@ export function makeElf(T, U, { body, headG, legs, forearms }) {
     add([cuff], red, lo);
   }
 
-  const out = { show(v) { hat.visible = v; for (const m of made) m.visible = v; }, materials: [green, red, gold, dark] };
+  const out = { hat, show(v) { hat.visible = v; for (const m of made) m.visible = v; }, materials: [green, red, gold, dark] };
+  out.show(false);
+  return out;
+}
+
+export function makeCrown(T, U, { headG }) {
+  const gold = flat(T, U, 0xf0bf2a, { roughness: 0.32, metalness: 0.2, emissive: 0x4a3200 });
+  const ruby = flat(T, U, 0xd4121f, { roughness: 0.25, emissive: 0x70040a });
+  const emerald = flat(T, U, 0x14b34a, { roughness: 0.25, emissive: 0x04481c });
+  const grey = flat(T, U, 0x7f8ea0);
+  const cream = flat(T, U, 0xe8e2d0);
+  const beakCol = flat(T, U, 0xe8962a);
+  const dark = flat(T, U, 0x15110f);
+  const group = new T.Group();
+  group.position.set(0, 0.17, 0.012); group.rotation.x = 0.06;
+  headG.add(group);
+  const R = 0.106; const H = 0.055;
+  const goldP = []; const reds = []; const greens = []; const birdP = []; const bellyP = []; const beakP = []; const eyeP = [];
+
+  const band = new T.CylinderGeometry(R, R * 0.97, H, 20, 1, true);
+  band.translate(0, H / 2, 0);
+  goldP.push(band);
+  for (const y of [0.004, H - 0.004]) {
+    const ring = new T.TorusGeometry(R * (y < H / 2 ? 0.975 : 1.0), 0.0075, 6, 20);
+    ring.rotateX(PI / 2); ring.translate(0, y, 0);
+    goldP.push(ring);
+  }
+  for (let i = 0; i < 6; i++) {
+    const a = (i / 6) * PI * 2 + PI / 6;
+    const x = Math.sin(a); const z = -Math.cos(a);
+    const tooth = new T.ConeGeometry(0.02, 0.058, 4, 1);
+    tooth.rotateY(a); tooth.translate(x * R * 0.99, H + 0.026, z * R * 0.99);
+    goldP.push(tooth);
+    goldP.push(ball(T, [x * R * 0.99, H + 0.058, z * R * 0.99], 0.0095));
+  }
+  for (let i = 0; i < 6; i++) {
+    const a = (i / 6) * PI * 2;
+    const x = Math.sin(a); const z = -Math.cos(a);
+    const gem = ball(T, [x * R * 1.0, H * 0.5, z * R * 1.0], 0.0125);
+    (i % 2 ? greens : reds).push(gem);
+  }
+  const apex = [0, H + 0.105, 0.002];
+  for (const a of [0, PI / 2, PI, PI * 1.5]) {
+    const x = Math.sin(a); const z = -Math.cos(a);
+    let prev = [x * R * 0.96, H, z * R * 0.96];
+    for (let k = 1; k <= 5; k++) {
+      const t = (k / 5) * (PI / 2);
+      const q = [x * R * 0.96 * Math.cos(t), H + (apex[1] - H) * Math.sin(t), z * R * 0.96 * Math.cos(t)];
+      goldP.push(rod(T, prev, q, 0.0078, 0.0078), ball(T, q, 0.0078));
+      prev = q;
+    }
+  }
+  goldP.push(ball(T, apex, 0.012));
+
+  const bx = 0; const by = apex[1] + 0.034; const bz = 0.002;
+  const body = new T.SphereGeometry(1, 12, 9);
+  body.scale(0.026, 0.026, 0.044); body.rotateX(-0.25); body.translate(bx, by, bz);
+  birdP.push(body);
+  const head = ball(T, [bx, by + 0.026, bz - 0.036], 0.0185);
+  birdP.push(head);
+  birdP.push(rod(T, [bx, by + 0.008, bz + 0.03], [bx, by - 0.006, bz + 0.086], 0.017, 0.007));
+  const belly = new T.SphereGeometry(1, 10, 8);
+  belly.scale(0.02, 0.016, 0.034); belly.translate(bx, by - 0.012, bz - 0.01);
+  bellyP.push(belly);
+  const beak = new T.ConeGeometry(0.0085, 0.028, 6);
+  beak.rotateX(-PI / 2); beak.translate(bx, by + 0.022, bz - 0.067);
+  beakP.push(beak);
+  for (const s of [-1, 1]) eyeP.push(ball(T, [s * 0.0125, by + 0.032, bz - 0.047], 0.0046));
+  const foot = [];
+  for (const s of [-1, 1]) foot.push(rod(T, [s * 0.011, by - 0.022, bz - 0.01], [s * 0.011, by - 0.034, bz - 0.01], 0.003, 0.003));
+
+  for (const [parts, mat] of [
+    [goldP.concat(foot), gold],
+    [reds, ruby], [greens, emerald], [birdP, grey], [bellyP, cream], [beakP, beakCol], [eyeP, dark],
+  ]) mesh(T, parts, mat, group);
+  const out = { group, show(v) { group.visible = Boolean(v); }, materials: [gold, ruby, emerald, grey, cream, beakCol, dark] };
   out.show(false);
   return out;
 }

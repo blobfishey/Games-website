@@ -25,13 +25,18 @@ data/*.tmp
 *firebase-adminsdk*.json
 
 data/parkour.json
+data/cuckillion.json
 data/parkour.json.unreadable-*
 data/season.json
 data/lag-reports.jsonl
 
 data/owner.key
+data/developer-device.key*
 
 data/update.json
+
+data/hub.json
+data/hub.json.tmp
 
 data/lock.key
 data/lock-state.json
@@ -40,3 +45,6 @@ data/lock-state.json.tmp
 handoff/PRIVATE-NOTES.md
 scripts/owner-test.js
 scripts/lock-test.js
+scripts/developer-test.js
+
+handoff/HUB-SPEC.md

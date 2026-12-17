@@ -62,6 +62,7 @@ import { VentFxMixin } from './ventfx.js';
 import { HelpFxMixin } from './helpfx.js';
 import { TouchMixin } from './touch.js';
 import { FlameFxMixin } from './flamefx.js';
+import { AccelFxMixin } from './accelfx.js';
 import { SkinFxMixin } from './skinfx.js'; // (holiday gun skins' effects: looks only)
 import { GlitchFxMixin } from './glitchfx.js';
 import { CashFxMixin } from './cashoutfx.js';
@@ -367,7 +368,7 @@ class RunGame {
         this.ads = false;
         this.listOpen = false;
         this.placing = false;
-        if (!this.touchPlaying) this.flameStopMine('lock'); // (the flamethrower: never left going: flamefx.js)
+        if (!this.touchPlaying) { this.flameStopMine('lock'); this.accelStopMine('lock'); } // (the flamethrower and the Accelerator: never left going: flamefx.js, accelfx.js)
         if (this.taskOpen) return; // (a breaker's job has the mouse: no pausing for that)
         if (this.voteOn) return; // (The Turncoat's vote has the mouse: turncoatfx.js)
         if (this.inVent()) return; // (up in the vents: the mouse is let go on purpose, to click a vent: ventfx.js)
@@ -377,7 +378,7 @@ class RunGame {
       } else { this.touchPlaying = false; this.el.start.classList.remove('open'); this.stopBind(); }
     };
     this.onResize = () => this.resize();
-    this.onVisibility = () => { if (document.hidden) this.flameStopMine('hidden'); this.lastSent = ''; this.network(0, true); if (!document.hidden && this.started && this.audio) this.audio.start(); }; // (sound back after the tab or the iPad was away; Safari may want a touch for it: touch.js)
+    this.onVisibility = () => { if (document.hidden) { this.flameStopMine('hidden'); this.accelStopMine('hidden'); } this.lastSent = ''; this.network(0, true); if (!document.hidden && this.started && this.audio) this.audio.start(); }; // (sound back after the tab or the iPad was away; Safari may want a touch for it: touch.js)
     window.addEventListener('keydown', this.onKeyDown, true);
     window.addEventListener('keyup', this.onKeyUp, true);
     this.onLagGraphics = () => { if (this.built && this.post) this.applyQuality(); };
@@ -542,6 +543,7 @@ class RunGame {
     this.setupLights();
     this.setupFx();
     this.flameSetup(); // (the flamethrower's pools and its light: made now, so they're in the warm-up compile: flamefx.js)
+    this.accelSetup(); // (the Accelerator's pools and its light, the same: accelfx.js)
     this.orbital = new OrbitalFx(this);
     this.buildNukeFx(); // (the blast: nukefx.js)
     this.parcelFx = new ParcelFx(this);
@@ -579,6 +581,10 @@ class RunGame {
     saveSculpt(sculptData);
     this.el.loading.style.display = 'none';
     this.showStart(false);
+    if (!this.touch && !this.drawFor && document.pointerLockElement === document.documentElement) {
+      this.begin();
+      setTimeout(() => { if (document.pointerLockElement === document.documentElement) document.exitPointerLock(); }, 700);
+    }
     this.loop();
     if (this.rushed) this.message('⚡ Loading was slow, so you\'re in already. The rest fills in as you play.', 5000, 'good');
     if ((s.veritys || []).length > this.vs.length) this.moreOfHim(s); // (more of him than when it started loading)
@@ -696,6 +702,7 @@ class RunGame {
     for (const t of this.tntFx.values()) this.scene.remove(t.g);
     this.tntFx.clear();
     this.flameClear(); // (the streams and the scorch marks: flamefx.js)
+    this.accelClear(); // (the beams: accelfx.js)
     if (this.orbital) this.orbital.clear();
     if (this.parcelFx) this.parcelFx.sync([]);
     this.syncDecoys([]);
@@ -1040,6 +1047,7 @@ class RunGame {
       const was = r.t.s;
       r.t = t;
       r.fig.setElf(t.el);
+      r.fig.setCrown(t.cr);
       if (t.g && (r.fig.rifle.id !== t.g || (r.kc || '') !== (t.k || '') || Boolean(r.sk) !== Boolean(t.sk))) { r.kc = t.k || ''; r.sk = Boolean(t.sk); const kit = t.k ? kitFromCode(t.g, t.k) : null; r.lightK = kit && kit.laser === 'combo' ? 1.35 : 1; r.fig.setGun(t.g, kit, r.sk); } // (the parts on it: the Gunsmith's, cheap ones; sk: its holiday skin)
       if (was !== t.s && t.s === 'eaten') r.deadAt = this.time;
     }
@@ -1056,7 +1064,7 @@ class RunGame {
   /** Someone to draw (as: a stand-in, drawn as whoever it looks like: their name, their colour). */
   makeRemote(id, t) {
     const pl = this.ctx.player(t.as || id) || { name: 'Player', color: '#777' };
-    const fig = makeHider(this.T, this.Ufig || this.U, { name: pl.name, color: pl.color, gun: t.g || 'carbine', hat: this.hatOn(t.as || id), holiday: Boolean(t.sk), elf: Boolean(t.el) });
+    const fig = makeHider(this.T, this.Ufig || this.U, { name: pl.name, color: pl.color, gun: t.g || 'carbine', hat: this.hatOn(t.as || id), holiday: Boolean(t.sk), elf: Boolean(t.el), crown: Boolean(t.cr) });
     this.scene.add(fig.root);
     const r = { id, fig, t, cur: t.p.slice(), yaw: t.r[0], pitch: t.r[1], stepAcc: 0, printAcc: 0, printSide: 1, xrayUntil: 0, speed: 0, as: t.as || null, sk: Boolean(t.sk) };
     this.remotes.set(id, r);
@@ -1173,6 +1181,7 @@ class RunGame {
       case 'fear': this.mine = { ...this.mine, fear: p.v }; break;
       case 'dry': if (p.flame) { if (A) A.flameDry(); } else if (A) A.dryFire(); break;
       case 'flame': case 'burning': case 'flameHearts': this.onFlameEvent(type, p); break; // (the flamethrower: flamefx.js)
+      case 'accel': case 'accelLock': this.onAccelEvent(type, p); break; // (the Accelerator: accelfx.js)
       case 'nope': this.message(p.present ? this.ft(this.fillKeys(p.text)) : this.fillKeys(p.text), p.present ? 2600 : 1800); if (A) A.beep(false); break;
       case 'hats': this.setHats(p.ids); break; // (winter's hat on or off: season.js)
       case 'reloading':
@@ -1203,8 +1212,8 @@ class RunGame {
         // (every part of him takes it, by where it lands: his head the most, his torso half, an arm or a leg a little, and
         // a limb hit slows him: engine/guns.js HIT. The marker says which, and what came off)
         const landed = p.dmg > 0 || p.part === 'limb' || (p.killed && p.killed.length > 0);
-        const fl = p.gun === 'flamer' ? this.flameHitGate(p) : null; // (the flamethrower's ticks: a marker and a sound a few times a second, not ten: flamefx.js)
-        if (fl) { if (p.by === me && landed && fl.mark) { this.flameMark(); if (A && fl.sound) A.marker(p.head); } } else if (p.by === me && landed) { this.hitMark(p.head ? 'head' : p.part, p.parts, p.dmg, p.killed, p.dis); if (A) A.marker(p.head); } else if (p.by === me && H && H.v && !['down', 'gone'].includes(H.v.st)) this.hitMark('none'); // (nothing came off him: he's only just back)
+        const fl = p.gun === 'flamer' ? this.flameHitGate(p) : p.gun === 'accel' ? this.accelHitGate(p) : null; // (the flamethrower's and the Accelerator's ticks: a marker and a sound a few times a second, not ten: flamefx.js, accelfx.js)
+        if (fl) { if (p.by === me && landed && fl.mark) { if (p.gun === 'accel') this.accelMark(); else this.flameMark(); if (A && fl.sound) A.marker(p.head); } } else if (p.by === me && landed) { this.hitMark(p.head ? 'head' : p.part, p.parts, p.dmg, p.killed, p.dis); if (A) A.marker(p.head); } else if (p.by === me && H && H.v && !['down', 'gone'].includes(H.v.st)) this.hitMark('none'); // (nothing came off him: he's only just back)
         if (H && H.v) { H.v.hp = p.hp; if (p.limbs) H.v.limbs = p.limbs; }
         if (H && this.role !== 'verity') this.focusI = H.i; // (the boss bar: the one you're shooting)
         if (this.role !== 'verity' || mine) this.bossAt = this.time;
@@ -1243,10 +1252,11 @@ class RunGame {
         const secs = Math.round((p.back - now) / 1000);
         if (A && R) A.collapse([R.x, 1.2, R.z]);
         if (R) this.shakeNear([R.x, 1, R.z], 0.6, 14);
-        const orbital = p.how === 'orbital'; const burnt = p.how === 'flame';
+        const orbital = p.how === 'orbital'; const burnt = p.how === 'flame'; const beamed = p.how === 'accel';
         const him = this.vs.length > 1 ? who : 'him';
         if (mine) { this.message(orbital ? 'ERASED FROM ORBIT. You\'ll be back.' : 'They put you down.', 2500, 'bad'); this.red = 0.6; } else if (this.role === 'verity') this.message(`They put ${who} down.`, 2200, 'bad');
         else if (orbital) this.message(`${p.by === me ? `You erased ${him} from orbit!` : `${this.nameOf(p.by)} erased ${him} from orbit!`} Back in ${secs} s.`, 3200, 'good');
+        else if (beamed && p.by) this.message(`${p.by === me ? '⚡ You melted' : `⚡ ${this.nameOf(p.by)} melted`} ${him} down! Back in ${secs} s. Move.`, 3000, 'good');
         else if (burnt && p.by) this.message(`${p.by === me ? `🔥 You burned ${him} down!` : `🔥 ${this.nameOf(p.by)} burned ${him} down!`} Back in ${secs} s. Move.`, 3000, 'good');
         else this.message(`${p.by === me ? `You put ${him} down!` : `${who} is down!`} Back in ${secs} s. Move.`, 3000, 'good');
         break;
@@ -1595,6 +1605,7 @@ class RunGame {
     this.updateFootprints(dt);
     this.updateFx(dt);
     this.flameFrame(dt); // (the flamethrowers' streams, him burning: flamefx.js)
+    this.accelFrame(dt); // (the Accelerators' wind-ups and beams: accelfx.js)
     this.updateLift(dt);
     this.updateParts(dt); // (floor 2: the tags, what you're carrying: liftfx.js)
     if (this.orbital) this.orbital.update(dt, this.ctx.serverNow());
@@ -2873,6 +2884,7 @@ class RunGame {
     this.destroyed = true;
     this.helpDestroy();
     this.flameClear();
+    this.accelClear();
     cancelAnimationFrame(this.raf);
     clearTimeout(this.rushT);
     this.stopBind();
@@ -2916,4 +2928,4 @@ class RunGame {
   }
 }
 
-Object.assign(RunGame.prototype, HudMixin, HiderMixin, SeekerMixin, EventFxMixin, FormFxMixin, LevelFxMixin, TntFxMixin, TaskMixin, VaultFxMixin, KeysMixin, TypeFxMixin, LiftFxMixin, FunMixin, GearFxMixin, HackMixin, MissionFxMixin, ObjectsFxMixin, VentFxMixin, HelpFxMixin, TouchMixin, FlameFxMixin, GlitchFxMixin, CashFxMixin, SnowFxMixin, ZombieFxMixin, TurncoatFxMixin, WarzoneFxMixin, SkinFxMixin);
+Object.assign(RunGame.prototype, HudMixin, HiderMixin, SeekerMixin, EventFxMixin, FormFxMixin, LevelFxMixin, TntFxMixin, TaskMixin, VaultFxMixin, KeysMixin, TypeFxMixin, LiftFxMixin, FunMixin, GearFxMixin, HackMixin, MissionFxMixin, ObjectsFxMixin, VentFxMixin, HelpFxMixin, TouchMixin, FlameFxMixin, AccelFxMixin, GlitchFxMixin, CashFxMixin, SnowFxMixin, ZombieFxMixin, TurncoatFxMixin, WarzoneFxMixin, SkinFxMixin);

@@ -14,7 +14,7 @@ export const SLOT = {
   finish: { name: 'Finish', icon: '🎨', what: 'The colour of it. Looks only.' },
 };
 /** A slot's name on one gun (a revolver's magazine is its cylinder). */
-const SLOT_NAMES = { revolver: { mag: 'Cylinder' }, shotgun: { mag: 'Tube' }, minigun: { mag: 'Ammo box' }, flamer: { mag: 'Tank', muzzle: 'Nozzle tip' } };
+const SLOT_NAMES = { revolver: { mag: 'Cylinder' }, shotgun: { mag: 'Tube' }, minigun: { mag: 'Ammo box' }, flamer: { mag: 'Tank', muzzle: 'Nozzle tip' }, accel: { mag: 'Energy core' } };
 export const slotName = (gun, slot) => (SLOT_NAMES[gun] && SLOT_NAMES[gun][slot]) || SLOT[slot].name;
 
 /**
@@ -27,6 +27,7 @@ export const slotName = (gun, slot) => (SLOT_NAMES[gun] && SLOT_NAMES[gun][slot]
  *   steady × spread and kick while you crouch (a bipod)
  *   (the flamethrower's: reach × how far the stream goes, cone × how wide it is, heat × how hot (its damage), steer ×
  *   how fast it follows a swing, shake × how much it shakes in your hands)
+ *   (the Accelerator's: wind × how long it winds up before the beam: the Supercharger halves it)
  *   sight  what aiming looks like (hud.js: irons, reddot, holo, prism, scope, sniper, canted)
  *   tint   the laser's colour (tree.js LASERS); beam: 'none' (no laser) | 'faint' (only you see it)
  * price: dollars (0: free, everyone has it); needs: a part in the same slot you must own first (on that gun).
@@ -55,6 +56,8 @@ export const PARTS = {
     twin: { name: 'Fast-mag (taped twin)', icon: '⚡', price: 700, reload: 0.8, ads: 0.95, speed: 0.99, desc: 'Two magazines taped together: flip it over and it\'s in. Heavier.' },
     light: { name: 'Light polymer', icon: '🪶', price: 300, rounds: 'light', reload: 0.94, ads: 1.06, speed: 1.015, desc: 'A light polymer magazine: fewer rounds, but quicker in every way.' },
     saddle: { name: 'Side saddle', icon: '🧷', price: 600, reload: 0.85, ads: 0.96, speed: 0.99, desc: 'Spare shells on the side, right where your hand goes: each one goes in faster.' },
+    core: { name: 'Standard core', icon: '🔋', price: 0, desc: 'The void-gem core it came with: four seconds of winding up before the beam.' },
+    super: { name: 'Supercharger', icon: '⚡', price: 4000, wind: 0.5, desc: 'A second energy canister on a heavier regulator: it winds up in half the time (two seconds, not four). The beam is the same.' },
     moon: { name: 'Moon clips', icon: '🌙', price: 500, reload: 0.8, speed: 0.99, desc: 'All six on one ring: in at once.' },
     tank: { name: 'Standard tank', icon: '🛢️', price: 0, desc: 'The tank it came with: nearly ten seconds of fire.' },
     bigtank: { name: 'Big tank', icon: '🛢️', price: 1100, rounds: 'bigtank', reload: 1.18, speed: 0.97, desc: 'Three more seconds of fire in a fatter tank: heavier to carry, and slower to swap.' },
@@ -135,12 +138,13 @@ export const FITS = {
   rifle: { optic: ['holo', 'irons', 'reflex', 'prism2', 'scope4', 'canted'], laser: ['red', 'none', 'green', 'combo', 'faint'], mag: ['std', 'ext', 'drum', 'twin', 'light'], muzzle: ['hider', 'bare', 'comp', 'brake', 'supp'], grip: ['none', 'vert', 'angled', 'stubby', 'bipod'], stock: ['fixed', 'coll', 'skel', 'pad'], finish: FIN },
   minigun: { laser: ['red', 'none', 'green', 'combo'], mag: ['std', 'ext', 'light'], grip: ['none', 'bipod'], finish: FIN },
   flamer: { mag: ['tank', 'bigtank', 'lighttank'], muzzle: ['nozzle', 'jet', 'fan'], grip: ['handle', 'brace', 'pgrip'], finish: FIN },
+  accel: { mag: ['core', 'super'], finish: FIN },
   sniper: { optic: ['scope8', 'scope4', 'canted'], laser: ['red', 'none', 'green', 'combo', 'faint'], muzzle: ['brake', 'bare', 'hider', 'comp', 'supp'], grip: ['bipod', 'none'], stock: ['fixed', 'skel', 'pad'], finish: FIN },
   rpg: { optic: ['irons', 'reflex'], laser: ['red', 'none'], finish: FIN },
   orbital: {},
 };
 /** The guns the Gunsmith works on, in the order they're shown (guns.js ORDER). */
-export const GUN_ORDER = ['carbine', 'pistol', 'revolver', 'shotgun', 'rifle', 'minigun', 'flamer', 'sniper', 'rpg', 'orbital'];
+export const GUN_ORDER = ['carbine', 'pistol', 'revolver', 'shotgun', 'rifle', 'minigun', 'flamer', 'sniper', 'rpg', 'accel', 'orbital'];
 
 /** Does this part fit this gun, in this slot? */
 export const fits = (gun, slot, part) => Boolean(FITS[gun] && FITS[gun][slot] && FITS[gun][slot].includes(part));
@@ -177,7 +181,7 @@ export function partItems() {
         const price = priceOf(gun, slot, part); const need = needsOf(gun, slot, part);
         out.push({
           id: itemId(gun, slot, part), name: `${GUNS[gun].name}: ${partName(gun, slot, part)}`, icon: PARTS[slot][part].icon, price, staffOnly: false,
-          requires: [gun, ...(need ? [itemId(gun, slot, need)] : [])], part: { gun, slot, id: part },
+          requires: [gun, ...(need ? [itemId(gun, slot, need)] : [])], part: { gun, slot, id: part }, ...(GUNS[gun].season ? { season: GUNS[gun].season } : {}),
         });
       }
     }
@@ -224,6 +228,7 @@ export function withKit(g, kit) {
   const o = { ...g, spread: g.spread.slice(), climb: g.climb.slice(), kit: k, flash: g.flash || 1, light: g.light || 1, steady: g.steady || 1 };
   let ads = 1; let speed = 1; let climb = 1; let spread = 1; let hip = 1; let laser = 1; let loud = 1; let flash = 1; let reload = 1; let light = 1; let steady = 1;
   let reach = 1; let cone = 1; let heat = 1; let steer = 1; let shake = 1; // (the flamethrower's)
+  let wind = 1; // (the Accelerator's)
   for (const s of slotsOf(gun)) {
     const p = PARTS[s][k[s]]; const f = PARTS[s][factoryOf(gun, s)];
     if (p === f || s === 'finish') continue;
@@ -232,7 +237,7 @@ export function withKit(g, kit) {
     flash *= num(p, 'flash') / num(f, 'flash'); reload *= num(p, 'reload') / num(f, 'reload'); light *= num(p, 'light') / num(f, 'light');
     steady *= num(p, 'steady') / num(f, 'steady');
     reach *= num(p, 'reach') / num(f, 'reach'); cone *= num(p, 'cone') / num(f, 'cone'); heat *= num(p, 'heat') / num(f, 'heat');
-    steer *= num(p, 'steer') / num(f, 'steer'); shake *= num(p, 'shake') / num(f, 'shake');
+    steer *= num(p, 'steer') / num(f, 'steer'); shake *= num(p, 'shake') / num(f, 'shake'); wind *= num(p, 'wind') / num(f, 'wind');
     if (s === 'laser') laser *= num(p, 'laser') / num(f, 'laser');
     if (s === 'mag' && o.mag != null) {
       const add = (x) => (x && x.rounds ? (ROUNDS[gun] || {})[x.rounds] || 0 : 0);
@@ -250,6 +255,7 @@ export function withKit(g, kit) {
   o.flash = r4(o.flash * flash); o.light = r4(o.light * light); o.steady = r4(o.steady * steady);
   if (FITS[gun].laser) { o.beam = lz.beam || null; if (lz.tint) o.laserTint = lz.tint; else if (k.laser) delete o.laserTint; } // (no laser slot: what the gun has)
   if (o.mode === 'flame') { o.reach = r4(o.reach * reach); o.cone = o.cone.map((c) => r4(c * cone)); o.dmg = r4(o.dmg * heat); o.steer = r4(o.steer * steer); o.shake = r4((o.shake || 1) * shake); }
+  if (o.mode === 'accel') o.accel = { ...o.accel, windMs: Math.round(o.accel.windMs * wind) };
   return o;
 }
 
@@ -301,6 +307,15 @@ export const FLAME_ROWS = [
   ['fuel', 'Fuel a tank', (g) => g.mag * g.flame.tickMs / 1000, 'up', (v) => `${v.toFixed(1)} s`],
   ['reload', 'Tank swap', (g) => (g.reloadMs || 0) / 1000, 'down', (v) => `${v.toFixed(2)} s`],
   ['shake', 'Shake', (g) => (g.shake || 1) * 100, 'down', (v) => `${Math.round(v)}%`],
+  ['speed', 'Move speed', (g) => (g.speed || 1) * 100, 'up', (v) => `${Math.round(v)}%`],
+  ['loud', 'Loudness', (g) => g.loud || 0, 'down', (v) => `${Math.round(v)} m`],
+];
+/** The Accelerator's rows (a timed beam: no fire rate, spread, aiming or zoom). */
+export const ACCEL_ROWS = [
+  ['wind', 'Wind-up', (g) => g.accel.windMs / 1000, 'down', (v) => `${v.toFixed(1)} s`],
+  ['burst', 'Beam lasts', (g) => g.accel.burstMs / 1000, 'up', (v) => `${v.toFixed(1)} s`],
+  ['cool', 'Cools for', (g) => g.accel.coolMs / 1000, 'down', (v) => `${v.toFixed(1)} s`],
+  ['reach', 'Reach', (g) => g.accel.reach, 'up', (v) => `${Math.round(v)} m`],
   ['speed', 'Move speed', (g) => (g.speed || 1) * 100, 'up', (v) => `${Math.round(v)}%`],
   ['loud', 'Loudness', (g) => g.loud || 0, 'down', (v) => `${Math.round(v)} m`],
 ];

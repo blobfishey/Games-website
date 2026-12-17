@@ -6,7 +6,7 @@
 // screen's guide and key lists, and every key hint, use this player's keys (keys.js; the ⌨️ Keys screen).
 
 import * as M from './engine/maze.js';
-import { HP, WOUND, GUNS, gunOf, LIMB, WEAK, weak, shotsToDown, fireToDown, gunBlocked } from './engine/guns.js';
+import { HP, WOUND, GUNS, gunOf, LIMB, WEAK, weak, shotsToDown, fireToDown, gunBlocked, accelToDown } from './engine/guns.js';
 import { VTYPES, typeOf } from './engine/vtypes.js';
 import { NOT_BALL, FROM_BOX } from './forms.js';
 import { LEVELS } from './engine/levels.js';
@@ -214,7 +214,7 @@ export const HudMixin = {
         ? h('div.rv-keys', k('Left stick', 'Walk (push past the ring to run)'), k('Drag', 'Look (anywhere else)'), k(this.myGun().icon || '🔫', this.myGun().mode === 'flame' ? 'Spray (hold it: it burns for as long as you do)' : 'Shoot (hold for an automatic)'), k('🎯', 'Aim (on / off)'), k('✋', 'Use (hold it on a breaker, a door, the button)'),
           k('🔄', 'Reload'), k('📦', 'Block (then the big button puts it down)'), k(this.gearDef().icon, 'Your ability (hold it for the laptop)'), k('🤲', 'Pick up / put down an object (🤾 throws it)'), k('🧨', 'TNT'), k('📤', 'Put a part down'), k('👊', 'Punch (when he\'s close)'), k('🔦', 'Flashlight'), k('🥛', 'Drink'), k('🏃', 'Run (on / off)'), k('🧎', 'Crouch'), k('📋', "Who's left and your missions"), k('💬', 'Chat'), k('⋯', 'Laser 🔴, ping 📍'), k('⏸', 'Pause'))
         : h('div.rv-keys', k(this.moveKeys('hider'), 'Walk'), k('Mouse', 'Look'), k(keysLabel(hb.run), 'Run'), k(`${keysLabel(hb.crouch)} / ${keysLabel(hb.crouchHold)}`, 'Crouch'),
-          k(this.myGun().mode === 'flame' ? 'Hold click' : 'Click', this.myGun().mode === 'flame' ? 'Spray fire (for as long as it\'s held)' : 'Shoot'), k(keysLabel(hb.aim), 'Aim (hold)'), k(keysLabel(hb.getup), 'Get up when he swats you (mash)'),
+          k(['flame', 'accel'].includes(this.myGun().mode) ? 'Hold click' : 'Click', this.myGun().mode === 'flame' ? 'Spray fire (for as long as it\'s held)' : this.myGun().mode === 'accel' ? 'Wind up, then beam (hold it)' : 'Shoot'), k(keysLabel(hb.aim), 'Aim (hold)'), k(keysLabel(hb.getup), 'Get up when he swats you (mash)'),
           ...['reload', 'laser', 'flash', 'block', 'use', 'drink', 'tnt', 'gear', ...(this.myGear().id === 'nvg' ? ['nvg'] : []), 'ping', 'list'].map((id) => k(keysLabel(hb[id]), what[id])));
     } else {
       title = 'RUN FROM VERITY';
@@ -253,6 +253,7 @@ export const HudMixin = {
       role === 'hider' && h('div.rv-rules',
         h('div', `🔫 Every part of him takes it, by where it lands: his head the most (${shotsToDown('carbine').head} carbine headshots put him down), his torso half as much (${shotsToDown('carbine').body} to the torso), an arm or a leg a little, but it goes limp: he's much slower till it grows back (15 s). (More with a bigger team; your gun's card says how many for it.) Then he's gone for a while, up in the vents in the ceiling (the grates), and drops out of one somewhere else. A bullet goes through an arm, a leg or his torso and on into whatever of him is behind (a leg, then his head), a bit weaker for each (the sniper's doesn't slow down); his head stops it. Under a third of his health he's too hurt for his tricks (only his ball and his kill work) till he heals. Wounds heal if you leave him alone, and you don't have many rounds. If he pins a friend, shoot him off them: put him down before he's finished eating and they're free.`),
         h('div', '👁️ He can only take you when all of him is in plain view: never through a wall or round a corner. When he noclips through a wall, you get a moment to shoot or run.'),
+        this.myGun().mode === 'accel' && h('div', `⚡ Your Accelerator (winter only) works like the tower in Tower Defense Simulator: hold the trigger for ${(this.myGun().accel.windMs / 1000).toFixed(0)} s to wind it up (you can't run or aim while it does, and letting go resets it), then a beam of plasma runs for ${(GUNS.accel.accel.burstMs / 1000).toFixed(1)} s while you keep holding, locking onto his body if he's near where you aim and in sight. It only ever hurts his body, never a limb or his head: ${accelToDown(GUNS.accel).toFixed(1)} s of beam puts him down. Then it cools for ${(GUNS.accel.accel.coolMs / 1000).toFixed(0)} s. The Supercharger part cuts the wind-up to half.`),
         this.myGun().mode === 'flame' && h('div', `🔥 Your flamethrower sprays while the trigger's held: ${fireToDown('flamer').head} s of fire up close with his head in it puts him down, ${fireToDown('flamer').body} s on his torso (much longer at the far end, ${this.myGun().reach} m off). He burns for ${this.myGun().flame.burnMs / 1000} s after and can't heal while he does. Walls, blocks, doors and objects stop it. The gauge is your tank (${fireToDown('flamer').tank} s); ${this.keyHint('hider', 'reload')} swaps it, slowly. No running while it's going, and he hears the roar from far off.`),
         h('div', `🧠 Put him down and the brains he's eaten fall out. Pick one up (${use}), carry it back to its owner's body and hold ${use} there: they're back. If he walks over it first, it's his again.`),
         floors && h('div', `🛗 Three floors. On floor 1 the breakers power the elevator; it goes up when every one of you still alive is inside, and it isn't safe in there (he can walk in, reach in, and he won't let its doors close on him). Anyone he's eaten when it leaves is one of him on the floors above (they come up the stairs, a little after the rest of him). On the way up it breaks down at floor 2, a dark warehouse: pry its doors open, bring back the parts it needs and fit them, then all of you in and press its button. On floor 3 you come out with your gun loaded, and there's the nuke, and nothing else: set it off and you've won. Each floor has its own clock; if floor 1's runs out, the elevator comes for you anyway (and waits a minute), and so it does on floor 2 if you've fixed it.`),
@@ -815,10 +816,23 @@ export const HudMixin = {
     const g = this.myGun();
     this.setText(hb.ammo.querySelector('.rv-gun-icon'), g.icon);
     this.setText(hb.ammo.querySelector('.rv-gun-name'), g.short);
-    const modes = { semi: 'SEMI', auto: 'AUTO', pump: 'PUMP', bolt: 'BOLT', spin: this.spinT >= 1 ? 'FIRING' : this.spinT > 0 ? 'SPINNING' : 'HOLD', orbital: 'UPLINK', flame: this.myFlame() ? 'BURNING' : 'HOLD' };
+    const modes = { semi: 'SEMI', auto: 'AUTO', pump: 'PUMP', bolt: 'BOLT', spin: this.spinT >= 1 ? 'FIRING' : this.spinT > 0 ? 'SPINNING' : 'HOLD', orbital: 'UPLINK', flame: this.myFlame() ? 'BURNING' : 'HOLD', accel: { idle: 'READY', wind: 'WINDING', burst: 'BEAM', cool: 'COOLING' }[this.accelHud().st] };
     this.setText(hb.ammo.querySelector('.rv-gun-mode'), modes[g.mode] || '');
-    hb.ammo.classList.toggle('fuel', g.mode === 'flame');
-    if (g.mode === 'flame') {
+    hb.ammo.classList.toggle('fuel', g.mode === 'flame' || g.mode === 'accel');
+    hb.ammo.classList.toggle('acc', g.mode === 'accel');
+    if (g.mode === 'accel') {
+      // no magazine: a gauge for the wind-up filling, the beam draining, the cooldown refilling
+      const a = this.accelHud();
+      const k = a.st === 'wind' ? a.k : a.st === 'burst' ? 1 - a.k : a.st === 'cool' ? a.k : 1;
+      const fill = hb.ammo.querySelector('.rv-fuel-fill');
+      const w = `${(k * 100).toFixed(1)}%`;
+      if (fill.style.width !== w) fill.style.width = w;
+      fill.classList.toggle('low', a.st === 'burst' && a.left < 1.5);
+      fill.classList.toggle('cool', a.st === 'cool');
+      const t = a.st === 'wind' ? `WIND-UP ${a.left.toFixed(1)} s` : a.st === 'burst' ? `BEAM ${a.left.toFixed(1)} s` : a.st === 'cool' ? `COOLING ${a.left.toFixed(1)} s` : `READY · ${(g.accel.windMs / 1000).toFixed(1)} s wind-up`;
+      this.setText(hb.ammo.querySelector('.rv-fuel-text'), t);
+      hb.ammo.classList.remove('empty', 'uplink');
+    } else if (g.mode === 'flame') {
       // the tank: a gauge (seconds of fire left in it), and what's spare for the next one
       const sec = (n) => (n * g.flame.tickMs / 1000).toFixed(1);
       const k = clamp((me.ammo ?? 0) / (g.mag || 1), 0, 1);

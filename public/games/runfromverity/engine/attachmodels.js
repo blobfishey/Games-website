@@ -33,6 +33,7 @@ function extras(gun) {
     shine: add(lit(new T.MeshStandardMaterial({ color: 0xe8e8e8, roughness: 0.06, metalness: 1, side: T.DoubleSide }))),
     tape: add(lit(new T.MeshStandardMaterial({ color: 0x2b2b29, roughness: 0.8, metalness: 0 }))),
     white: add(new T.MeshBasicMaterial({ color: 0xcfcfcf })),
+    plasma: add(new T.MeshBasicMaterial({ color: new T.Color(0.5, 0.14, 1.0) })), // (the Accelerator's glow)
   };
   return gun.X;
 }
@@ -333,6 +334,20 @@ const MAGS = {
     b.cz(0.0335, 0.01, M.poly, g, 0, -0.04, 0.02, 18);
     b.rbox(0.016, 0.014, 0.1, 0.003, M.metal, g, 0, -0.004, 0.02);
     b.cz(0.007, 0.026, M.steel, g, 0, -0.034, -0.075, 10);
+    return {};
+  },
+  super(b, g) { // the Accelerator's Supercharger: a big canister each side of the receiver, a regulator between them, glowing windows
+    const { M, X } = b;
+    for (const sx of [-1, 1]) {
+      const x = sx * 0.088;
+      b.cz(0.043, 0.26, M.steel, g, x, 0.0, 0.0, 22);
+      for (const z of [-0.13, 0.13]) b.mesh(b.geo('scCap', () => { const c = new b.T.SphereGeometry(0.043, 18, 10); c.scale(1, 1, 0.5); return c; }), M.steel, g, x, 0, z);
+      for (const z of [-0.08, 0.08]) b.cz(0.0445, 0.016, M.tan, g, x, 0, z, 22);
+      b.box(0.006, 0.06, 0.12, X.plasma, g, x + sx * 0.0425, 0, 0);
+    }
+    b.rbox(0.18, 0.03, 0.05, 0.004, M.metal, g, 0, 0.004, 0.06);
+    b.cz(0.014, 0.18, M.poly, g, 0, 0.004, 0.06, 10);
+    if (!b.lo) for (const sx of [-1, 1]) { b.box(0.022, 0.022, 0.03, M.tan, g, sx * 0.05, 0.02, 0.06); b.cz(0.008, 0.04, X.plasma, g, sx * 0.05, 0.034, 0.06, 8); }
     return {};
   },
   saddle(b, g) { // spare shells on the left of the receiver (the tube stays)

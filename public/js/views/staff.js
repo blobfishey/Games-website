@@ -9,13 +9,13 @@ import { computersTab } from './staffComputers.js';
 const TABS = [
   ['dashboard', '📊', 'Dashboard'],
   ['rooms', '🚪', 'Rooms'],
-  ['computers', '🖥️', 'Computers'],
+  ['computers', '🖥️', 'Computers', true],
   ['players', '👥', 'Players'],
   ['troll', '😈', 'Troll zone'],
-  ['tools', '🧩', 'Game tools'],
-  ['settings', '⚙️', 'Settings'],
-  ['lag', '📶', 'Lag'],
-  ['log', '📜', 'Audit log'],
+  ['tools', '🧩', 'Game tools', true],
+  ['settings', '⚙️', 'Settings', true],
+  ['lag', '📶', 'Lag', true],
+  ['log', '📜', 'Audit log', true],
 ];
 
 export function StaffView({ navigate }) {
@@ -27,8 +27,11 @@ export function StaffView({ navigate }) {
 
   const nav = h('nav.staff-nav');
   const content = h('section.staff-content');
+  const devBadge = h('span.badge-dev', { hidden: true, title: 'Developer mode: this computer only' }, '🧑‍💻 DEVELOPER');
+  const isDev = () => Boolean(boot && boot.developer);
+  const tabs = () => TABS.filter(([, , , dev]) => !dev || isDev());
   const el = h('div.staff-page',
-    topbar({ navigate, center: h('div.room-title', h('h1', '🛡️ Staff panel')) }),
+    topbar({ navigate, center: h('div.room-title', h('h1', '🛡️ Staff panel'), devBadge) }),
     h('div.staff-layout', nav, content));
 
   let fetching = false;
@@ -50,7 +53,7 @@ export function StaffView({ navigate }) {
 
   function renderNav() {
     clear(nav);
-    for (const [id, icon, label] of TABS) {
+    for (const [id, icon, label] of tabs()) {
       nav.append(h(`button.staff-tab${id === tab ? '.on' : ''}`, {
         onclick: () => {
           tab = id;
@@ -72,6 +75,7 @@ export function StaffView({ navigate }) {
     live = h('div.staff-live');
     liveRender = null;
     const views = { dashboard, rooms, computers, players, troll, tools, settings, lag, log };
+    if (!tabs().some(([id]) => id === tab)) tab = 'dashboard';
     views[tab]();
     renderLive();
   }
@@ -109,7 +113,7 @@ export function StaffView({ navigate }) {
           tile(s.playing, 'in a game', '🎮'),
           tile(data.bans.length, 'active bans', '⛔'),
           tile(data.mutes.length, 'muted', '🔇')),
-        h('div.card.card-pad', { style: { marginTop: '16px' } },
+        isDev() && h('div.card.card-pad', { style: { marginTop: '16px' } },
           h('h3', { style: { marginBottom: '10px' } }, '📜 Recent staff activity'),
           logList(data.log.slice(0, 8))),
         data.absolute && h('div.card.card-pad', { style: { marginTop: '16px' } },
@@ -334,6 +338,24 @@ export function StaffView({ navigate }) {
     }
     {
       const box = h('div');
+      const MODES = [['off', 'Off'], ['staff', 'Real staff only'], ['everyone', 'Everyone']];
+      const show = async (r0 = null) => {
+        const r = r0 && r0.ok ? r0 : await staff.settings('hub', { op: 'get' }, { quiet: true });
+        clear(box);
+        if (!r || !r.mode) { add(box, h('p.muted', 'Not running on this server.')); return; }
+        add(box, h('div.row.wrap', { style: { gap: '8px' } }, MODES.map(([mode, label]) => h(`button.btn.btn-sm${r.mode === mode ? '.btn-primary' : ''}`, {
+          'aria-pressed': String(r.mode === mode),
+          onclick: async () => show(await staff.settings('hub', { op: 'set', mode })),
+        }, label))));
+      };
+      add(root, h('div.card.card-pad', { style: { marginBottom: '16px' } },
+        h('h3', '🏠 3D lobby'),
+        h('p.hint', 'A cozy 3D place to walk around instead of the home page, with a door for every open room. Changes for everyone straight away. Only staff can switch back to the Classic site.'),
+        box));
+      show();
+    }
+    {
+      const box = h('div');
       const show = async () => {
         const r = await staff.settings('tunnelStatus', {}, { quiet: true });
         const t = (r && r.tunnel) || { state: 'off' };
@@ -436,7 +458,7 @@ export function StaffView({ navigate }) {
   function logList(entries) {
     if (!entries.length) return h('div.hint', 'Nothing yet.');
     return h('div.staff-log', entries.map((e) => h('div.staff-log-row',
-      h('span.muted', new Date(e.t).toLocaleTimeString()), h('b', e.by.replace(/ <.*>$/, '')), h('span', e.action))));
+      h('span.muted', new Date(e.t).toLocaleTimeString()), h('b', e.by.replace(/ <.*>$/, ''), e.dev && h('span.badge-dev', { title: 'Done in developer mode' }, 'DEV')), h('span', e.action))));
   }
 
   async function reboot() {
@@ -447,10 +469,17 @@ export function StaffView({ navigate }) {
       return;
     }
     boot = b;
+    devBadge.hidden = !isDev();
+    if (!tabs().some(([id]) => id === tab)) {
+      tab = 'dashboard';
+      try { localStorage.setItem('bullis.staffTab', tab); } catch {}
+    }
+    renderNav();
     await refresh();
     renderTab();
   }
 
+  cleanups.push(store.on('developer', (on) => { if (Boolean(on) !== isDev()) reboot(); }));
   renderNav();
   content.append(h('div.boot', { style: { minHeight: '300px' } }, h('div.boot-bomb', '🛡️'), 'Loading staff panel…'));
   staffMeta();

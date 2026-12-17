@@ -73,10 +73,11 @@ class Advent {
       if (got[n]) { door.status = 'opened'; door.gift = this.shown(id, got[n], staff); }
       else if (!g || g.kind === 'reserved') door.status = 'reserved';
       else if (isOpen(t) && t.d >= day) { door.status = 'ready'; if (account) waiting++; }
+      else if (staff) door.status = 'ready';
       else door.status = 'locked';
       doors.push(door);
     }
-    return { open: isOpen(t), year: t.y, date: `${t.y}-${String(t.m).padStart(2, '0')}-${String(t.d).padStart(2, '0')}`, account: account || null, doors, waiting };
+    return { open: staff || isOpen(t), year: t.y, date: `${t.y}-${String(t.m).padStart(2, '0')}-${String(t.d).padStart(2, '0')}`, account: account || null, doors, waiting };
   }
 
   pickNode(id, year, door, value) {
@@ -95,14 +96,14 @@ class Advent {
     const t = this.today();
     const g = Number.isInteger(door) ? GIFTS[door] : null;
     if (!g) throw new Error('There\'s no such door.');
-    if (!isOpen(t)) throw new Error('The advent calendar is closed. It opens on December 14.');
+    if (!staff && !isOpen(t)) throw new Error('The advent calendar is closed. It opens on December 14.');
     const w = this.wallet;
     const e = w.entry(id);
     const had = e.advent && e.advent[t.y] && e.advent[t.y][door];
     if (had) return { gift: this.shown(id, had, staff), already: true };
     if (g.kind === 'reserved') throw new Error('Something big is coming behind that one…');
     const day = dayOfDoor(door);
-    if (t.d < day) throw new Error(`Door ${door} opens on December ${day}.`);
+    if (!staff && t.d < day) throw new Error(`Door ${door} opens on December ${day}.`);
     const give = Advent.GIVE[g.kind];
     if (!give) throw new Error('That door is stuck. Tell a staff member.');
     const rec = { at: Date.now(), n: crypto.randomBytes(4).toString('hex'), ...give.call(this, id, e, g, { year: t.y, door }) };

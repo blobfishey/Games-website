@@ -11,6 +11,7 @@ const { GearMixin } = require('./gear');
 const { ObjectsMixin } = require('./objects'); // (the things lying about: boxes, chairs, crates…)
 const { RpgMixin } = require('./rpg'); // (the rocket launcher, and the quick melee)
 const { FlameMixin } = require('./flame'); // (the flamethrower)
+const { AccelMixin } = require('./accel'); // (the Accelerator, a winter exclusive)
 const { CashoutMixin } = require('./cashout'); // (the Cashout Event: the vault, the cash box, the cashout)
 const { WarzoneMixin } = require('./warzone'); // (Warzone: team against team, shared respawns)
 const { BringInMixin } = require('./bringin');
@@ -223,6 +224,7 @@ class RunFromVerity extends BaseGame {
       'Verity can curl up into his ball (C): faster than anyone can run and hard to hit, but the ball can\'t grab anyone. Hold C (0.3 s) and he grows back at once; once he\'s big, it\'s 15 s before he can shrink again.',
       'Verity\'s parcels (B): fifteen boxes like the one he came in thump down all over the level, shaking. B next to one and he climbs in; B again to climb out, or click to burst out at whoever came too close. Hiders: you can\'t tell which one he\'s in. Shoot one (an empty one just bursts: that round\'s gone), or walk up and open it with E (an empty one has a surprise in it, and he hears where you are).',
       '🌈 Fun mode: nothing scary. Bright, cheerful levels, a friendly Verity with a big smile, happy sounds, confetti instead of frights, and friendly words. It plays exactly the same. Turn it on just for yourself (❓ Help → Settings on the game\'s start screen), or for the whole room (the Mode setting).',
+      '❄️ The Accelerator (winter only, $10,000 in Upgrade Development\'s winter branch): a plasma cannon from a tower game. Hold the trigger: it winds up for 4 s (2 s with the Supercharger part from the Gunsmith; you can\'t run or aim while it does, and letting go early starts it over), then a beam of plasma runs for 6.5 s while you hold, sticking to his body if he is in sight near where you aim. It only ever hurts his body, never a limb or his head: 5.9 s of beam puts him down. Then it cools for 6 s.',
       '❄️ Winter (when staff have it on): snow in every level (looks only), and a few wrapped presents 🎁 lying about each round. Hiders open one with E for $250, as many as you can find, paid at the end of the round if you stay till it\'s over. Bots leave them for you. The Christmas hat 🎅 is in Upgrade Development\'s ❄️ Winter branch: looks only.',
     ],
     settings: [
@@ -449,7 +451,7 @@ class RunFromVerity extends BaseGame {
     if (action === 'skin' && WEAR.has(gun)) return toggleSkin(gun, part === 'on', { wallet, playerId, game });
     if (!AT.FITS[gun] || !G.GUNS[gun]) return { ok: false, error: 'Pick a gun.' };
     if (action === 'skin') return toggleSkin(gun, part === 'on', { wallet, playerId, game }); // (a holiday skin on or off: ./skins.js)
-    if (!RunFromVerity.gunOk(wallet, playerId, gun, staff)) return { ok: false, error: `The ${G.GUNS[gun].name} is unavailable right now: it's being reworked.` };
+    if (!RunFromVerity.gunOk(wallet, playerId, gun, staff)) return { ok: false, error: RunFromVerity.gunNoText(gun) };
     const owns = (item) => wallet.owns(playerId, GID, item, staff);
     const gunName = G.GUNS[gun].name;
     const current = () => AT.cleanKit(gun, wallet.attachments(playerId, GID)[gun], owns);
@@ -1447,7 +1449,19 @@ class RunFromVerity extends BaseGame {
     return want && G.GUNS[want] && wallet.owns(id, 'runfromverity', want, p.staff) && RunFromVerity.gunOk(wallet, id, want, p.staff) ? want : G.DEFAULT_GUN;
   }
 
-  static gunOk(wallet, id, gun, staff = false) { return !G.gunOff(gun) || Boolean(staff) || Boolean(wallet && wallet.gifted(id, 'runfromverity', gun)); }
+  static gunOk(wallet, id, gun, staff = false) { return (!G.gunOff(gun) || Boolean(staff) || Boolean(wallet && wallet.gifted(id, 'runfromverity', gun))) && !RunFromVerity.gunOutOfSeason(wallet, gun); }
+
+  /** A seasonal gun (the Accelerator: winter) while its season's off: nobody carries, picks or fits it, staff included. */
+  static gunOutOfSeason(wallet, gun) {
+    const s = G.GUNS[gun] && G.GUNS[gun].season;
+    return Boolean(s && !(wallet && typeof wallet.outOfSeason === 'function' && !wallet.outOfSeason({ season: s })));
+  }
+
+  /** Why someone can't have this gun right now. */
+  static gunNoText(gun) {
+    const g = G.GUNS[gun];
+    return g && g.season ? `The ${g.name} is only around in ${g.season}. It's still yours: it comes back with the season.` : `The ${g.name} is unavailable right now: it's being reworked.`;
+  }
 
   /** Spare rounds someone starts with: more with an ammo pouch (engine/tree.js), never past what they can carry. */
   spareOf(h, gun, r) {
@@ -1457,6 +1471,8 @@ class RunFromVerity extends BaseGame {
 
   /** Hand someone a gun, loaded with this round's ammo for it. */
   arm(h, id, quiet = false) {
+    if (G.GUNS[id] && G.GUNS[id].season && !this.accelSeasonOk(G.GUNS[id])) id = G.DEFAULT_GUN; // (a seasonal gun out of its season: the carbine)
+    h.acc = null;
     const g = this.gunFor(h, id);
     const [a, r0] = G.startAmmo(g.id, this.carbineAmmo, g.mag);
     const r = this.spareOf(h, g.id, r0);
@@ -1598,6 +1614,7 @@ class RunFromVerity extends BaseGame {
     if (this.tnts.size) for (const t of [...this.tnts.values()]) if (now >= t.at) { this.tnts.delete(t.id); this.tntBoom(t, now); }
     if (this.rockets.size) this.updateRockets(now); // (./rpg.js)
     this.updateFlames(now); // (the flamethrowers' streams, and him burning: ./flame.js)
+    this.updateAccel(now); // (the Accelerators' wind-ups and beams: ./accel.js)
     this.updateEvent(now, dt);
     if (this.finished) return;
     for (const v of this.vs) { if (v.bot) { this.rulesFor(v); this.botOf(v).update(now, dt); } if (this.finished) { this.rulesFor(null); return; } }
@@ -2869,7 +2886,7 @@ class RunFromVerity extends BaseGame {
   damageHead(v, byId, now, amount, head, gunId, wound, killed, part = head ? 'head' : 'torso', dis = false) {
     const h = this.hiders.get(byId);
     // (fire is many small ticks: what rounding takes or adds goes into the next one, so a second of it is what it says)
-    if ((wound.flame || wound.burn) && amount > 0) { const owed = amount + (v.fireCarry || 0); amount = Math.round(owed); v.fireCarry = owed - amount; }
+    if ((wound.flame || wound.burn || wound.accel) && amount > 0) { const owed = amount + (v.fireCarry || 0); amount = Math.round(owed); v.fireCarry = owed - amount; }
     amount = Math.max(0, Math.round(amount));
     const tough = this.vtype(v).tough; // (Cruelty: no one-shots. From full health, a hit that would put him down leaves him on 1%)
     if (tough && v.hp >= this.maxHp && amount >= v.hp) amount = v.hp - Math.max(1, Math.round(this.maxHp * tough));
@@ -2889,10 +2906,10 @@ class RunFromVerity extends BaseGame {
     // (pinning or eating someone, it counts like any other hit: put him down and they're free: knockDown)
     const limbDmg = Math.round(wound.limbs.reduce((a, b) => a + b, 0));
     // (the flamethrower: a hit at most once a second for each of him, never a headshot; him burning after: the damage only: ./flame.js)
-    if (h) { if (wound.burn ? false : wound.flame ? wound.count : true) h.stats.hits++; h.stats.dmg += amount + limbDmg; if (head && !wound.flame) h.stats.heads++; h.stats.limbs += killed.length; }
+    if (h) { if (wound.burn ? false : wound.flame || wound.accel ? wound.count : true) h.stats.hits++; h.stats.dmg += amount + limbDmg; if (head && !wound.flame && !wound.accel) h.stats.heads++; h.stats.limbs += killed.length; }
     this.emitHit({ by: byId, vi: v.i, dmg: amount, head, part, killed, limbs: this.limbSnap(v), hp: v.hp, gun: gunId, stagger: staggered, ...(dis ? { dis: 1 } : {}), ...(wound.parts && wound.parts.length ? { parts: wound.parts } : {}), ...(wound.burn ? { burn: 1 } : {}) });
     if (v.bot) this.botOf(v).shotBy(this.quietShot ? null : byId, now); // (silenced: he feels it, but not where from)
-    if (v.hp <= 0) { this.knockDown(v, byId, now, wound.flame || wound.burn ? 'flame' : null); return true; }
+    if (v.hp <= 0) { this.knockDown(v, byId, now, wound.flame || wound.burn ? 'flame' : wound.accel ? 'accel' : null); return true; }
     if (v.small && this.killing(v) && (amount > 0 || total > 0)) this.letGo(v, byId, now); // (a small one's grip: any hit and they're free: ./events.js)
     this.weakCheck(v);
     return false;
@@ -2951,6 +2968,9 @@ class RunFromVerity extends BaseGame {
     if (byId && how === 'orbital') {
       this.announce(`🛰️ ${this.nameOf(byId)} erased ${him} from orbit! Back in ${secs} s, out of a vent somewhere.`);
       this.addFeed('🛰️', `${this.nameOf(byId)} erased ${him} from orbit`);
+    } else if (byId && how === 'accel') {
+      this.announce(`⚡ ${this.nameOf(byId)} melted ${him} down with the Accelerator! Back in ${secs} s, out of a vent somewhere. Move.`);
+      this.addFeed('⚡', `${this.nameOf(byId)} melted ${him} down`);
     } else if (byId && how === 'flame') {
       this.announce(`🔥 ${this.nameOf(byId)} burned ${him} down! Back in ${secs} s, out of a vent somewhere. Move.`);
       this.addFeed('🔥', `${this.nameOf(byId)} burned ${him} down`);
@@ -3146,6 +3166,7 @@ class RunFromVerity extends BaseGame {
     if (h.status !== 'alive' || now < h.terrorUntil || now < h.dazedUntil || this.handsFull(h)) return; // (the riot shield up, in a parcel, at the laptop: ./gear.js)
     if (g.mode === 'orbital') { this.endInvis(h, 'shot'); this.orbitalFire(h, p.d, now); return; }
     if (g.mode === 'flame') return; // (it sprays, it doesn't shoot: the 'flame' action, ./flame.js)
+    if (g.mode === 'accel') return; // (a beam by the clock: the 'accel' action, ./accel.js)
     // a shotgun can be fired mid-reload (that stops it); a magazine can't
     if (h.reloadUntil) { if (g.shells && h.ammo > 0) h.reloadUntil = 0; else return; }
     // how fast it fires: on average its rate, with some slack (shots sometimes arrive bunched up)
@@ -3900,7 +3921,7 @@ class RunFromVerity extends BaseGame {
       return;
     }
     if (this.objHandsFull(h, type, p)) return; // (carrying an object: both hands full: ./objects.js)
-    if (this.eventId === 'warzone' && now < h.invulnUntil && ['shoot', 'flame', 'melee', 'throw'].includes(type)) h.invulnUntil = now; // (Warzone: attacking ends your protection)
+    if (this.eventId === 'warzone' && now < h.invulnUntil && ['shoot', 'flame', 'accel', 'melee', 'throw'].includes(type)) h.invulnUntil = now; // (Warzone: attacking ends your protection)
     switch (type) {
       case 'objGrab': case 'objPut': case 'objToss':
         this.objAction(h, type, p, now);
@@ -3952,6 +3973,9 @@ class RunFromVerity extends BaseGame {
       case 'flame': // (the flamethrower's trigger, down or up: ./flame.js)
         this.flameAction(h, p, now);
         break;
+      case 'accel': // (the Accelerator's trigger, down or up: ./accel.js)
+        this.accelAction(h, p, now);
+        break;
       case 'melee': // (a punch or a shoulder: ./rpg.js)
         this.melee(h, p, now);
         break;
@@ -3967,7 +3991,7 @@ class RunFromVerity extends BaseGame {
         const quiet = Boolean(pl && !pl.staff && pl.staffView);
         if (quiet && !(wallet && wallet.owns(h.id, 'runfromverity', id, false) && RunFromVerity.gunOk(wallet, h.id, id, false))) return;
         if (!wallet || !wallet.owns(h.id, 'runfromverity', id, staff)) { this.emit('nope', { text: "That one isn't yours yet. Unlock it in Upgrade Development." }, h.id); return; }
-        if (!RunFromVerity.gunOk(wallet, h.id, id, staff)) { this.emit('nope', { text: `The ${G.GUNS[id].name} is unavailable right now: it's being reworked.` }, h.id); return; }
+        if (!RunFromVerity.gunOk(wallet, h.id, id, staff)) { this.emit('nope', { text: RunFromVerity.gunNoText(id) }, h.id); return; }
         try { wallet.equip(h.id, 'runfromverity', id, staff); wallet.push(h.id); } catch { /* (it's theirs: can't fail) */ }
         if (this.phase !== 'hide' || this.floorI > 0) { this.emit('nope', { text: "You'll have it next round (you can only swap guns while you're hiding at the start)." }, h.id); return; }
         if (h.gun !== id) this.arm(h, id);
@@ -4475,14 +4499,14 @@ class RunFromVerity extends BaseGame {
       const lc = gn.laserTint; // (their laser's colour, if it isn't red)
       const k = gn.kit ? AT.kitCode(h.gun, gn.kit) : ''; // (what's on their gun, for drawing it)
       const f = gn.beam && (h.f & 16) ? h.f & ~16 : h.f; // (a faint laser only they see; no laser, no beam)
-      out[h.id] = { s: h.status, ...(h.side ? { sd: h.side } : {}), p: h.p, r: h.r, f, g: h.gun, ...(h.brain ? { b: h.brain } : {}), ...(h.part ? { pt: h.part } : {}), ...(h.obj && this.objs.has(h.obj) ? { ob: this.objs.get(h.obj).k } : {}), ...(gf ? { gf } : {}), ...(lc ? { lc } : {}), ...(k ? { k } : {}), ...(h.flame && h.flame.on ? { fl: h.flame.blue ? 3 : 1 } : {}), ...(h.crawl ? { cw: 1 } : {}), ...(this.skinned(h) ? { sk: 1 } : {}), ...(this.wearing(h.id, 'elf') ? { el: 1 } : {}) }; // (sk: their gun's holiday skin, ./skins.js. fl: their flamethrower going, 3 a blue one: ./flame.js. cw: Shrunk, in a mouse hole: not drawn)
+      out[h.id] = { s: h.status, ...(h.side ? { sd: h.side } : {}), p: h.p, r: h.r, f, g: h.gun, ...(h.brain ? { b: h.brain } : {}), ...(h.part ? { pt: h.part } : {}), ...(h.obj && this.objs.has(h.obj) ? { ob: this.objs.get(h.obj).k } : {}), ...(gf ? { gf } : {}), ...(lc ? { lc } : {}), ...(k ? { k } : {}), ...(h.flame && h.flame.on ? { fl: h.flame.blue ? 3 : 1 } : {}), ...(h.acc ? { ac: this.accelCode(h), ...(h.acc.st === 'burst' && h.acc.lock != null ? { av: h.acc.lock } : {}) } : {}), ...(h.crawl ? { cw: 1 } : {}), ...(this.skinned(h) ? { sk: 1 } : {}), ...(this.wearing(h.id, 'elf') ? { el: 1 } : {}), ...(this.wearing(h.id, 'crown') ? { cr: 1 } : {}) }; // (sk: their gun's holiday skin, ./skins.js. fl: their flamethrower going, 3 a blue one: ./flame.js. cw: Shrunk, in a mouse hole: not drawn)
     }
     if (!forVerity) {
       for (const v of this.vs) {
         if (!v.disguise) continue;
         const o = this.hiders.get(v.disguise.as);
         const dark = this.lightAt(v.x, v.z, now) < 0.3;
-        out[`~${v.i}`] = { s: 'alive', p: [v.x, 0, v.z], r: [round2(v.yaw), 0], f: (dark ? 1 : 0) | (now - v.stepAt < 250 ? 8 : 0), g: o ? o.gun : G.DEFAULT_GUN, as: v.disguise.as, ...(o && this.skinned(o) ? { sk: 1 } : {}), ...(o && this.wearing(o.id, 'elf') ? { el: 1 } : {}) };
+        out[`~${v.i}`] = { s: 'alive', p: [v.x, 0, v.z], r: [round2(v.yaw), 0], f: (dark ? 1 : 0) | (now - v.stepAt < 250 ? 8 : 0), g: o ? o.gun : G.DEFAULT_GUN, as: v.disguise.as, ...(o && this.skinned(o) ? { sk: 1 } : {}), ...(o && this.wearing(o.id, 'elf') ? { el: 1 } : {}), ...(o && this.wearing(o.id, 'crown') ? { cr: 1 } : {}) };
       }
     }
     return out;
@@ -4855,6 +4879,7 @@ class RunFromVerity extends BaseGame {
         const id = String(params.gun || '');
         if (!h || h.status !== 'alive') return { ok: false, message: 'Pick a hider who is still in.' };
         if (!G.GUNS[id]) return { ok: false, message: 'Pick a gun.' };
+        if (G.GUNS[id].season && !this.accelSeasonOk(G.GUNS[id])) return { ok: false, message: `The ${G.GUNS[id].name} is only around in ${G.GUNS[id].season}.` };
         this.arm(h, id);
         this.markTampered();
         return { ok: true, message: `${this.nameOf(h.id)} has the ${G.GUNS[id].name}.` };
@@ -4941,7 +4966,7 @@ class RunFromVerity extends BaseGame {
   }
 }
 
-Object.assign(RunFromVerity.prototype, EventsMixin, FormsMixin, PartsMixin, GearMixin, ObjectsMixin, MI.MissionsMixin, RpgMixin, FlameMixin, CashoutMixin, SeasonMixin, TurncoatMixin, WarzoneMixin, BringInMixin, SkinsMixin);
+Object.assign(RunFromVerity.prototype, EventsMixin, FormsMixin, PartsMixin, GearMixin, ObjectsMixin, MI.MissionsMixin, RpgMixin, FlameMixin, AccelMixin, CashoutMixin, SeasonMixin, TurncoatMixin, WarzoneMixin, BringInMixin, SkinsMixin);
 
 module.exports = RunFromVerity;
 module.exports.ABILITY = ABILITY;

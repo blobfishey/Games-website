@@ -7,6 +7,7 @@ export const SKIN_GUNS = Object.keys(SKINS);
 export const WEARS = {
   antlers: { name: 'Reindeer antlers', icon: '🦌', role: 'Verity', desc: 'Antlers with jingle bells and a glowing red nose, on whichever Verity you play. Looks only.' },
   elf: { name: 'Elf outfit', icon: '🧝', role: 'Hider', desc: 'A green and red suit, a pointed hat with a bell and pointed shoes, while you hide. Its hat goes on instead of the Christmas hat. Looks only.' },
+  crown: { name: 'Cuckoo Crown', icon: '👑', role: 'Hider', desc: 'A golden crown set with red and green gems, with a tiny cuckoo bird perched on top. Only the best Cuckillion player gets one. Looks only.' },
 };
 
 // ---------------------------------------------------------------- textures (painted once per THREE)

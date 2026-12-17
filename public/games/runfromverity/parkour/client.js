@@ -25,9 +25,9 @@ const CAM_KEY = 'bullis.parkour.third';
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 let cur = null;
 
-export function openPractice(opts = {}) {
+export function openPractice(opts = {}, Kind = Practice) {
   if (cur) return cur;
-  cur = new Practice(opts);
+  cur = new Kind(opts);
   return cur;
 }
 export function closePractice(reason = 'left') { if (cur) cur.close(reason); }
@@ -111,6 +111,17 @@ function textSprite(text, color = '#fff') {
   return s;
 }
 
+export function courseMats() {
+  const T = textures();
+  // (lit a little from within, and a pale rim round every box: the course stands out from the busy levels below it)
+  const lam = (map, color = 0xffffff) => new THREE.MeshLambertMaterial({ map, color, emissive: 0x5a5a5a, emissiveMap: map });
+  return {
+    start: lam(T.start), block: lam(T.block), small: lam(T.block, 0xffd9a8), beam: lam(T.beam), ladder: lam(T.pillar),
+    bounce: lam(T.bounce), move: lam(T.move), crumble: lam(T.crumble), rung: new THREE.MeshLambertMaterial({ color: 0xd8d8d0 }),
+    rim: new THREE.LineBasicMaterial({ color: 0xfff4c0, transparent: true, opacity: 0.8 }),
+  };
+}
+
 // ------------------------------------------------------------ sounds (tiny, made here; the site's volume and mute)
 function blip(freq, dur = 0.08, type = 'square', vol = 0.08, slide = 0) {
   if (sound.muted) return;
@@ -133,9 +144,12 @@ const SFX = {
 };
 
 // ------------------------------------------------------------ the practice
-class Practice {
-  constructor({ room = null, onClose = null } = {}) {
+export class Practice {
+  constructor(opts = {}) {
+    const { room = null, onClose = null } = opts;
     cssOnce();
+    this.opts = opts;
+    this.ahead = 40; this.behind = 12; this.noRim = false;
     this.room = room; this.onClose = onClose;
     this.binds = loadKeys();
     this.prefs = prefs();
@@ -151,15 +165,17 @@ class Practice {
     this.money = 0; this.best = 0; this.score = 0;
     this.offs = [];
     window.bullisPractice = true;
-    if (document.pointerLockElement) document.exitPointerLock();
+    if (!opts.embed && document.pointerLockElement) document.exitPointerLock();
     // (the back button closes it: its own history entry)
-    try { history.pushState({ ...(history.state || {}), pk: 1 }, ''); this.pushed = true; } catch { this.pushed = false; }
     this.skipPop = false;
-    window.bullisPopGuard = () => {
-      if (this.skipPop) { this.skipPop = false; return true; }
-      if (this.mode !== 'closed') { this.pushed = false; this.close('back'); return true; }
-      return false;
-    };
+    if (!opts.embed) {
+      try { history.pushState({ ...(history.state || {}), pk: 1 }, ''); this.pushed = true; } catch { this.pushed = false; }
+      window.bullisPopGuard = () => {
+        if (this.skipPop) { this.skipPop = false; return true; }
+        if (this.mode !== 'closed') { this.pushed = false; this.close('back'); return true; }
+        return false;
+      };
+    }
     this.buildDom();
     this.buildScene();
     this.wire();
@@ -169,9 +185,10 @@ class Practice {
 
   // ---------------------------------------------------------- the page
   buildDom() {
-    const r = this.root = el('div', `pk-root${this.touch ? ' pk-touch' : ''}`);
-    this.canvas = el('canvas', 'pk-canvas');
-    r.appendChild(this.canvas);
+    const { embed } = this.opts;
+    const r = this.root = el('div', `pk-root${this.touch ? ' pk-touch' : ''}${embed ? ' pk-embed' : ''}`);
+    this.canvas = embed ? embed.canvas : el('canvas', 'pk-canvas');
+    if (!embed) r.appendChild(this.canvas);
     const hud = el('div', 'pk-hud');
     this.hScore = el('div', 'pk-score', '0');
     this.hSub = el('div', 'pk-sub', '');
@@ -186,12 +203,18 @@ class Practice {
     this.pullEl = el('div', 'pk-pull'); r.appendChild(this.pullEl);
     this.card = el('div', 'pk-card-wrap'); r.appendChild(this.card);
     const top = el('div', 'pk-top');
-    const back = el('button', 'pk-btn pk-close', this.room ? '← Back to the room' : '← Back');
-    back.onclick = () => this.close('left');
+    const back = el('button', 'pk-btn pk-close', this.opts.backLabel || (this.room ? '← Back to the room' : '← Back'));
+    back.onclick = () => this.leaveByHand();
     top.appendChild(back);
     r.appendChild(top);
     if (this.touch) this.buildTouch();
-    document.body.appendChild(r);
+    (embed ? embed.host : document.body).appendChild(r);
+  }
+
+  grabbed() { return document.pointerLockElement === (this.opts.embed ? this.opts.embed.mouse.el : this.canvas); }
+  leaveByHand() {
+    if (this.opts.embed && !this.touch) this.opts.embed.mouse.request();
+    this.close('left');
   }
 
   buildTouch() {
@@ -276,17 +299,19 @@ class Practice {
     S.add(new THREE.HemisphereLight(0xdfe8ff, 0x3a3040, 1.6));
     const sun = new THREE.DirectionalLight(0xfff2dd, 1.8); sun.position.set(-4, 10, -3); S.add(sun); S.add(sun.target);
     this.sun = sun;
+    this.buildProps();
+    // the scenery (./scenery.js), or a plain tube if it won't load
+    this.scenery = null; this.far = 200;
+    this.loadScenery(low);
+    this.resize();
+  }
+
+  buildProps() {
+    const S = this.scene;
     // (what the figures' lit materials want: an even light, no level map)
     const one = new THREE.DataTexture(new Uint8Array([128, 128, 128, 255]), 1, 1); one.needsUpdate = true;
     this.U = { uCellTex: { value: one }, uCellSize: { value: new THREE.Vector2(1, 1) }, uCellColor: { value: new THREE.Vector3(0.5, 0.5, 0.52) }, uCellGain: { value: 1 }, uCellFloor: { value: 0.02 }, uCellCeil: { value: 4 }, uFun: { value: 0 } };
-    const T = textures();
-    // (lit a little from within, and a pale rim round every box: the course stands out from the busy levels below it)
-    const lam = (map, color = 0xffffff) => new THREE.MeshLambertMaterial({ map, color, emissive: 0x5a5a5a, emissiveMap: map });
-    this.mats = {
-      start: lam(T.start), block: lam(T.block), small: lam(T.block, 0xffd9a8), beam: lam(T.beam), ladder: lam(T.pillar),
-      bounce: lam(T.bounce), move: lam(T.move), crumble: lam(T.crumble), rung: new THREE.MeshLambertMaterial({ color: 0xd8d8d0 }),
-      rim: new THREE.LineBasicMaterial({ color: 0xfff4c0, transparent: true, opacity: 0.8 }),
-    };
+    this.mats = courseMats();
     this.blob = new THREE.Mesh(new THREE.CircleGeometry(0.32, 20), new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.35, depthWrite: false }));
     this.blob.rotation.x = -Math.PI / 2; S.add(this.blob);
     // first person: a fist that jabs
@@ -296,8 +321,10 @@ class Practice {
     const arm = new THREE.Mesh(new THREE.BoxGeometry(0.075, 0.075, 0.3), sleeve); arm.position.z = 0.19; fist.add(arm);
     fist.scale.setScalar(0.7); fist.position.set(0.26, -0.25, -0.55); this.camera.add(fist);
     this.fistT = 0;
-    // the scenery (./scenery.js), or a plain tube if it won't load
-    this.scenery = null; this.far = 200;
+  }
+
+  loadScenery(low) {
+    const S = this.scene;
     const winter = Boolean(store.state.season && store.state.season.id === 'winter');
     import('./scenery.js').then((m) => {
       if (this.mode === 'closed') return;
@@ -313,7 +340,6 @@ class Practice {
       S.fog = new THREE.Fog(0x10141c, 30, 160); S.background = new THREE.Color(0x10141c);
       this.scenery = { update(z) { tube.position.z = z + 150; ground.position.z = z + 150; }, dispose() { tube.geometry.dispose(); ground.geometry.dispose(); }, far: 200 };
     });
-    this.resize();
   }
 
   meshFor(p) {
@@ -322,8 +348,10 @@ class Practice {
     const box = new THREE.Mesh(tiledBox(p.w, p.h, p.d), mat);
     box.position.y = -p.h / 2;
     g.add(box);
-    const rim = new THREE.LineSegments(new THREE.EdgesGeometry(box.geometry), this.mats.rim);
-    rim.position.y = -p.h / 2; rim.scale.setScalar(1.003); g.add(rim);
+    if (!this.noRim) {
+      const rim = new THREE.LineSegments(new THREE.EdgesGeometry(box.geometry), this.mats.rim);
+      rim.position.y = -p.h / 2; rim.scale.setScalar(1.003); g.add(rim);
+    }
     if (p.ladder) { // (rungs up its near face)
       for (let y = 0.25; y < p.h - 0.1; y += 0.35) {
         const r = new THREE.Mesh(new THREE.BoxGeometry(Math.min(0.9, p.w - 0.2), 0.05, 0.06), this.mats.rung);
@@ -342,7 +370,7 @@ class Practice {
 
   syncPlatforms(tp) {
     const course = this.course; const n = this.s ? this.s.n : 0;
-    const lo = Math.max(0, n - (this.lookBack ? 40 : 12)); const hi = n + (this.lookBack ? 12 : 40); // (flying back, looking back: the course behind)
+    const lo = Math.max(0, n - (this.lookBack ? this.ahead : this.behind)); const hi = n + (this.lookBack ? this.behind : this.ahead); // (flying back, looking back: the course behind)
     for (const [i, g] of this.plats) {
       if (i >= lo && i <= hi) continue;
       g.traverse((o) => { if (o.geometry) o.geometry.dispose(); if (o.isSprite) { o.material.map.dispose(); o.material.dispose(); } });
@@ -366,7 +394,8 @@ class Practice {
 
   // ---------------------------------------------------------- the server
   async join() {
-    const res = await net.request('pk:join', this.room ? { room: this.room } : {});
+    const at = this.opts.embed?.x;
+    const res = await net.request('pk:join', { ...(this.room ? { room: this.room } : {}), ...(Number.isFinite(at) ? { x: at } : {}) });
     if (this.mode === 'closed') { if (res && res.ok) net.send('pk:leave'); return; }
     if (!res || !res.ok) { toast((res && res.error) || 'Practice isn\'t available right now.', 'warn', 4000); this.close('refused', true); return; }
     this.hello = res;
@@ -429,12 +458,12 @@ class Practice {
     };
     this.onKeyUp = (e) => { this.keys.delete(e.code); };
     this.onMouseMove = (e) => {
-      if (this.mode !== 'play' || (document.pointerLockElement !== this.canvas && !(this.free && e.buttons))) return;
+      if (this.mode !== 'play' || (!this.grabbed() && !(this.free && e.buttons))) return;
       const k = this.prefs.sens || 0.0021;
       this.yaw -= e.movementX * k; this.pitch = clamp(this.pitch - e.movementY * k, -1.45, 1.45);
     };
     this.onMouseDown = (e) => {
-      if (this.mode !== 'play' || (document.pointerLockElement !== this.canvas && !(this.free && e.target === this.canvas))) return;
+      if (this.mode !== 'play' || (!this.grabbed() && !(this.free && e.target === this.canvas))) return;
       if (e.button === 0 && this.free) this.press = { x: e.clientX, y: e.clientY }; // (dragging to look: a punch only if it was a click, on the way up)
       else if (e.button === 0) this.doPunch(); else this.onKeyDown({ code: `Mouse${e.button}`, target: null, repeat: false, preventDefault() {}, stopPropagation() {} });
     };
@@ -445,13 +474,15 @@ class Practice {
     };
     this.onLock = () => {
       if (this.mode === 'closed') return;
-      if (document.pointerLockElement === this.canvas) { this.free = false; if (this.mode === 'paused') { this.mode = 'play'; this.showCard(null); this.tp = this.serverTp(); } } else { this.unlockedAt = performance.now(); if (this.mode === 'play' && !this.touch) this.pause(); }
+      if (this.grabbed()) { this.free = false; if (this.mode === 'paused') { this.mode = 'play'; this.showCard(null); this.tp = this.serverTp(); } } else { this.unlockedAt = performance.now(); if (this.mode === 'play' && !this.touch) { if (this.opts.embed) this.free = true; else this.pause(); } }
     };
-    this.onVis = () => { if (document.hidden && this.mode === 'play') this.pause(); };
-    this.onBlur = () => { this.keys.clear(); if (this.mode === 'play' && !this.touch) this.pause(); }; // (another window took the keys: no key-ups come, so nothing stays held)
+    this.onVis = () => { if (document.hidden && this.mode === 'play' && !this.opts.embed) this.pause(); };
+    this.onBlur = () => { this.keys.clear(); if (this.mode === 'play' && !this.touch && !this.opts.embed) this.pause(); }; // (another window took the keys: no key-ups come, so nothing stays held)
     this.onResize = () => this.resize();
-    this.canvas.addEventListener('click', () => { if (this.mode === 'paused' && !this.touch) this.lock(); });
-    this.canvas.addEventListener('contextmenu', (e) => e.preventDefault());
+    this.onCanvasClick = () => { if (this.mode === 'paused' && !this.touch) this.lock(); };
+    this.onCanvasMenu = (e) => e.preventDefault();
+    this.canvas.addEventListener('click', this.onCanvasClick);
+    this.canvas.addEventListener('contextmenu', this.onCanvasMenu);
     window.addEventListener('keydown', this.onKeyDown, true);
     window.addEventListener('keyup', this.onKeyUp, true);
     document.addEventListener('mousemove', this.onMouseMove);
@@ -471,12 +502,13 @@ class Practice {
   held(id) { return (this.binds.parkour[id] || []).some((c) => this.keys.has(c)); }
   lock() {
     // (a browser that won't lock the mouse: play anyway, dragging to look, Esc to pause)
-    try { const p = this.canvas.requestPointerLock(); if (p && p.catch) p.catch(() => this.lockRefused()); } catch { this.lockRefused(); }
+    const target = this.opts.embed ? this.opts.embed.mouse.el : this.canvas;
+    try { const p = target.requestPointerLock(); if (p && p.catch) p.catch(() => this.lockRefused()); } catch { this.lockRefused(); }
   }
   /** The browser said no. Just after Esc it always does for a moment (Chrome: about a second): stay paused, try again on
    *  the next click. Otherwise it won't lock at all here: play anyway, dragging to look. */
   lockRefused() {
-    if (this.mode !== 'paused' || this.touch || document.pointerLockElement === this.canvas) return;
+    if (this.mode !== 'paused' || this.touch || this.grabbed()) return;
     if (performance.now() - (this.unlockedAt || -1e9) < 1600) { this.say('One more click to play (the browser needs a moment after Esc).'); return; }
     this.free = true; this.mode = 'play'; this.showCard(null); this.tp = this.serverTp();
   }
@@ -485,12 +517,15 @@ class Practice {
     this.mode = 'paused'; this.keys.clear();
     if (this.tc) { this.tc.jump = false; }
     this.flush();
-    if (document.pointerLockElement === this.canvas) document.exitPointerLock();
+    if (this.grabbed()) document.exitPointerLock();
     this.showCard('pause');
   }
   resume() {
     if (this.mode !== 'paused') return;
-    if (this.touch) { this.mode = 'play'; this.tp = this.serverTp(); this.showCard(null); } else this.lock();
+    if (this.touch || this.opts.embed) {
+      this.mode = 'play'; this.tp = this.serverTp(); this.showCard(null);
+      if (!this.touch) { this.free = !this.grabbed(); this.lock(); }
+    } else this.lock();
   }
   toggleFly() {
     if (!this.canFly || this.mode !== 'play' || this.dead) return;
@@ -659,10 +694,11 @@ class Practice {
   async again() {
     if (this.againing || this.mode !== 'over') return;
     this.againing = true;
+    if (this.opts.embed && !this.touch) this.lock();
     const res = await net.request('pk:again', {});
     this.againing = false;
     if (this.mode === 'closed') return;
-    if (!res || !res.ok) { toast((res && res.error) || 'Couldn\'t start again.', 'warn'); return; }
+    if (!res || !res.ok) { if (this.opts.embed) this.opts.embed.mouse.release(); toast((res && res.error) || 'Couldn\'t start again.', 'warn'); return; }
     this.capSaid = null;
     this.newRun(res.run, res.st, res.now);
     if (this.touch) { this.mode = 'play'; this.showCard(null); } else { this.mode = 'paused'; this.showCard('start'); this.lock(); }
@@ -676,7 +712,7 @@ class Practice {
     if (!kind) return;
     const card = el('div', 'pk-card'); c.appendChild(card);
     const btn = (label, cls, fn) => { const b = el('button', `pk-btn ${cls || ''}`, label); b.onclick = fn; return b; };
-    const backLabel = this.room ? '🚪 Back to lobby' : '🏠 Back to home';
+    const backLabel = this.opts.cardBack || (this.room ? '🚪 Back to lobby' : '🏠 Back to home');
     if (kind === 'start' || kind === 'pause') {
       card.appendChild(el('h2', null, kind === 'start' ? '🧗 Parkour practice' : '⏸ Paused'));
       const b = this.binds.parkour;
@@ -690,7 +726,7 @@ class Practice {
       const row = el('div', 'pk-row');
       row.append(btn(kind === 'start' ? (this.touch ? '▶ Play' : '▶ Click to play') : '▶ Resume', 'pk-go', () => this.resume()));
       if (!this.touch) row.append(btn('⌨️ Keys', '', () => this.showCard('keys')));
-      row.append(btn(backLabel, '', () => this.close('left')));
+      row.append(btn(backLabel, '', () => this.leaveByHand()));
       card.appendChild(row);
     } else if (kind === 'keys') {
       card.appendChild(el('h2', null, '⌨️ Practice keys'));
@@ -723,7 +759,7 @@ class Practice {
         card.appendChild(ol);
       }
       const row = el('div', 'pk-row');
-      row.append(btn('🔁 Play again', 'pk-go', () => this.again()), btn(backLabel, '', () => this.close('left')));
+      row.append(btn('🔁 Play again', 'pk-go', () => this.again()), btn(backLabel, '', () => this.leaveByHand()));
       card.appendChild(row);
     }
   }
@@ -879,7 +915,15 @@ class Practice {
     window.removeEventListener('blur', this.onBlur);
     window.removeEventListener('resize', this.onResize);
     if (window.visualViewport) { window.visualViewport.removeEventListener('resize', this.onResize); window.visualViewport.removeEventListener('scroll', this.onResize); }
-    if (document.pointerLockElement === this.canvas) document.exitPointerLock();
+    if (!this.opts.embed && document.pointerLockElement === this.canvas) document.exitPointerLock();
+    this.canvas.removeEventListener('click', this.onCanvasClick);
+    this.canvas.removeEventListener('contextmenu', this.onCanvasMenu);
+    if (this.touch) {
+      this.canvas.removeEventListener('touchstart', this.onTouchStart);
+      this.canvas.removeEventListener('touchmove', this.onTouchMove);
+      this.canvas.removeEventListener('touchend', this.onTouchEnd);
+      this.canvas.removeEventListener('touchcancel', this.onTouchEnd);
+    }
     try { if (this.scenery) this.scenery.dispose(); } catch { /* ignore */ }
     for (const o of this.others.values()) o.fig.dispose();
     if (this.myFig) this.myFig.dispose();

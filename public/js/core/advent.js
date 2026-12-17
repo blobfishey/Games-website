@@ -242,7 +242,7 @@ export function openAdvent() {
 /** Is this a quiet enough moment to open by itself? */
 function mayPop() {
   if (document.hidden || window.bullisPractice || store.state.banned || store.state.otherTab) return false;
-  if (document.querySelector('#modal-root > *, .rv-gs, .rv-tree, .gate-card, .ban-screen')) return false;
+  if (document.querySelector('#modal-root > *, .rv-gs, .rv-tree, .gate-card, .ban-screen, .hub-root')) return false;
   const a = document.activeElement;
   if (a && (a.tagName === 'INPUT' || a.tagName === 'TEXTAREA' || a.tagName === 'SELECT')) return false;
   const path = location.pathname;

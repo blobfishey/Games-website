@@ -21,6 +21,8 @@ let level = (() => { try { const v = localStorage.getItem(KEY); return v == null
 let season = null;
 let bus = null; let lp = null; let out = null; let bellBuf = null;
 let timer = null;
+let cued = null;
+const spans = new Map();
 // { list, order (a shuffle of its indexes), pos, start (the context's time the piece began), ev: its notes, len,
 //   k: the next one to schedule, gain: the piece's own gain (a skip fades just it), nodes: what it has playing }
 let play = null;
@@ -174,6 +176,20 @@ function begin(ac, at) {
   announce(piece().name, at - ac.currentTime);
 }
 
+/** Start the cued piece so that it is `cued.at` seconds in by now (every piece after it follows in order: the same everywhere). */
+function aim(ac, at) {
+  const n = play.list.length;
+  const first = Math.max(0, Math.min(n - 1, Math.floor(cued.idx) || 0));
+  play.order = Array.from({ length: n }, (_v, k) => (first + k) % n);
+  play.pos = 0;
+  play.fixed = true;
+  const span = (p) => { if (!spans.has(p)) spans.set(p, (notesOf(p).len + 1) * 60 / p.bpm); return spans.get(p); };
+  const cycle = play.order.reduce((a, i) => a + span(play.list[i]), 0);
+  let el = Math.max(0, performance.now() / 1000 - cued.wall) % cycle;
+  while (play.pos < n - 1 && el >= span(piece())) { el -= span(piece()); play.pos++; }
+  begin(ac, at - Math.min(el, span(piece())));
+}
+
 /** Fade the piece out over `fade` s and stop whatever it has playing or waiting (a skip, or the music stopping). */
 function release(ac, fade) {
   if (!play || !play.gain) return;
@@ -190,7 +206,7 @@ function release(ac, fade) {
 /** On to the next in the order; a fresh shuffle when it's been round them all. */
 function advance() {
   play.pos++;
-  if (play.pos >= play.order.length) { play.order = shuffled(play.list.length, play.order[play.order.length - 1]); play.pos = 0; }
+  if (play.pos >= play.order.length) { if (!play.fixed) play.order = shuffled(play.list.length, play.order[play.order.length - 1]); play.pos = 0; }
 }
 
 /** Put the next notes in (about a second ahead), and the next piece when one ends. */
@@ -198,7 +214,7 @@ function pump() {
   const ac = sound.context() && sound.context().ac;
   if (!ac || !play || !play.gain) return;
   const ahead = ac.currentTime + 1.2;
-  for (let guard = 0; guard < 400; guard++) {
+  for (let guard = 0; guard < 3000; guard++) {
     const spb = 60 / piece().bpm;
     const e = play.ev[play.k];
     if (!e) {
@@ -223,7 +239,7 @@ function start() {
   if (ac.state !== 'running') { ac.resume().then(() => { if (ac.state === 'running') refresh(); }, () => {}); return; }
   const list = PIECES[season];
   if (!play || play.list !== list) play = { list, order: shuffled(list.length, -1), pos: 0, gain: null };
-  begin(ac, ac.currentTime + 0.3); // (from the top of the piece it was on)
+  if (cued) aim(ac, ac.currentTime + 0.3); else begin(ac, ac.currentTime + 0.3); // (from the top of the piece it was on)
   settle();
   pump();
   timer = setInterval(pump, 250);
@@ -284,6 +300,19 @@ export const music = {
     pump();
     return true;
   },
+  /** Everyone cued to the same piece and moment hears the same music: piece `idx` of the season's list began `elapsed` s ago, and the rest follow in order. Only sounds if your music is on. */
+  cue(idx, elapsed = 0) {
+    cued = { idx: Number(idx) || 0, wall: performance.now() / 1000 - Math.max(0, Number(elapsed) || 0) };
+    const ac = sound.context() && sound.context().ac;
+    if (!ac || !timer || !play || !play.gain) return;
+    release(ac, 0.25);
+    aim(ac, ac.currentTime + 0.1);
+    pump();
+  },
+  /** Back to your own shuffle (what's playing finishes first). */
+  uncue() { cued = null; if (play) play.fixed = false; },
+  /** Which piece (its place in the season's list) is playing, or -1. */
+  get index() { return timer && play && play.gain ? play.order[play.pos] : -1; },
   /** What's playing (for a test): its name, or null. */
   get playing() { return timer && play ? piece().name : null; },
   /** (For a test: the season's piece names, and how many sources are sounding or waiting.) */

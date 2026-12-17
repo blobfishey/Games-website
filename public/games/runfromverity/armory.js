@@ -11,17 +11,18 @@
 // picking is on the tree's cards (upgrades.js: Use this). mountArmory / mountTypes / mountGear stay here to bring back;
 // traits() and treeButton() are still used.
 
-import { GUNS, ORDER, hitsToLimb, shotsToDown, fireToDown, gunBlocked, OFF_TEXT } from './engine/guns.js';
+import { GUNS, ORDER, hitsToLimb, shotsToDown, fireToDown, gunBlocked, gunOutOfSeason, blockText, accelToDown } from './engine/guns.js';
 import { VTYPES, VORDER, DEFAULT_TYPE } from './engine/vtypes.js';
 import { GEAR, GEAR_ORDER, DEFAULT_GEAR } from './engine/gear.js';
-import { NODE, canBuy, effectsOf, gunWith } from './engine/tree.js';
+import { NODE, anyNode, canBuy, effectsOf, gunWith } from './engine/tree.js';
 import { openTree } from './upgrades.js';
 
-const MODE = { semi: 'Semi-auto', auto: 'Full auto', pump: 'Pump action', bolt: 'Bolt action', spin: 'Spins up', orbital: 'Orbital uplink', flame: 'Hold to spray' };
+const MODE = { semi: 'Semi-auto', auto: 'Full auto', pump: 'Pump action', bolt: 'Bolt action', spin: 'Spins up', orbital: 'Orbital uplink', flame: 'Hold to spray', accel: 'Hold: wind up, then beam' };
 
 /** What a gun's like, in a line or two. */
 export function traits(g) {
   if (g.mode === 'flame') { const f = fireToDown(g.id); return [`Down in ${f.head} s of fire with his head in it, ${f.body} s on his torso (up close)`, `${g.reach} m of fire · he burns after`, `${f.tank} s of fuel a tank`, 'Very loud']; }
+  if (g.mode === 'accel') return [`${(g.accel.windMs / 1000).toFixed(0)} s wind-up (2 s with the Supercharger), then ${(g.accel.burstMs / 1000).toFixed(1)} s of beam`, `Down in ${accelToDown(g).toFixed(1)} s of beam on his body · never limbs or head`, `${(g.accel.coolMs / 1000).toFixed(0)} s cooldown · ${g.accel.reach} m`, 'Winter only'];
   const k = shotsToDown(g.id); const limb = hitsToLimb(g.id); const hit = g.pellets ? 'blast' : 'hit';
   const dmg = g.mode === 'orbital' ? 'Erases him (and the walls)'
     : `Down in ${k.head} to the head or ${k.body} to the torso · ${limb === 1 ? `one ${hit}` : `${limb} ${hit}s`} for a limb (−${k.limb})`;
@@ -36,7 +37,7 @@ export function treeButton(h, label = '🧬 Upgrade Development', focus = null, 
 }
 
 function unlockButton(h, w, gameId, id) {
-  const n = NODE[id];
+  const n = anyNode(id);
   if (!n) return h('button.btn.btn-sm', { disabled: true }, '—');
   const owned = new Set((w.owned && w.owned[gameId]) || []);
   const next = canBuy(id, owned);
@@ -80,7 +81,7 @@ export function mountArmory(root, opts) {
       const have = owns(w, id);
       const locked = (g.staffOnly && !have) || gunBlocked(w, id, gameId);
       let action;
-      if (gunBlocked(w, id, gameId)) action = h('button.btn.btn-sm', { disabled: true, title: OFF_TEXT }, '⛔ Unavailable right now');
+      if (gunBlocked(w, id, gameId)) action = h('button.btn.btn-sm', { disabled: true, title: blockText(id) }, gunOutOfSeason(id) ? '❄️ Winter only' : '⛔ Unavailable right now');
       else if (id === mine) action = h('button.btn.btn-sm.rv-arm-on', { disabled: true }, opts.swapNow && opts.swapNow() === false ? '✓ Next round' : '✓ In your hands');
       else if (have) action = h('button.btn.btn-sm.btn-primary', { onclick: () => pick(id) }, opts.swapNow && opts.swapNow() === false ? 'Bring it next round' : 'Use this');
       else if (locked) action = h('button.btn.btn-sm', { disabled: true, title: 'Only staff can hand this out.' }, '🛡️ Staff only');

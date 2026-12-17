@@ -23,7 +23,7 @@ const distRect = (x, z, rc) => Math.hypot(Math.max(rc[0] - x, 0, x - rc[2]), Mat
 const circleIn = (x, z, rad, rc) => distRect(x, z, rc) < rad;
 
 /** What a hider can't do with their hands full (an object): the actions, and for the held ones only starting them. */
-const HANDS = new Set(['place', 'reclaim', 'breaker', 'throw', 'nuke', 'vaultDoor', 'pry', 'fit', 'revive', 'reload', 'flame']);
+const HANDS = new Set(['place', 'reclaim', 'breaker', 'throw', 'nuke', 'vaultDoor', 'pry', 'fit', 'revive', 'reload', 'flame', 'accel']);
 
 const ObjectsMixin = {
   /** A new floor (setupFloor): its own natural set, every one resting where the map put it. */
@@ -205,7 +205,7 @@ const ObjectsMixin = {
   /** Hands full (an object): this action can't happen (an emit says why). */
   objHandsFull(h, type, p) {
     if (!h.obj || !HANDS.has(type)) return false;
-    if (['breaker', 'nuke', 'vaultDoor', 'pry', 'fit', 'revive', 'flame'].includes(type) && !(p.on || p.task)) return false; // (letting go is fine)
+    if (['breaker', 'nuke', 'vaultDoor', 'pry', 'fit', 'revive', 'flame', 'accel'].includes(type) && !(p.on || p.task)) return false; // (letting go is fine)
     if (!h.bot) this.emit('nope', { text: 'Your hands are full. Put it down first ({h:grab}).' }, h.id);
     return true;
   },

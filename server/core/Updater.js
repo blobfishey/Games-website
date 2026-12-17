@@ -152,6 +152,10 @@ class Updater {
     return Boolean(socket.data.profile && socket.data.profile.staff && this.auth.isStaff(socket.data.auth));
   }
 
+  isDeveloper(socket) {
+    return Boolean(this.isStaff(socket) && socket.data.profile.developer && socket.data.developer === true);
+  }
+
   maySee(socket) {
     return Boolean(socket.data.profile && socket.data.profile.staffView && this.auth.isStaff(socket.data.auth));
   }
@@ -166,10 +170,10 @@ class Updater {
       ok: true,
       role: this.off ? 'off' : publisher ? 'publisher' : 'receiver',
       auto: Boolean(config.auto),
-      canPush: publisher && local && staff && !this.blocked,
-      canLock: Boolean(publisher && local && !this.blocked && this.locker && this.locker.available && this.isStaff(socket)),
+      canPush: publisher && local && staff && !this.blocked && this.isDeveloper(socket),
+      canLock: Boolean(publisher && local && !this.blocked && this.locker && this.locker.available && this.isDeveloper(socket)),
       lockPending: Boolean(this.locker && this.locker.pending),
-      pushHint: publisher && !(local && staff) ? (local ? 'Sign in as staff to push an update.' : 'Push from http://localhost on the server\'s computer.') : null,
+      pushHint: publisher && !(local && staff && this.isDeveloper(socket)) ? (local ? (staff ? 'Developer mode is needed to push an update.' : 'Sign in as staff to push an update.') : 'Push from http://localhost on the server\'s computer.') : null,
       version: short(this.version) || null,
       state: this.off ? 'off' : this.state,
       message: this.off || this.message,
@@ -199,7 +203,7 @@ class Updater {
     });
     const publish = (fn, view) => async (data) => {
       const refused = { ok: false, error: 'Only staff on the publishing computer (at http://localhost) can push an update.' };
-      if (!this.isStaff(socket)) return this.maySee(socket) ? view(this.status(socket)) : refused;
+      if (!this.isDeveloper(socket)) return this.maySee(socket) ? view(this.status(socket)) : refused;
       if (!this.status(socket).canPush) return refused;
       if (this.pushing || this.restarting || this.busy) return { ok: false, error: 'Busy with an update. Try again in a moment.' };
       this.pushing = true;

@@ -101,3 +101,6 @@
 .wb-autopilot { display: inline-flex; align-items: center; gap: 6px; padding: 3px 10px; border-radius: 999px; font-size: 12px; font-weight: 800; background: rgba(139, 92, 246, 0.2); color: #c9b6ff; border: 1px solid rgba(139, 92, 246, 0.5); }
 .big-pass { font-size: 22px; padding: 10px 14px; text-align: center; letter-spacing: 0.08em; user-select: all; }
 .staff-accounts { display: grid; gap: 2px; }
+
+.badge-dev { display: inline-block; font-size: 10px; padding: 1px 7px; border-radius: 6px; background: linear-gradient(135deg, #3b82f6, #7c3aed); color: white; font-weight: 800; margin-left: 8px; white-space: nowrap; letter-spacing: 0.04em; vertical-align: middle; }
+.badge-dev[hidden] { display: none; }

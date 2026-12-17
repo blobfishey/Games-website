@@ -1,6 +1,7 @@
 'use strict';
 
 const { mergeAdvent } = require('./Advent');
+const { mergeCuck } = require('./Cuckillion');
 
 const MAX_MONEY = 1_000_000_000;
 const PARTS = ['account', 'wallet', 'stats', 'parkour'];
@@ -161,6 +162,7 @@ function wallet(B, L, R) {
     out.money = Math.min(MAX_MONEY, out.money + back);
   }
   mergeAdvent(B, L, R, out);
+  mergeCuck(B, L, R, out);
   if (Object.keys(at).length) out.at = at;
   return out;
 }

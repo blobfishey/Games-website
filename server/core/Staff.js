@@ -10,6 +10,16 @@ const FX_TYPES = new Set([
   'emojiRain', 'sound', 'banner', 'disco', 'earthquake',
 ]);
 const SOUNDS = new Set(['boom', 'win', 'lose', 'airhorn', 'heart', 'wrong', 'correct', 'fart', 'drumroll']);
+const DEV_EVENTS = new Set(['staff:lagReports', 'staff:gameCommand']);
+const DEV_ROOM_ACTIONS = new Set(['helpRoom', 'helpPick', 'helpPrefer', 'helpLoad', 'helpTrust', 'helpStop', 'helpTab']);
+const OPEN_SETTINGS = new Set(['autopilot']);
+
+function needsDeveloper(event, data) {
+  if (DEV_EVENTS.has(event)) return true;
+  if (event === 'staff:room') return DEV_ROOM_ACTIONS.has(data.action);
+  if (event === 'staff:settings') return !OPEN_SETTINGS.has(data.action);
+  return false;
+}
 
 class Staff {
   constructor({ io, manager, auth, moderation, registry, stats, tunnel = null }) {
@@ -506,6 +516,9 @@ class Staff {
       }
       case 'tunnelStatus':
         return { log: null, tunnel: this.tunnel ? this.tunnel.info() : null };
+      case 'hub':
+        if (!this.manager.hub) throw new Error('The 3D lobby isn\'t running on this server.');
+        return this.manager.hub.staff(params);
       case 'reloadConfig':
         this.auth.loadConfig();
         this.refreshAll();
@@ -551,14 +564,20 @@ class Staff {
       if (locked) return ack(locked);
       const real = this.manager.realStaff(socket);
       if (!real && !this.manager.maySeeStaff(socket)) return ack({ ok: false, error: 'Staff only.' });
+      const dev = this.manager.isDeveloper(socket);
+      if (!dev && needsDeveloper(event, data && typeof data === 'object' ? data : {})) return ack({ ok: false, error: 'Developer only.' });
       try {
         const out = await (real ? fn(data || {}) : this.view.handle(socket, event, data || {}));
+        if (out && typeof out === 'object' && !Array.isArray(out)) {
+          if (event === 'staff:bootstrap') { out.developer = dev; if (!dev && out.auth) out.auth = { ...out.auth, staffEmails: [] }; }
+          if (event === 'staff:overview' && !dev) out.log = [];
+        }
         ack({ ok: true, ...(out && typeof out === 'object' && !Array.isArray(out) ? out : { result: out }) });
       } catch (err) {
         ack({ ok: false, error: err.message || 'Something went wrong.' });
       }
     });
-    const log = (msg) => this.moderation.record(this.staffName(socket), msg);
+    const log = (msg) => this.moderation.record(this.staffName(socket), msg, '', this.manager.isDeveloper(socket) ? { dev: true } : null);
 
     handle('staff:bootstrap', () => this.bootstrap(socket));
     handle('staff:overview', () => this.overview());

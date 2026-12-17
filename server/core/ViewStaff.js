@@ -407,6 +407,9 @@ class ViewStaff {
         return { log: was === id ? null : `Season: ${name(was)} → ${name(id)}`, season: this.seasonInfo(id) };
       }
       case 'parkour': return this.parkour(socket, params);
+      case 'hub':
+        if (!manager.hub) throw new Error('The 3D lobby isn\'t running on this server.');
+        return manager.hub.viewStaff(v, params);
       case 'reloadConfig': return { log: 'Reloaded data/config.json' };
       default: throw new Error('Unknown setting.');
     }

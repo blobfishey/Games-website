@@ -2,7 +2,7 @@ import { h, toast } from '/js/core/ui.js';
 import { touchNow } from './touchtext.js';
 import { net, store } from '/js/core/net.js';
 import { NODES, BRANCHES, GID, canBuy, effectsOf, nodeLines, statText, isFree, ancestors, offGunOf, nodesFor, anyNode, SEASON_BRANCHES, HAT, NO_HAT } from './engine/tree.js';
-import { GUNS, gunBlocked } from './engine/guns.js';
+import { GUNS, gunBlocked, gunOutOfSeason } from './engine/guns.js';
 import { VTYPES, DEFAULT_TYPE } from './engine/vtypes.js';
 import { GEAR, DEFAULT_GEAR } from './engine/gear.js';
 import { traits } from './armory.js';
@@ -443,7 +443,7 @@ class TreeScreen {
     const offGun = offGunOf(id);
     if (offGun && gunBlocked(w, offGun)) {
       // (a gun that's off right now, or an upgrade for it: nothing to buy or use till it's back)
-      kids.push(h('p.rv-tree-desc', n.desc), h('p.rv-tree-locked', `⛔ The ${GUNS[offGun].name} is unavailable right now: it's being reworked.`));
+      kids.push(h('p.rv-tree-desc', n.desc), h('p.rv-tree-locked', gunOutOfSeason(offGun) ? `❄️ The ${GUNS[offGun].name} is winter only: it's still yours, and it's back with the season.` : `⛔ The ${GUNS[offGun].name} is unavailable right now: it's being reworked.`));
     } else if (n.link && st !== 'locked') {
       // (where gun parts used to be: they're bought and fitted in the Gunsmith now)
       kids[0].textContent = `${b.icon} ${b.name} · Gunsmith`;

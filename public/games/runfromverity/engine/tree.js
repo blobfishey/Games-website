@@ -307,6 +307,7 @@ for (const n of NODES) {
 export const NODE = Object.fromEntries(NODES.map((n) => [n.id, n]));
 
 export const HAT = 'xmas-hat';
+export const ACCEL = 'accel';
 export const NO_HAT = 'nohat';
 export const SEASON_BRANCHES = {
   winter: { id: 'winter', name: 'Winter', icon: '❄️', color: '#ff4d5e', glow: '#ffd0d5', season: 'winter' },
@@ -315,6 +316,8 @@ export const SEASON_NODES = [
   { id: 'winter', branch: 'winter', season: 'winter', parents: ['core'], name: 'Winter', icon: '❄️', price: 0, desc: 'Only while it\'s winter on the site: things for the season. Whatever you get here stays yours, and comes back next winter.' },
   { id: HAT, branch: 'winter', season: 'winter', parents: ['winter'], name: 'Christmas hat', icon: '🎅', price: 750, item: { kind: 'hat', id: HAT },
     desc: 'A red Christmas hat with a white bobble, on your figure for everyone to see (in the elevator too, and on Falsity when he copies you). Looks only: it doesn\'t change how you\'re hit, and you can\'t see it yourself. Wear it or take it off here.' },
+  // (a winter exclusive gun: a flat price, bought with money only. Not a node of the tree proper: no discount, nothing unlocks it, no refund moves know it)
+  { id: ACCEL, branch: 'winter', season: 'winter', parents: ['winter'], name: GUNS.accel.name, icon: GUNS.accel.icon, price: GUNS.accel.price, item: { kind: 'gun', id: ACCEL }, desc: GUNS.accel.blurb },
 ];
 export const SEASON_NODE = Object.fromEntries(SEASON_NODES.map((n) => [n.id, n]));
 /** Every node to draw while this season's on (null: just the tree). */
@@ -468,6 +471,7 @@ export function shopItems() {
   const hat = SEASON_NODE[HAT];
   out.push({ id: HAT, name: hat.name, icon: hat.icon, price: hat.price, staffOnly: false, slot: 'hat', season: 'winter', cosmetic: true, requires: [] });
   out.push({ id: NO_HAT, name: 'No hat', icon: '🙅', price: 0, staffOnly: false, slot: 'hat', season: 'winter', cosmetic: true, requires: [] });
+  out.push({ id: ACCEL, name: GUNS.accel.name, icon: GUNS.accel.icon, price: GUNS.accel.price, staffOnly: false, season: GUNS.accel.season, requires: [] });
   return out;
 }
 
