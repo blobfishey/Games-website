@@ -4,6 +4,7 @@ const fs = require('fs');
 const path = require('path');
 const G = require('../../launcher/git');
 const PushUpdate = require('./PushUpdate');
+const ModuleMap = require('./ModuleMap');
 const { shutdown } = require('./Shutdown');
 
 const CHECK_MS = Number(process.env.BULLIS_UPDATE_CHECK_MS) || 60_000;
@@ -240,8 +241,9 @@ class Updater {
   }
 
   shell(publicDir) {
+    const modules = new ModuleMap(publicDir);
     return (_req, res) => {
-      const html = fs.readFileSync(path.join(publicDir, 'index.html'), 'utf8');
+      const html = modules.apply(fs.readFileSync(path.join(publicDir, 'index.html'), 'utf8'));
       res.set('Cache-Control', 'no-cache').type('html');
       res.send(this.version ? html.replace('<head>', `<head>\n  <meta name="bullis-version" content="${this.version}" />`) : html);
     };
