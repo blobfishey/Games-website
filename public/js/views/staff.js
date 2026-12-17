@@ -5,6 +5,7 @@ import {
   staff, staffMeta, busy, ask, confirm, fxGrid, playerMenu, playerChip, roomControls, gameActions, resetPassword, renameAccount,
 } from './staffKit.js';
 import { computersTab } from './staffComputers.js';
+import { support, devStatus, prepare, prove, enrollStart, enrollCreate, devError } from '../core/developer.js';
 
 const TABS = [
   ['dashboard', '📊', 'Dashboard'],
@@ -27,7 +28,7 @@ export function StaffView({ navigate }) {
 
   const nav = h('nav.staff-nav');
   const content = h('section.staff-content');
-  const devBadge = h('span.badge-dev', { hidden: true, title: 'Developer mode: this computer only' }, '🧑‍💻 DEVELOPER');
+  const devBadge = h('span.badge-dev', { hidden: true, title: 'Developer: proven with your passkey on this connection' }, '🧑‍💻 DEVELOPER');
   const isDev = () => Boolean(boot && boot.developer);
   const tabs = () => TABS.filter(([, , , dev]) => !dev || isDev());
   const el = h('div.staff-page',
@@ -92,6 +93,7 @@ export function StaffView({ navigate }) {
       [['info', '📢 Info'], ['party', '🎉 Party'], ['alert', '🚨 Alert']].map(([v, l]) => h('option', { value: v }, l)));
     add(content,
       head('📊 Dashboard', 'Live view of Bullis Games.'),
+      developerCard(),
       live,
       h('div.card.card-pad', { style: { marginTop: '16px' } },
         h('h3', { style: { marginBottom: '10px' } }, '📣 Announce to everyone'),
@@ -120,6 +122,96 @@ export function StaffView({ navigate }) {
           h('b', `🧲 Absolute is on: ${data.absolute.by} is holding everyone in room ${data.absolute.code}. `),
           h('button.btn.btn-sm', { onclick: () => staff.room(data.absolute.code, 'absolute', { on: false }).then(refresh) }, 'Turn it off')));
     };
+  }
+
+  function developerCard() {
+    const card = h('div.card.card-pad', { style: { marginBottom: '16px' } });
+    let ready = null;
+    let timer = null;
+    let gone = false;
+    const prev = stopTab;
+    stopTab = () => { gone = true; clearTimeout(timer); if (prev) prev(); };
+    const sup = support();
+    const line = h('div.hint');
+    const proveBtn = h('button.btn.btn-primary', { disabled: true, onclick: async () => {
+      const c = ready;
+      ready = null;
+      proveBtn.disabled = true;
+      const r = c ? await prove(c) : { ok: false, error: 'stale' };
+      if (r.ok) { toast('Developer mode on.', 'success'); return; }
+      if (r.error === 'stale') toast('That took too long. Press it again.', 'warn');
+      else toast(devError(r), 'error');
+      fetchChallenge();
+    } }, '🔑 Prove it\'s me');
+    const fetchChallenge = async () => {
+      clearTimeout(timer);
+      if (gone || isDev() || !sup.ok) return;
+      const c = await prepare();
+      if (gone) return;
+      if (c && c.ok) {
+        ready = c;
+        proveBtn.disabled = false;
+        line.textContent = 'Press the button, then use Touch ID, your phone or your security key.';
+        timer = setTimeout(fetchChallenge, Math.max(5000, c.timeout - 5000));
+      } else {
+        ready = null;
+        proveBtn.disabled = true;
+        line.textContent = devError(c);
+        if (c && c.error === 'rate') timer = setTimeout(fetchChallenge, 30000);
+      }
+    };
+    const setup = () => {
+      const origin = location.origin;
+      const code = h('input.input', { placeholder: 'Paste the setup code from your computer…', autocomplete: 'off', spellcheck: false });
+      const out = h('div');
+      let opts = null;
+      const make = h('button.btn', { disabled: true, onclick: async () => {
+        const o = opts;
+        opts = null;
+        make.disabled = true;
+        const r = o ? await enrollCreate(o) : { ok: false, error: 'stale' };
+        if (!r.ok) { toast(r.error === 'stale' ? 'Check the code again.' : devError(r), 'error'); return; }
+        clear(out);
+        const box = h('textarea.input', { readonly: true, rows: 4, style: { width: '100%', fontFamily: 'monospace', fontSize: '11px' }, onclick: (e) => e.target.select() });
+        const line2 = `node scripts/enroll-developer.js add ${r.request}`;
+        box.value = line2;
+        add(out,
+          h('p', 'Passkey made. Copy this command and run it in a terminal in the project folder on your computer. When it says "Certified", press "Prove it\'s me" here.'),
+          box,
+          h('button.btn.btn-sm', { onclick: () => { copyText(line2); toast('Copied.', 'success'); } }, 'Copy'));
+      } }, '2. Create the passkey');
+      const check = h('button.btn', { onclick: async () => {
+        const r = await enrollStart(code.value);
+        if (!r.ok) { toast(r.error === 'code-origin' ? `That code is for ${r.codeOrigin}, not ${origin}.` : devError(r), 'error'); return; }
+        opts = r;
+        make.disabled = false;
+        toast('Code accepted. Now create the passkey.', 'success');
+      } }, '1. Check code');
+      const cmd = `node scripts/enroll-developer.js code ${origin}`;
+      return h('details', { style: { marginTop: '10px' } },
+        h('summary', 'Set up a passkey for this site'),
+        h('p.hint', 'On your own computer (the one with the root key), run:'),
+        h('div.invite-box', h('input.input', { value: cmd, readonly: true, onclick: (e) => e.target.select() }),
+          h('button.btn.btn-sm', { onclick: () => { copyText(cmd); toast('Copied.', 'success'); } }, 'Copy')),
+        h('div.row', { style: { marginTop: '8px' } }, code, check, make),
+        out);
+    };
+    const render = (st) => {
+      clear(card);
+      const on = isDev();
+      add(card,
+        h('h3', { style: { marginBottom: '6px' } }, '🧑‍💻 Developer: ', on ? h('span.badge-dev', 'ON') : h('span.muted', 'off (normal staff)')),
+        on ? h('div.hint', 'Proven with your passkey for this connection. Signing out, a new sign-in or reloading the page turns it off.') : null,
+        !on && !sup.ok ? h('div.hint', sup.why) : null,
+        !on && sup.ok ? h('div.row', proveBtn, line) : null,
+        st && st.ok && !st.ready ? h('div.hint', devError({ error: 'not-ready' })) : null,
+        sup.ok && st && st.ok && st.ready ? setup() : null);
+      if (!on && sup.ok && st && st.ok && st.ready && st.enrolled > 0) fetchChallenge();
+      else if (!on && sup.ok && st && st.ok) line.textContent = devError({ error: st.ready ? (st.origin ? 'none' : st.why) : 'not-ready' });
+    };
+    render(null);
+    devStatus().then((st) => { if (!gone) render(st); });
+    return card;
   }
 
   function computers() {

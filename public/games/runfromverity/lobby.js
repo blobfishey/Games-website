@@ -6,6 +6,7 @@
 
 import { openTree, closeTree } from './upgrades.js';
 import { openGunsmith, closeGunsmith } from './gunsmith.js';
+import { devSwitch } from './devswitch.js';
 import { NODES, NODE, isFree, GID } from './engine/tree.js';
 import { GUNS, gunBlocked } from './engine/guns.js';
 import { VTYPES, DEFAULT_TYPE } from './engine/vtypes.js';
@@ -118,7 +119,7 @@ export default {
         ui.h('span.rv-loadout-k', k), `${it.icon} ${it.name}`);
       using.replaceChildren(ui.h('span.rv-lobby-using-k', 'You bring'),
         chip('Gun', gun, gun.id), ui.h('button.rv-loadout-chip.gs', { title: 'Its parts: optics, lasers, magazines, muzzles, grips, stocks, finishes', onclick: () => openGunsmith({ gun: gun.id }) }, '🔧 Gunsmith'),
-        chip('Ability', gear, gear.id), chip('As Verity', type, type.id));
+        chip('Ability', gear, gear.id), chip('As Verity', type, type.id), ...[devSwitch()].filter(Boolean));
     };
     counted();
     const offCount = store.on('wallet', counted);

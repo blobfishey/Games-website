@@ -162,8 +162,9 @@ const MissionsMixin = {
     for (const p of humans) {
       const e = wallet.entry(p.id, p.name);
       if (!e) continue;
-      if (ensure(e, Boolean(p.staff))) wallet.save();
-      this.msn.set(p.id, { id: p.id, staff: Boolean(p.staff), start: this.hiders.has(p.id) ? 'hider' : 'verity', last: {}, round: {}, floor: {}, done: [] });
+      const gear = wallet.gearOn(p.id, p.staff);
+      if (ensure(e, gear)) wallet.save();
+      this.msn.set(p.id, { id: p.id, staff: gear, start: this.hiders.has(p.id) ? 'hider' : 'verity', last: {}, round: {}, floor: {}, done: [] });
     }
   },
 

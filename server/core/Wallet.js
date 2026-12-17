@@ -16,6 +16,7 @@ class Wallet {
     this.data = { players: {} };
     this._saveTimer = null;
     this.manager = null;
+    this.gear = new Set();
     this.linked = false;
     this.fromFile = false;
     this.unreadable = false;
@@ -158,6 +159,14 @@ class Wallet {
     if (this.linked) (e.at ||= {})[key] = Date.now();
   }
 
+  gearOn(id, staff = true) {
+    return Boolean(staff && typeof id === 'string' && this.gear.has(id));
+  }
+
+  setGear(id, on) {
+    if (on) this.gear.add(id); else this.gear.delete(id);
+  }
+
   view(id, staff = false) {
     const e = this.entry(id);
     if (!e) return null;
@@ -166,7 +175,7 @@ class Wallet {
       const { recent, ...rest } = m || {};
       return [g, rest];
     }));
-    return { money: e.money, owned: e.owned, equip: e.equip, staff: Boolean(staff), ...(e.notes ? { notes: e.notes } : {}), ...(missions ? { missions } : {}), ...(e.attachments ? { attachments: e.attachments } : {}), ...(e.gifts ? { gifts: e.gifts } : {}), ...(e.skins ? { skins: e.skins } : {}) };
+    return { money: e.money, owned: e.owned, equip: e.equip, staff: this.gearOn(id, staff), ...(e.notes ? { notes: e.notes } : {}), ...(missions ? { missions } : {}), ...(e.attachments ? { attachments: e.attachments } : {}), ...(e.gifts ? { gifts: e.gifts } : {}), ...(e.skins ? { skins: e.skins } : {}) };
   }
 
   viewFor(socket) {
@@ -174,7 +183,7 @@ class Wallet {
     const v = this.view(p.id, p.staff);
     if (!v || p.staff || !this.manager || !this.manager.maySeeStaff(socket)) return v;
     const seen = this.manager.viewState(p.id);
-    const out = { ...v, staff: true, equip: { ...v.equip, ...seen.equip } };
+    const out = { ...v, staff: this.gearOn(p.id), equip: { ...v.equip, ...seen.equip } };
     for (const [gameId, guns] of Object.entries(seen.kits)) {
       out.attachments = { ...out.attachments, [gameId]: { ...(out.attachments || {})[gameId], ...guns } };
     }
@@ -215,7 +224,7 @@ class Wallet {
   owns(id, gameId, itemId, staff = false) {
     const it = this.item(gameId, itemId);
     if (!it) return false;
-    if (staff || it.price === 0) return true;
+    if (this.gearOn(id, staff) || it.price === 0) return true;
     const e = this.data.players[id];
     return Boolean(e && e.owned[gameId] && e.owned[gameId].includes(itemId));
   }
@@ -292,7 +301,7 @@ class Wallet {
   }
 
   isOff(id, gameId, it, staff = false) {
-    return Boolean(it && it.off && !staff && !this.gifted(id, gameId, it.off));
+    return Boolean(it && it.off && !this.gearOn(id, staff) && !this.gifted(id, gameId, it.off));
   }
 
   outOfSeason(it) {
@@ -305,7 +314,7 @@ class Wallet {
   buy(id, gameId, itemId, staff = false) {
     const it = this.item(gameId, itemId);
     if (!it) throw new Error("That isn't for sale.");
-    if (it.staffOnly && !staff) throw new Error('Only staff can hand that out.');
+    if (it.staffOnly && !this.gearOn(id, staff)) throw new Error('Only staff can hand that out.');
     if (this.isOff(id, gameId, it, staff)) throw new Error(it.offText || "That's unavailable right now.");
     if (this.outOfSeason(it)) throw new Error(this.seasonText(it));
     if (this.owns(id, gameId, itemId, staff)) throw new Error('You already have it.');
@@ -415,7 +424,7 @@ class Wallet {
       const G = this.registry.get(String(gameId || ''));
       if (!G || typeof G.onMission !== 'function') return ack(cb, { ok: false, error: 'That game has no missions.' });
       try {
-        const r = G.onMission(String(action || ''), { id: String(id || '') }, { wallet: this, playerId: p.id, staff: Boolean(p.staff), manager: this.manager, socket }) || {};
+        const r = G.onMission(String(action || ''), { id: String(id || '') }, { wallet: this, playerId: p.id, staff: this.gearOn(p.id, p.staff), manager: this.manager, socket }) || {};
         if (r.ok) this.push(p.id);
         ack(cb, { ...r, wallet: this.viewFor(socket) });
       } catch (err) {
@@ -432,7 +441,7 @@ class Wallet {
       try {
         const room = this.manager && this.manager.rooms.get(socket.data.roomCode);
         const game = room && room.game && room.gameId === gameId ? room.game : null;
-        r = G.onGunsmith(String(action || ''), args, { wallet: this, playerId: p.id, staff: Boolean(p.staff), game }) || {};
+        r = G.onGunsmith(String(action || ''), args, { wallet: this, playerId: p.id, staff: this.gearOn(p.id, p.staff), game }) || {};
         if (r.ok) this.push(p.id, r.bought ? { bought: r.bought } : {});
       } catch (err) {
         failed = err;

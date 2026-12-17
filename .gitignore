@@ -32,6 +32,9 @@ data/lag-reports.jsonl
 
 data/owner.key
 data/developer-device.key*
+data/developer-server.key*
+data/developer-state.json*
+data/developer-issued.json*
 
 data/update.json
 

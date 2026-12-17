@@ -16,6 +16,7 @@ import { VTYPES, VORDER, DEFAULT_TYPE } from './engine/vtypes.js';
 import { GEAR, GEAR_ORDER, DEFAULT_GEAR } from './engine/gear.js';
 import { NODE, anyNode, canBuy, effectsOf, gunWith } from './engine/tree.js';
 import { openTree } from './upgrades.js';
+import { devSwitch } from './devswitch.js';
 
 const MODE = { semi: 'Semi-auto', auto: 'Full auto', pump: 'Pump action', bolt: 'Bolt action', spin: 'Spins up', orbital: 'Orbital uplink', flame: 'Hold to spray', accel: 'Hold: wind up, then beam' };
 
@@ -98,7 +99,7 @@ export function mountArmory(root, opts) {
       h('div.rv-arm-head',
         h('div', h('b', opts.title || '🔫 Armory'),
           h('span.rv-arm-sub', opts.swapNow && opts.swapNow() === false ? ' · you can swap guns while you hide; what you pick now is for next round' : ' · every round you play earns money; unlock more in Upgrade Development')),
-        h('div.rv-arm-headr', !opts.noTreeButton && treeButton(h), h('span.chip.money-chip', `💵 $${(w.money || 0).toLocaleString()}`, w.staff ? ' · 🛡️ staff: everything' : ''))),
+        h('div.rv-arm-headr', !opts.noTreeButton && treeButton(h), devSwitch(), h('span.chip.money-chip', `💵 $${(w.money || 0).toLocaleString()}`, w.staff ? ' · 🛡️ staff: everything' : ''))),
       h('div.rv-arm-grid', cards));
   };
   render();
@@ -153,7 +154,7 @@ export function mountTypes(root, opts) {
       h('div.rv-arm-head',
         h('div', h('b', opts.title || '🫥 Which Verity you are'),
           h('span.rv-arm-sub', later ? ' · you can change while you count; what you pick now is for next round' : ' · when you play him (unlocked in Upgrade Development, each after the one before)')),
-        h('div.rv-arm-headr', !opts.noTreeButton && treeButton(h), h('span.chip.money-chip', `💵 $${(w.money || 0).toLocaleString()}`, w.staff ? ' · 🛡️ staff: every one' : ''))),
+        h('div.rv-arm-headr', !opts.noTreeButton && treeButton(h), devSwitch(), h('span.chip.money-chip', `💵 $${(w.money || 0).toLocaleString()}`, w.staff ? ' · 🛡️ staff: every one' : ''))),
       h('div.rv-arm-grid', cards));
   };
   render();
@@ -207,7 +208,7 @@ export function mountGear(root, opts) {
       h('div.rv-arm-head',
         h('div', h('b', opts.title || '⭐ Abilities'),
           h('span.rv-arm-sub', later ? ' · you can change while you hide at the start; what you pick now is for next round' : ' · for hiding: one at a time, beside your gun (unlocked in Upgrade Development)')),
-        h('div.rv-arm-headr', !opts.noTreeButton && treeButton(h), h('span.chip.money-chip', `💵 $${(w.money || 0).toLocaleString()}`, w.staff ? ' · 🛡️ staff: every one' : ''))),
+        h('div.rv-arm-headr', !opts.noTreeButton && treeButton(h), devSwitch(), h('span.chip.money-chip', `💵 $${(w.money || 0).toLocaleString()}`, w.staff ? ' · 🛡️ staff: every one' : ''))),
       h('div.rv-arm-grid', cards));
   };
   render();

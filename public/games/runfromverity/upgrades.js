@@ -7,6 +7,7 @@ import { VTYPES, DEFAULT_TYPE } from './engine/vtypes.js';
 import { GEAR, DEFAULT_GEAR } from './engine/gear.js';
 import { traits } from './armory.js';
 import { openGunsmith } from './gunsmith.js';
+import { devSwitch } from './devswitch.js';
 
 const TAU = Math.PI * 2;
 const RING = (d) => (d <= 0 ? 0 : 320 + (d - 1) * 300); // (how far out each step from the middle is, in world units: roomy, so
@@ -197,6 +198,7 @@ class TreeScreen {
           return h('button.rv-tree-chip', { title: kind === 'type' ? 'Which Verity you are when you play him: click to see it' : `Your ${kind === 'gun' ? 'gun' : 'ability'}: click to see it`, onclick: () => this.focus(n ? id : 'abilities') }, label);
         })),
       h('div.rv-tree-right',
+        devSwitch(),
         h('span.rv-tree-money', `💵 ${money(w.money)}`, w.staff ? ' · 🛡️ staff: every node' : ''),
         h('button.rv-tree-btn.close', { title: 'Close (Esc)', 'aria-label': 'Close', onclick: () => this.close() }, '✕')));
   }

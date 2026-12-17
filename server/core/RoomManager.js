@@ -64,6 +64,7 @@ class RoomManager {
 
   _dropDeveloper(socket) {
     socket.data.developer = null;
+    socket.data.developerCred = null;
     socket.leave('developer');
   }
 

@@ -490,6 +490,14 @@ class Staff {
         for (const s of this.manager.socketsFor(id)) this.manager.refreshProfile(s);
         return { log: `Incognito ${params.value ? 'on' : 'off'}` };
       }
+      case 'devGear': {
+        const id = socket.data.playerId;
+        const wallet = this.manager.wallet;
+        if (!wallet) throw new Error('No wallet here.');
+        wallet.setGear(id, Boolean(params.value));
+        wallet.push(id);
+        return { log: `Dev mode ${params.value ? 'on' : 'off'}` };
+      }
       case 'resetLeaderboard': {
         if (!this.registry.has(params.gameId)) throw new Error('Unknown game.');
         const backup = this.stats.reset(params.gameId);
@@ -552,6 +560,7 @@ class Staff {
         email: socket.data.auth.email || null,
       },
       incognito: this.manager.incognito.has(socket.data.playerId),
+      devGear: Boolean(this.manager.wallet && this.manager.wallet.gearOn(socket.data.playerId)),
       season: this.manager.season.info(),
       autopilot: this.manager.autopilot.get(socket.data.playerId) || null,
     };

@@ -176,7 +176,7 @@ class Updater {
       lockPending: Boolean(this.locker && this.locker.pending),
       canToggleLock: Boolean(publisher && local && !this.blocked && this.locker && this.locker.available && this.locker.lock.code && !this.locker.lock.code.bad && !this.locker.pending && this.isDeveloper(socket)),
       lockOn: this.locker && this.locker.lock.code && !this.locker.lock.code.bad ? this.locker.lock.toggleOn !== false : null,
-      pushHint: publisher && !(local && staff && this.isDeveloper(socket)) ? (local ? (staff ? 'Developer mode is needed to push an update.' : 'Sign in as staff to push an update.') : 'Push from http://localhost on the server\'s computer.') : null,
+      pushHint: publisher && !(local && staff && this.isDeveloper(socket)) ? (local ? (staff ? 'Developer mode is needed to push an update.' : 'Sign in as staff to push an update.') : 'Push update, Lock and the lock switch only work at http://localhost on the computer that publishes updates (the owner\'s), even for Developer.') : null,
       version: short(this.version) || null,
       state: this.off ? 'off' : this.state,
       message: this.off || this.message,

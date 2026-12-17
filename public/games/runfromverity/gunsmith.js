@@ -10,6 +10,7 @@ import { SKINS, applySkin } from './engine/skins.js';
 import { stripeTexture } from './skinfx.js';
 import { loadKeys, keysLabel } from './keys.js';
 import { traits } from './armory.js';
+import { devSwitch } from './devswitch.js';
 
 const THREE_URL = '/vendor/three/three.module.js';
 const GID = 'runfromverity';
@@ -214,7 +215,7 @@ class Gunsmith {
     this.topEl.replaceChildren(
       h('div.rv-gs-title', h('b', '🔧 GUNSMITH'), h('span', 'Run from Verity · parts for each gun')),
       h('div.rv-gs-guns', ...guns.map((id) => h(`button.rv-gs-gun${id === this.gun ? '.on' : ''}${this.ownsGun(id) ? '' : '.locked'}`, { title: this.ownsGun(id) ? GUNS[id].name : `${GUNS[id].name}: not yours yet (unlock it in Upgrade Development); you can still look and try parts on`, onclick: () => this.pickGun(id) }, `${gunBlocked(w, id) ? '⛔' : this.ownsGun(id) ? GUNS[id].icon : '🔒'} ${GUNS[id].short}`))),
-      h('div.rv-gs-right', h('span.rv-gs-money', `💵 ${money(w.money)}`, w.staff ? ' · 🛡️ staff' : ''),
+      h('div.rv-gs-right', devSwitch(), h('span.rv-gs-money', `💵 ${money(w.money)}`, w.staff ? ' · 🛡️ staff' : ''),
         h('button.rv-gs-btn.close', { title: 'Close (Esc)', 'aria-label': 'Close', onclick: () => this.close() }, '✕')));
   }
 

@@ -17,7 +17,6 @@ const Accounts = require('./core/Accounts');
 const Moderation = require('./core/Moderation');
 const Staff = require('./core/Staff');
 const Developer = require('./core/Developer');
-const DeveloperSigner = require('./core/DeveloperSigner');
 const Tunnel = require('./core/Tunnel');
 const Parkour = require('./core/Parkour');
 const Advent = require('./core/Advent');
@@ -67,13 +66,7 @@ async function main() {
   });
   network.tunnel = tunnel.info();
   const staff = new Staff({ io, manager, auth, moderation, registry, stats, tunnel });
-  const ownOrigins = () => ({
-    local: [`http://localhost:${PORT}`, `http://127.0.0.1:${PORT}`, `http://[::1]:${PORT}`],
-    lan: [network.lanOrigin, network.mdnsOrigin, network.shortUrl && `http://${network.shortUrl}`].map((o) => String(o || '').trim()).filter(Boolean),
-    tunnel: network.publicOrigin || null,
-    extra: String(process.env.BULLIS_ORIGINS || '').split(',').map((o) => o.trim()).filter(Boolean),
-  });
-  manager.developer = new Developer({ io, manager, auth, moderation, staff, origins: ownOrigins });
+  manager.developer = new Developer({ io, manager, moderation, staff, lock });
   const { cloud, line: cloudLine } = CloudSync.create({ accounts, wallet, stats, parkour: manager.parkour, registry }, process.env, lock);
   if (cloud) { manager.cloud = cloud; cloud.wire({ manager, wallet, staff }); }
   lock.setStores([accounts, wallet, stats, manager.parkour]);
@@ -127,7 +120,7 @@ async function main() {
   server.listen(PORT, HOST, () => {
     if (process.send) process.send({ type: 'ready' });
     updater.start();
-    DeveloperSigner.start();
+    console.log(manager.developer.line());
     if (lock.locked) console.log(`   🔒 Update required (no accounts or staff here): ${lock.explain()}`);
     console.log(`\n✅ Bullis Games running at http://localhost:${PORT}`);
     if (network.shortUrl) console.log(`   📶 Coworkers on the Wi-Fi can type: ${network.shortUrl}   (or ${lanOrigin})`);

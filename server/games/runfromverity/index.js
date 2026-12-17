@@ -1415,7 +1415,7 @@ class RunFromVerity extends BaseGame {
     if (p && p.isBot) return this.botUps(seeker ? 'verity' : 'hiders');
     const wallet = this.room.manager && this.room.manager.wallet;
     if (!p || p.isBot || !wallet || typeof wallet.ownedIn !== 'function') return {};
-    return { ...TR.effectsOf(p.staff ? 'all' : wallet.ownedIn(id, 'runfromverity')), ...(seeker ? {} : this.kitUps(id)) };
+    return { ...TR.effectsOf(wallet.gearOn(id, p.staff) ? 'all' : wallet.ownedIn(id, 'runfromverity')), ...(seeker ? {} : this.kitUps(id)) };
   }
 
   kitUps(id) {
@@ -1470,7 +1470,7 @@ class RunFromVerity extends BaseGame {
     return want && G.GUNS[want] && wallet.owns(id, 'runfromverity', want, p.staff) && RunFromVerity.gunOk(wallet, id, want, p.staff) ? want : G.DEFAULT_GUN;
   }
 
-  static gunOk(wallet, id, gun, staff = false) { return (!G.gunOff(gun) || Boolean(staff) || Boolean(wallet && wallet.gifted(id, 'runfromverity', gun))) && !RunFromVerity.gunOutOfSeason(wallet, gun); }
+  static gunOk(wallet, id, gun, staff = false) { return (!G.gunOff(gun) || Boolean(wallet && wallet.gearOn(id, staff)) || Boolean(wallet && wallet.gifted(id, 'runfromverity', gun))) && !RunFromVerity.gunOutOfSeason(wallet, gun); }
 
   /** A seasonal gun (the Accelerator: winter) while its season's off: nobody carries, picks or fits it, staff included. */
   static gunOutOfSeason(wallet, gun) {
