@@ -49,6 +49,7 @@ class Lock {
     this.listeners = [];
     this.locked = !this.owner && this.everLocked;
     this.why = this.locked ? 'checking' : null;
+    this.toggleOn = true;
     this.files = [];
     this.startDirty = null;
     this.checkedAt = 0;
@@ -197,6 +198,7 @@ class Lock {
       this.saveState();
     }
     if (body.epoch > code.epoch) return { why: 'update' };
+    if (body.state === 'inactive') return null;
     if (body.state !== 'active') return { why: 'moving' };
     if (body.check !== LockFile.sha(code.code)) return { why: 'modified', files: [LockFile.FILE] };
     return this.judgeCode(body);
@@ -250,7 +252,7 @@ class Lock {
     }
     const body = record && this.code ? LockFile.verify(this.code.publicKey, record) : null;
     const fine = record === null ? !this.everLocked
-      : Boolean(body && body.state === 'active' && body.epoch === this.code.epoch && body.counter >= ((this.state.seen || {}).counter || 0));
+      : Boolean(body && (body.state === 'active' || body.state === 'inactive') && body.epoch === this.code.epoch && body.counter >= ((this.state.seen || {}).counter || 0));
     if (fine) { this.checkedAt = Date.now(); return true; }
     await this.check();
     return false;
@@ -277,12 +279,13 @@ class Lock {
     try {
       const record = await this.db.get('lock');
       const body = record && LockFile.verify(LockFile.publicOf(this.signingKey()), record);
+      if (body && body.epoch === epoch) this.toggleOn = body.state !== 'inactive';
       const counter = this.state.counter || this.code.counter + 1;
       if (body && body.epoch > epoch) {
         this.log('  🔒 The database has a newer lock than this computer\'s code: git pull.');
         return null;
       }
-      if (body && body.epoch === epoch && body.counter >= counter && body.state === 'active' && body.check === LockFile.sha(code)) return null;
+      if (body && body.epoch === epoch && body.counter >= counter && (body.state === 'active' || body.state === 'inactive') && body.check === LockFile.sha(code)) return null;
       const commit = this.state.commit || (await this.git(['log', '-1', '--format=%H', '--', LockFile.FILE])).out;
       const repo = this.state.repo || Lock.repoUrl((await this.git(['remote', 'get-url', 'origin'])).out);
       if (!commit || !repo) return null;

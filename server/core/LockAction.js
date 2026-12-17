@@ -95,6 +95,34 @@ class LockAction {
     return this.busy;
   }
 
+  toggle() {
+    this.busy ||= this._toggle().finally(() => { this.busy = null; });
+    return this.busy;
+  }
+
+  async _toggle() {
+    const { lock } = this;
+    if (!this.available) no('Lock needs cloud accounts, on the owner\'s computer.');
+    if (this.pending) no('A lock is half done: press Finish lock first.');
+    const code = lock.code;
+    if (!code || code.bad) no('Nothing has been locked yet.');
+    const key = lock.signingKey();
+    if (!key) no('data/lock.key is missing.');
+    const record = await lock.db.get('lock');
+    const body = record && LockFile.verify(code.publicKey, record);
+    if (!body) no('The lock record in the database is missing or isn\'t genuine.');
+    if (body.epoch !== code.epoch) no('The database has a different epoch than this computer\'s code: git pull.');
+    if (body.state === 'moving') no('A lock is in progress. It clears by itself.');
+    const next = body.state === 'inactive' ? 'active' : 'inactive';
+    const counter = Math.max(body.counter, lock.state.counter || 0, code.counter) + 1;
+    await lock.publish({ epoch: body.epoch, counter, commit: body.commit, repo: body.repo, state: next, check: body.check });
+    lock.state.counter = counter;
+    lock.saveState();
+    lock.toggleOn = next === 'active';
+    this.log(`  🔒 Version lock turned ${lock.toggleOn ? 'on' : 'off'} (epoch ${body.epoch}).`);
+    return { on: lock.toggleOn, epoch: body.epoch };
+  }
+
   async _resume() {
     const { lock, cloud } = this;
     if (!this.pending) return { done: true };

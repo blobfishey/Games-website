@@ -96,6 +96,35 @@ async function lockVersions(button) {
   });
 }
 
+async function toggleLock(button, on) {
+  modal({
+    title: on ? 'Turn the version lock off?' : 'Turn the version lock back on?',
+    body: h('div', on
+      ? [
+        h('p', 'Every server goes back to needing the current, unmodified code to have accounts, staff and leaderboards. This is the normal state.'),
+      ]
+      : [
+        h('p', 'Every other server gets accounts, staff and leaderboards back immediately, even if it\'s on an older or changed copy of the code. Guests already could play anywhere.'),
+        h('p.muted', 'Nothing about the data changes: this only turns the version check off. Turn it back on any time.'),
+      ]),
+    actions: [
+      { label: 'Cancel', class: 'btn-ghost' },
+      {
+        label: on ? 'Turn on' : 'Turn off',
+        class: 'btn-primary',
+        onClick: async () => {
+          button.disabled = true;
+          const r = await net.request('update:lockToggle', {}, 60_000);
+          button.disabled = false;
+          if (r.ok) toast(r.on ? '🔒 Version lock is back on.' : '🔓 Version lock is off: every server is open now.', 'success', 6000);
+          else modal({ title: 'Not changed', body: h('p', r.error), actions: [{ label: 'OK' }] });
+          net.request('update:status').then((s) => { if (s.ok) window.dispatchEvent(new CustomEvent('bullis:update-status', { detail: s })); });
+        },
+      },
+    ],
+  });
+}
+
 const LABEL = { A: 'new', M: 'changed', D: 'removed' };
 
 async function pushUpdate(button) {
@@ -136,6 +165,7 @@ export function updatePanel(cleanups) {
     clear(el);
     const push = h('button.btn.btn-sm.btn-primary', { onclick: () => pushUpdate(push) }, '⬆️ Push update');
     const lock = h('button.btn.btn-sm', { onclick: () => lockVersions(lock) }, s.lockPending ? '🔒 Finish lock' : '🔒 Lock');
+    const toggle = h('button.btn.btn-sm', { onclick: () => toggleLock(toggle, s.lockOn) }, s.lockOn ? '🔓 Turn lock off' : '🔒 Turn lock back on');
     const check = h('button.btn.btn-sm', {
       onclick: async () => {
         check.disabled = true;
@@ -152,7 +182,7 @@ export function updatePanel(cleanups) {
       s.role === 'publisher' ? 'This computer pushes updates.' : null,
       s.pushHint,
     ].filter(Boolean).join(' · ');
-    el.append(...[h('div.grow.update-text', what), s.state !== 'off' && check, s.canPush && push, s.canLock && lock].filter(Boolean));
+    el.append(...[h('div.grow.update-text', what), s.state !== 'off' && check, s.canPush && push, s.canLock && lock, s.canToggleLock && toggle].filter(Boolean));
   };
   const load = async () => { s = await net.request('update:status'); render(); };
   const after = (e) => { s = e.detail; render(); };

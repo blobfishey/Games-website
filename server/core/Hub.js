@@ -127,16 +127,8 @@ class Hub {
     return Boolean(p && (p.staff || p.staffView));
   }
 
-  _anyDeveloper() {
-    for (const s of this.io.sockets.sockets.values()) if (this.manager.isDeveloper(s)) return true;
-    return false;
-  }
-
   sees(socket) {
-    const p = socket.data.profile;
-    if (!p || this.manager.updateRequired()) return false;
-    if (this.mode === 'everyone' || this._anyDeveloper()) return true;
-    return this.mode === 'staff' && this.manager.realStaff(socket);
+    return Boolean(socket.data.profile) && !this.manager.updateRequired();
   }
 
   push() {

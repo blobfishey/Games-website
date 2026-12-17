@@ -82,7 +82,6 @@ class Developer {
     this.moderation.record(this.staff.staffName(socket), 'Developer mode on', '', { dev: true });
     socket.emit('developer:state', { developer: true });
     if (p && (Boolean(was.staff) !== Boolean(p.staff) || Boolean(was.staffView) !== Boolean(p.staffView))) socket.emit('auth:changed');
-    if (this.manager.hub) this.manager.hub.push();
   }
 
   _wire(socket) {

@@ -173,6 +173,8 @@ class Updater {
       canPush: publisher && local && staff && !this.blocked && this.isDeveloper(socket),
       canLock: Boolean(publisher && local && !this.blocked && this.locker && this.locker.available && this.isDeveloper(socket)),
       lockPending: Boolean(this.locker && this.locker.pending),
+      canToggleLock: Boolean(publisher && local && !this.blocked && this.locker && this.locker.available && this.locker.lock.code && !this.locker.lock.code.bad && !this.locker.pending && this.isDeveloper(socket)),
+      lockOn: this.locker && this.locker.lock.code && !this.locker.lock.code.bad ? this.locker.lock.toggleOn !== false : null,
       pushHint: publisher && !(local && staff && this.isDeveloper(socket)) ? (local ? (staff ? 'Developer mode is needed to push an update.' : 'Sign in as staff to push an update.') : 'Push from http://localhost on the server\'s computer.') : null,
       version: short(this.version) || null,
       state: this.off ? 'off' : this.state,
@@ -225,6 +227,7 @@ class Updater {
       this.set('current', 'Locked.');
       return { ok: true, ...r };
     }));
+    on('update:lockToggle', locking(async () => ({ ok: true, ...await this.locker.toggle() })));
     on('update:push', publish(async ({ token }) => {
       if (this.locker && ['commit', 'push'].includes((this.locker.pending || {}).step)) throw new PushUpdate.Refused('A lock is half done: press Finish lock first.');
       const p = await PushUpdate.push(this.root, token, opts());
