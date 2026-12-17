@@ -27,7 +27,7 @@ export const slotName = (gun, slot) => (SLOT_NAMES[gun] && SLOT_NAMES[gun][slot]
  *   steady × spread and kick while you crouch (a bipod)
  *   (the flamethrower's: reach × how far the stream goes, cone × how wide it is, heat × how hot (its damage), steer ×
  *   how fast it follows a swing, shake × how much it shakes in your hands)
- *   (the Accelerator's: wind × how long it winds up before the beam: the Supercharger halves it)
+ *   (the Accelerator's energy core: lv, its level 0…5, bought in order; ACCEL_LEVELS has each level's numbers)
  *   sight  what aiming looks like (hud.js: irons, reddot, holo, prism, scope, sniper, canted)
  *   tint   the laser's colour (tree.js LASERS); beam: 'none' (no laser) | 'faint' (only you see it)
  * price: dollars (0: free, everyone has it); needs: a part in the same slot you must own first (on that gun).
@@ -56,8 +56,12 @@ export const PARTS = {
     twin: { name: 'Fast-mag (taped twin)', icon: '⚡', price: 700, reload: 0.8, ads: 0.95, speed: 0.99, desc: 'Two magazines taped together: flip it over and it\'s in. Heavier.' },
     light: { name: 'Light polymer', icon: '🪶', price: 300, rounds: 'light', reload: 0.94, ads: 1.06, speed: 1.015, desc: 'A light polymer magazine: fewer rounds, but quicker in every way.' },
     saddle: { name: 'Side saddle', icon: '🧷', price: 600, reload: 0.85, ads: 0.96, speed: 0.99, desc: 'Spare shells on the side, right where your hand goes: each one goes in faster.' },
-    core: { name: 'Standard core', icon: '🔋', price: 0, desc: 'The void-gem core it came with: four seconds of winding up before the beam.' },
-    super: { name: 'Supercharger', icon: '⚡', price: 4000, wind: 0.5, desc: 'A second energy canister on a heavier regulator: it winds up in half the time (two seconds, not four). The beam is the same.' },
+    core: { name: 'Standard core', icon: '🔋', price: 0, lv: 0, desc: 'The void-gem core it came with (Level 0): four seconds of winding up, a 6.5 second beam (10 ticks a second, 110% of his health in all), 30 m, then six seconds to cool.' },
+    lv1: { name: 'Core Lv 1: Extra Juice', icon: '🔋', price: 2000, lv: 1, desc: 'More juice through the core: a whole beam on his body hits 25% harder (138% of his health, not 110%: 4.7 seconds of it puts him down).' },
+    lv2: { name: 'Core Lv 2: Second Energy Canister', icon: '🔋', price: 6000, lv: 2, needs: 'lv1', desc: 'A second canister feeds it: it winds up in 3.2 seconds (not 4), reaches 33 m, and hits twice as hard as the standard core (230% in all, 2.8 seconds puts him down).' },
+    lv3: { name: 'Core Lv 3: Powerhouse Armor', icon: '🔋', price: 9500, lv: 3, needs: 'lv2', desc: 'A heavier, armoured housing round the core: it hits 3.4 times as hard as the standard core (370%, 1.8 seconds on his body puts him down) and cools in 2.4 seconds (not 6).' },
+    super: { name: 'Core Lv 4: Supercharger', icon: '⚡', price: 24500, lv: 4, needs: 'lv3', desc: 'Twin canisters on a heavier regulator: it winds up in 2 seconds, ticks faster, reaches 36 m, and hits six times as hard as the standard core (670%: a second on his body puts him down).' },
+    lv5: { name: 'Core Lv 5: Vessel of Infinite Destruction', icon: '💜', price: 43500, lv: 5, needs: 'super', desc: 'The top level, with purple trim: it winds up in 1.5 seconds, ticks 20 times a second, reaches 38 m, holds on to him more easily, and hits ten times as hard as the standard core (1,130%: half a second on his body puts him down).' },
     moon: { name: 'Moon clips', icon: '🌙', price: 500, reload: 0.8, speed: 0.99, desc: 'All six on one ring: in at once.' },
     tank: { name: 'Standard tank', icon: '🛢️', price: 0, desc: 'The tank it came with: nearly ten seconds of fire.' },
     bigtank: { name: 'Big tank', icon: '🛢️', price: 1100, rounds: 'bigtank', reload: 1.18, speed: 0.97, desc: 'Three more seconds of fire in a fatter tank: heavier to carry, and slower to swap.' },
@@ -138,7 +142,7 @@ export const FITS = {
   rifle: { optic: ['holo', 'irons', 'reflex', 'prism2', 'scope4', 'canted'], laser: ['red', 'none', 'green', 'combo', 'faint'], mag: ['std', 'ext', 'drum', 'twin', 'light'], muzzle: ['hider', 'bare', 'comp', 'brake', 'supp'], grip: ['none', 'vert', 'angled', 'stubby', 'bipod'], stock: ['fixed', 'coll', 'skel', 'pad'], finish: FIN },
   minigun: { laser: ['red', 'none', 'green', 'combo'], mag: ['std', 'ext', 'light'], grip: ['none', 'bipod'], finish: FIN },
   flamer: { mag: ['tank', 'bigtank', 'lighttank'], muzzle: ['nozzle', 'jet', 'fan'], grip: ['handle', 'brace', 'pgrip'], finish: FIN },
-  accel: { mag: ['core', 'super'], finish: FIN },
+  accel: { mag: ['core', 'lv1', 'lv2', 'lv3', 'super', 'lv5'], finish: FIN },
   sniper: { optic: ['scope8', 'scope4', 'canted'], laser: ['red', 'none', 'green', 'combo', 'faint'], muzzle: ['brake', 'bare', 'hider', 'comp', 'supp'], grip: ['bipod', 'none'], stock: ['fixed', 'skel', 'pad'], finish: FIN },
   rpg: { optic: ['irons', 'reflex'], laser: ['red', 'none'], finish: FIN },
   orbital: {},
@@ -255,8 +259,33 @@ export function withKit(g, kit) {
   o.flash = r4(o.flash * flash); o.light = r4(o.light * light); o.steady = r4(o.steady * steady);
   if (FITS[gun].laser) { o.beam = lz.beam || null; if (lz.tint) o.laserTint = lz.tint; else if (k.laser) delete o.laserTint; } // (no laser slot: what the gun has)
   if (o.mode === 'flame') { o.reach = r4(o.reach * reach); o.cone = o.cone.map((c) => r4(c * cone)); o.dmg = r4(o.dmg * heat); o.steer = r4(o.steer * steer); o.shake = r4((o.shake || 1) * shake); }
-  if (o.mode === 'accel') o.accel = { ...o.accel, windMs: Math.round(o.accel.windMs * wind) };
+  if (o.mode === 'accel') {
+    const lv = accelLevel(k);
+    o.accel = { ...o.accel, windMs: Math.round(o.accel.windMs * wind), ...ACCEL_LEVELS[lv] };
+    o.accelLv = lv;
+  }
   return o;
+}
+
+/**
+ * The Accelerator's core levels (Tower Defense Simulator's Accelerator, tds.wiki, Solar Requiem Night II, 16 Oct 2026),
+ * bought in order in the Gunsmith's Energy core slot: what each level sets on GUNS.accel.accel (a level keeps everything
+ * the ones below it gave). The beam's total stays exact whatever the tick (guns.js accelPerTick).
+ */
+export const ACCEL_LEVELS = [
+  {},
+  { total: 1.38 },
+  { total: 2.3, reach: 33, windMs: 3200 },
+  { total: 3.7, reach: 33, windMs: 3200, coolMs: 2400 },
+  { total: 6.7, reach: 36, windMs: 2000, coolMs: 2400, tickMs: 70 },
+  { total: 11.3, reach: 38, windMs: 1500, coolMs: 2400, tickMs: 50, assist: 0.13, hold: 0.3 },
+];
+/** The core level (0…5) in a kit. */
+export const accelLevel = (kit) => { const p = kit && PARTS.mag[kit.mag]; return p && typeof p.lv === 'number' ? p.lv : 0; };
+/** The core parts that owning this one also makes yours (the levels under it). */
+export function accelBelow(part) {
+  const l = FITS.accel.mag; const i = l.indexOf(part);
+  return i > 1 ? l.slice(1, i) : [];
 }
 
 /** A gun's kit as a few characters (each slot: which of its parts, 0 = factory), for the hiders' snap ('' if factory). */
@@ -314,6 +343,8 @@ export const FLAME_ROWS = [
 export const ACCEL_ROWS = [
   ['wind', 'Wind-up', (g) => g.accel.windMs / 1000, 'down', (v) => `${v.toFixed(1)} s`],
   ['burst', 'Beam lasts', (g) => g.accel.burstMs / 1000, 'up', (v) => `${v.toFixed(1)} s`],
+  ['total', 'A whole beam', (g) => g.accel.total * 100, 'up', (v) => `${Math.round(v)}% of his health`],
+  ['tick', 'Ticks', (g) => 1000 / g.accel.tickMs, 'up', (v) => `${Math.round(v)}/s`],
   ['cool', 'Cools for', (g) => g.accel.coolMs / 1000, 'down', (v) => `${v.toFixed(1)} s`],
   ['reach', 'Reach', (g) => g.accel.reach, 'up', (v) => `${Math.round(v)} m`],
   ['speed', 'Move speed', (g) => (g.speed || 1) * 100, 'up', (v) => `${Math.round(v)}%`],

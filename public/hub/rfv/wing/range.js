@@ -650,7 +650,7 @@ export function buildRange(ctx, { group, host, drawBoard }) {
       if (!click) return;
       A = held.acc = { st: 'wind', t0: now, last: now, acc: 0, ticks: 0, sent: 0, windH: a.accelWind(w.windMs, null), loop: null };
       held.shotAt = now;
-      sync.emit('rng.acc', { s: 1, o: where(muzzle()), p: pitchOf(aimDir(0)) });
+      sync.emit('rng.acc', { s: 1, o: where(muzzle()), p: pitchOf(aimDir(0)), l: g.accelLv || 0 });
     }
     if (A.st === 'wind') {
       if (on) A.last = now;
@@ -675,16 +675,14 @@ export function buildRange(ctx, { group, host, drawBoard }) {
       const end = res.at;
       held.view.motion.accel(1.3);
       if (A.loop) A.loop.set(null, 1, 0);
-      streak(from, end, 0xa56bff, 4.2, 0.07);
-      streak(from, end, 0xf1e6ff, 1.5, 0.07);
-      puff(end, 0xc9a0ff, 0.5, 0.08);
+      accelStreak(from, end, g.accelLv || 0);
       if (Math.random() < 0.6) sparks(end, 1, 0xd9c0ff);
-      if (now - A.sent >= 160) { A.sent = now; sync.emit('rng.acc', { s: 2, o: where(from), e: where(end), p: pitchOf(dir) }); }
+      if (now - A.sent >= 160) { A.sent = now; sync.emit('rng.acc', { s: 2, o: where(from), e: where(end), p: pitchOf(dir), l: g.accelLv || 0 }); }
       A.acc += dt * 1000;
       while (A.acc >= w.tickMs) {
         A.acc -= w.tickMs;
         A.ticks += 1;
-        if (A.ticks % 10 === 0 && res.target) {
+        if (A.ticks % Math.max(1, Math.round(1000 / w.tickMs)) === 0 && res.target) {
           award(res.target, end, Math.max(1, Math.round(6 * res.target.mult)), false);
           knock(res.target);
         }
@@ -699,6 +697,14 @@ export function buildRange(ctx, { group, host, drawBoard }) {
       return;
     }
     if (now - A.t0 >= w.coolMs) { held.acc = null; audio.accelReady(); }
+  }
+
+  /** The beam, thicker and brighter for each core level (the Gunsmith's Energy core), a deeper violet at Level 5. */
+  function accelStreak(from, end, lv) {
+    const k = 1 + inside(Number(lv) || 0, 0, 5) * 0.08;
+    streak(from, end, lv >= 5 ? 0x9a3dff : 0xa56bff, 4.2 * k, 0.07);
+    streak(from, end, lv >= 5 ? 0xf6dcff : 0xf1e6ff, 1.5 * k, 0.07);
+    puff(end, 0xc9a0ff, 0.5 * k, 0.08);
   }
 
   function stopFlame() {
@@ -957,11 +963,13 @@ export function buildRange(ctx, { group, host, drawBoard }) {
     if (!from) return;
     lean(o, d);
     const was = accels.get(o.id);
-    if (d.s === 1) { if (!was || performance.now() > was.until) heard().accelWind(GUNS.accel.accel.windMs, where(from)); accels.set(o.id, { o, to: null, until: performance.now() + 4500, wind: true }); return; }
+    const lv = inside(Number(d.l) || 0, 0, 5);
+    const windMs = (AT.ACCEL_LEVELS[Math.round(lv)] || {}).windMs || GUNS.accel.accel.windMs;
+    if (d.s === 1) { if (!was || performance.now() > was.until) heard().accelWind(windMs, where(from)); accels.set(o.id, { o, to: null, until: performance.now() + windMs + 500, wind: true, lv }); return; }
     const end = spot(d.e);
     if (!end) return;
     if (!was || was.wind || performance.now() > was.until) heard().accelFire(where(from), 0);
-    accels.set(o.id, { o, to: end, until: performance.now() + 360, wind: false });
+    accels.set(o.id, { o, to: end, until: performance.now() + 360, wind: false, lv });
   }));
   offs.push(sync.on('rng.pop', (d) => {
     if (!d || busy() || typeof d.v !== 'number') return;
@@ -1007,9 +1015,7 @@ export function buildRange(ctx, { group, host, drawBoard }) {
         const from = b.o.person.muzzle(V());
         if (!from) continue;
         if (b.wind) { if (Math.random() < 0.5) puff(from, 0xb98cff, 0.12 + Math.random() * 0.1, 0.1); continue; }
-        streak(from, b.to, 0xa56bff, 4.2, 0.07);
-        streak(from, b.to, 0xf1e6ff, 1.5, 0.07);
-        puff(b.to, 0xc9a0ff, 0.5, 0.08);
+        accelStreak(from, b.to, b.lv || 0);
       }
       for (const t of targets) {
         if (t.move) { t.z = t.z0 + Math.sin(shared * t.move.speed + t.move.phase) * t.move.amp; t.root.position.z = t.z; }

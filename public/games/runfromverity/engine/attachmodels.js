@@ -34,6 +34,7 @@ function extras(gun) {
     tape: add(lit(new T.MeshStandardMaterial({ color: 0x2b2b29, roughness: 0.8, metalness: 0 }))),
     white: add(new T.MeshBasicMaterial({ color: 0xcfcfcf })),
     plasma: add(new T.MeshBasicMaterial({ color: new T.Color(0.5, 0.14, 1.0) })), // (the Accelerator's glow)
+    plasma5: add(new T.MeshBasicMaterial({ color: new T.Color(0.95, 0.22, 1.9) })), // (its Level 5 trim: a hotter violet)
   };
   return gun.X;
 }
@@ -268,6 +269,24 @@ function curvedMag(b, g, key, len, w, t, curve, m, plate = true) {
   b.profile(key, [[w / 2, 0], [-w / 2, 0], [-w / 2 + curve, -len, -w / 2 + curve * 0.25, -len * 0.55], [w / 2 + curve, -len], [w / 2, 0, w / 2 + curve * 0.25, -len * 0.55]], t, m, g, 0.003);
   if (plate) b.rbox(t + 0.004, 0.008, w + 0.006, 0.002, m, g, 0, -len - 0.003, -curve, -0.12);
 }
+/** Two canisters, one each side of the receiver, with glowing windows (big: with the Supercharger's regulator between). */
+function accelTwin(b, g, r, len, big, glow = null) {
+  const { M, X } = b; const lit = glow || X.plasma;
+  for (const sx of [-1, 1]) {
+    const x = sx * (big ? 0.088 : 0.085);
+    b.cz(r, len, M.steel, g, x, 0.0, 0.0, 22);
+    for (const z of [-len / 2, len / 2]) b.mesh(b.geo(`acCap${r}`, () => { const c = new b.T.SphereGeometry(r, 18, 10); c.scale(1, 1, 0.5); return c; }), M.steel, g, x, 0, z);
+    for (const z of [-0.08, 0.08]) b.cz(r + 0.0015, 0.016, glow || M.tan, g, x, 0, z, 22);
+    b.box(0.006, big ? 0.06 : 0.05, big ? 0.12 : 0.1, lit, g, x + sx * (r - 0.0005), 0, 0);
+  }
+  if (big) {
+    b.rbox(0.18, 0.03, 0.05, 0.004, M.metal, g, 0, 0.004, 0.06);
+    b.cz(0.014, 0.18, M.poly, g, 0, 0.004, 0.06, 10);
+    if (!b.lo) for (const sx of [-1, 1]) { b.box(0.022, 0.022, 0.03, M.tan, g, sx * 0.05, 0.02, 0.06); b.cz(0.008, 0.04, lit, g, sx * 0.05, 0.034, 0.06, 8); }
+  } else b.rbox(0.15, 0.02, 0.04, 0.004, M.metal, g, 0, 0.0, 0.07);
+  return {};
+}
+
 const MAGS = {
   ext(b, g, gun) {
     const { M } = b;
@@ -336,18 +355,38 @@ const MAGS = {
     b.cz(0.007, 0.026, M.steel, g, 0, -0.034, -0.075, 10);
     return {};
   },
-  super(b, g) { // the Accelerator's Supercharger: a big canister each side of the receiver, a regulator between them, glowing windows
+  // the Accelerator's energy core levels (attachments.js ACCEL_LEVELS): a canister more, or more glow, every level or two
+  lv1(b, g) { // Extra Juice: the one canister, a bigger window, and a juice cell clipped under it
     const { M, X } = b;
-    for (const sx of [-1, 1]) {
-      const x = sx * 0.088;
-      b.cz(0.043, 0.26, M.steel, g, x, 0.0, 0.0, 22);
-      for (const z of [-0.13, 0.13]) b.mesh(b.geo('scCap', () => { const c = new b.T.SphereGeometry(0.043, 18, 10); c.scale(1, 1, 0.5); return c; }), M.steel, g, x, 0, z);
-      for (const z of [-0.08, 0.08]) b.cz(0.0445, 0.016, M.tan, g, x, 0, z, 22);
-      b.box(0.006, 0.06, 0.12, X.plasma, g, x + sx * 0.0425, 0, 0);
-    }
-    b.rbox(0.18, 0.03, 0.05, 0.004, M.metal, g, 0, 0.004, 0.06);
-    b.cz(0.014, 0.18, M.poly, g, 0, 0.004, 0.06, 10);
-    if (!b.lo) for (const sx of [-1, 1]) { b.box(0.022, 0.022, 0.03, M.tan, g, sx * 0.05, 0.02, 0.06); b.cz(0.008, 0.04, X.plasma, g, sx * 0.05, 0.034, 0.06, 8); }
+    b.cz(0.034, 0.24, M.steel, g, -0.085, 0, 0, 20);
+    for (const z of [-0.12, 0.12]) b.mesh(b.geo('acCap1', () => { const c = new b.T.SphereGeometry(0.034, 18, 10); c.scale(1, 1, 0.5); return c; }), M.steel, g, -0.085, 0, z);
+    for (const z of [-0.07, 0.07]) b.cz(0.0355, 0.014, M.tan, g, -0.085, 0, z, 20);
+    b.box(0.006, 0.06, 0.15, X.plasma, g, -0.1195, 0, 0);
+    b.box(0.03, 0.012, 0.05, M.metal, g, -0.06, 0, 0.07);
+    b.cz(0.016, 0.09, M.tan, g, -0.085, -0.043, 0.02, 12);
+    b.box(0.004, 0.012, 0.06, X.plasma, g, -0.1015, -0.043, 0.02);
+    return {};
+  },
+  lv2(b, g) { // Second Energy Canister: one each side
+    return accelTwin(b, g, 0.036, 0.24, false);
+  },
+  lv3(b, g) { // Powerhouse Armor: the two canisters behind tan armour plates
+    const { M } = b;
+    accelTwin(b, g, 0.036, 0.24, false);
+    for (const sx of [-1, 1]) { b.rbox(0.012, 0.07, 0.17, 0.004, M.tan, g, sx * 0.13, 0, 0); b.box(0.014, 0.02, 0.2, M.metal, g, sx * 0.123, 0.042, 0); }
+    return {};
+  },
+  super(b, g) { // the Accelerator's Supercharger (Level 4): a big canister each side of the receiver, a regulator between them, glowing windows
+    return accelTwin(b, g, 0.043, 0.26, true);
+  },
+  lv5(b, g) { // Vessel of Infinite Destruction: the Supercharger's two, a third on top, purple trim all round
+    const { M, X } = b;
+    accelTwin(b, g, 0.043, 0.26, true, X.plasma5);
+    b.cz(0.03, 0.2, M.steel, g, 0, 0.1, 0.05, 20);
+    for (const z of [-0.1, 0.2]) b.mesh(b.geo('acCap5', () => { const c = new b.T.SphereGeometry(0.03, 16, 8); c.scale(1, 1, 0.5); return c; }), M.steel, g, 0, 0.1, z);
+    b.box(0.05, 0.006, 0.14, X.plasma5, g, 0, 0.131, 0.05);
+    for (const z of [-0.02, 0.12]) b.cz(0.0315, 0.012, X.plasma5, g, 0, 0.1, z, 20);
+    b.box(0.02, 0.04, 0.03, M.metal, g, 0, 0.07, 0.05);
     return {};
   },
   saddle(b, g) { // spare shells on the left of the receiver (the tube stays)
@@ -716,6 +755,7 @@ export function setPart(gun, slot, part, opts = {}) {
     gun.legs = r && r.legs ? r.legs : null;
   }
   if (slot === 'mag') gun.magObj = r && r.mag && !(part === 'moon' || part === 'saddle') ? r.mag : (factory || null);
+  if (slot === 'mag' && gun.accStrip) { const top = part === 'lv5'; gun.accStrip.color.setRGB(top ? 0.95 : 0.45, top ? 0.22 : 0.12, top ? 1.9 : 0.95); }
   if (slot === 'optic') {
     foldIrons(gun, part === 'irons' ? 0 : 1);
     if (isF) gun.adsPt = null;

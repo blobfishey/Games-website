@@ -397,7 +397,7 @@ export function accelPick(g, eye, aim, cands, lockId = null) {
 /** "Winds up for 4 seconds, then a 6.5 second beam…" (the blurb's {accel}). */
 export function accelText(id) {
   const g = gunOf(id); const A = g.accel; const s = (ms) => `${ms / 1000 % 1 ? (ms / 1000).toFixed(1) : ms / 1000} seconds`;
-  return `Hold the trigger: it winds up for ${s(A.windMs)} (you can't run or aim while it does), then a beam of plasma for ${s(A.burstMs)} follows your crosshair, and bends onto his body if he's in sight within a few degrees of it (${A.reach} m). Only his body takes it, never an arm, a leg or his head: a whole beam on him is ${Math.round(A.total * 100)}% of his health (${accelToDown(g).toFixed(1)} seconds of it puts him down), if he stays in sight. Then it cools down for ${s(A.coolMs)}. Walls, doors and blocks stop it. No ammo.`;
+  return `Hold the trigger: it winds up for ${s(A.windMs)} (you can't run or aim while it does), then a beam of plasma for ${s(A.burstMs)} follows your crosshair, and bends onto his body if he's in sight within a few degrees of it (${A.reach} m). Only his body takes it, never an arm, a leg or his head: a whole beam on him is ${Math.round(A.total * 100)}% of his health (${accelToDown(g).toFixed(1)} seconds of it puts him down), if he stays in sight. Then it cools down for ${s(A.coolMs)}. Walls, doors and blocks stop it. No ammo. Its Energy core has five levels in the Gunsmith, bought in order, like the tower's upgrades (up to a 1.5 second wind-up).`;
 }
 
 /** Directions for a shot's pellets: `n` directions in a cone of `spread` around `dir` (unit). */

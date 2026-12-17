@@ -14,6 +14,7 @@
 import * as M from './engine/maze.js';
 import { flameSteer, accelChest, GUNS } from './engine/guns.js';
 import { sprites } from './engine/mapfx.js';
+import { kitFromCode, accelLevel, ACCEL_LEVELS } from './engine/attachments.js';
 
 const A = GUNS.accel.accel;
 const HALO = 420; const CORE = 420; const SPARKS = 160;
@@ -38,6 +39,22 @@ export const AccelFxMixin = {
     const el = document.createElement('div'); el.className = 'rv-acc'; (this.wrap || this.root).appendChild(el);
     this.accelGlowEl = el; this.accelGlowK = 0; this.accelGlowOp = 0;
     this.accelUsed = [0, 0];
+  },
+
+  /**
+   * Someone's Accelerator numbers and its core level (0…5, the Gunsmith's Energy core): yours from your gun, theirs from
+   * the parts in their snap (kitCode). { A, lv }.
+   */
+  accelStats(id) {
+    if (id === this.ctx.me) {
+      const g = this.role === 'hider' ? this.myGun() : null;
+      return g && g.mode === 'accel' ? { A: g.accel, lv: g.accelLv || 0 } : { A, lv: 0 };
+    }
+    const r = this.remotes && this.remotes.get(id);
+    const kc = (r && r.kc) || '';
+    const c = (this.accelLvCache ||= new Map());
+    if (!c.has(kc)) { const lv = kc ? accelLevel(kitFromCode('accel', kc)) : 0; c.set(kc, { A: { ...A, ...ACCEL_LEVELS[lv] }, lv }); }
+    return c.get(kc);
   },
 
   /** Yours, as this browser knows it (null: nothing winding, going or cooling). */
@@ -89,7 +106,7 @@ export const AccelFxMixin = {
     const S = this.myAccel();
     if (!S || S.st === 'cool') return;
     this.ctx.send('accel', { on: 0 });
-    this.accelSet(this.ctx.me, S.st === 'burst' ? { st: 'cool', ms: GUNS.accel.accel.coolMs, why } : { st: 'idle', why });
+    this.accelSet(this.ctx.me, S.st === 'burst' ? { st: 'cool', ms: this.accelStats(this.ctx.me).A.coolMs, why } : { st: 'idle', why });
     this.trigger = false;
   },
 
@@ -127,7 +144,7 @@ export const AccelFxMixin = {
     if (p.st === 'wind') {
       if (S && S.st === 'wind') { S.ms = p.ms || S.ms; return; }
       stopSounds(true);
-      S = { id, mine, st: 'wind', t0: this.time - (p.prog || 0) / 1000, ms: p.ms || A.windMs, d: src ? src.dir.slice() : [0, 0, -1], lock: null, far: 6, windH: null, loop: null, held: mine, heldAt: 0, fade: 0, arc: [], arcAt: 0, sparkAcc: 0, sk: p.sk || 0, end: null };
+      S = { id, mine, st: 'wind', t0: this.time - (p.prog || 0) / 1000, ms: p.ms || this.accelStats(id).A.windMs, d: src ? src.dir.slice() : [0, 0, -1], lock: null, far: 6, windH: null, loop: null, held: mine, heldAt: 0, fade: 0, arc: [], arcAt: 0, sparkAcc: 0, sk: p.sk || 0, end: null };
       this.accels.set(id, S);
       if (this.audio) S.windH = this.audio.accelWind(S.ms, pos);
       return;
@@ -199,7 +216,7 @@ export const AccelFxMixin = {
     for (const [id, r] of this.remotes) {
       const ac = r.t && r.t.s === 'alive' && r.t.ac;
       const S = this.accels.get(id);
-      if (ac && (!S || (ac === 2 && S.st === 'wind') || (ac === 1 && S.st === 'cool'))) { if (!S || this.time - S.t0 > 0.5) this.accelSet(id, ac === 1 ? { st: 'wind', ms: A.windMs, prog: 0 } : ac === 2 ? { st: 'burst', ms: A.burstMs } : { st: 'cool', ms: A.coolMs }); }
+      if (ac && (!S || (ac === 2 && S.st === 'wind') || (ac === 1 && S.st === 'cool'))) { if (!S || this.time - S.t0 > 0.5) { const RA = this.accelStats(id).A; this.accelSet(id, ac === 1 ? { st: 'wind', ms: RA.windMs, prog: 0 } : ac === 2 ? { st: 'burst', ms: RA.burstMs } : { st: 'cool', ms: RA.coolMs }); } }
       else if (!ac && S && S.st !== 'cool' && this.time - S.t0 > 0.6) this.accelSet(id, { st: 'idle', why: 'snap' });
       else if (!ac && S && S.st === 'cool' && this.time - S.t0 > S.ms / 1000 + 0.3) this.accels.delete(id);
       if (r.t && S && S.st === 'burst') S.lock = r.t.av != null ? r.t.av : null;
@@ -221,17 +238,18 @@ export const AccelFxMixin = {
       const src = this.accelSource(id);
       if (!src) { if (!S.mine && S.st !== 'cool') this.accelSet(id, { st: 'idle', why: 'gone' }); continue; }
       const el = this.time - S.t0;
+      const { A: SA, lv } = this.accelStats(id);
       // the way it points: the middle of their view (or his chest, if the server's locked it there), as far as it reaches
-      const wallT = Math.min(A.reach, this.localHit(src.eye, src.dir, A.reach));
+      const wallT = Math.min(SA.reach, this.localHit(src.eye, src.dir, SA.reach));
       const aimP = [src.eye[0] + src.dir[0] * wallT, src.eye[1] + src.dir[1] * wallT, src.eye[2] + src.dir[2] * wallT];
       let want = [aimP[0] - src.nozzle[0], aimP[1] - src.nozzle[1], aimP[2] - src.nozzle[2]];
       let chest = null;
       if (S.lock != null) { chest = this.accelChestOf(S.lock); if (chest) want = [chest[0] - src.nozzle[0], chest[1] - src.nozzle[1], chest[2] - src.nozzle[2]]; }
       const wl = Math.hypot(want[0], want[1], want[2]) || 1;
-      S.d = flameSteer(S.d, [want[0] / wl, want[1] / wl, want[2] / wl], dt, A.steer);
+      S.d = flameSteer(S.d, [want[0] / wl, want[1] / wl, want[2] / wl], dt, SA.steer);
       const d = S.d;
       // where it ends: the wall along it, or his chest if it's on him
-      let far = Math.min(A.reach, M.raycast3(this.map, src.nozzle, d, A.reach + 0.5, this.blockMap()));
+      let far = Math.min(SA.reach, M.raycast3(this.map, src.nozzle, d, SA.reach + 0.5, this.blockMap()));
       const ob = this.objs && this.objRay ? this.objRay(src.nozzle, d, far) : null;
       if (ob) far = ob.t;
       let onHim = false;
@@ -273,25 +291,27 @@ export const AccelFxMixin = {
       // (your own beam starts inches from your eyes: what's near the camera is drawn smaller, or it fills the screen)
       const nearK = (x, y, z) => (S.mine ? clamp(Math.hypot(x - cam.x, y - cam.y, z - cam.z) / 2.2, 0.18, 1) : 1);
       const hue = fun ? (this.time * 0.4) % 1 : 0;
-      const hc = fun ? this.accelRainbow(hue, 1.4) : [0.95, 0.24, 1.75]; const cc = fun ? this.accelRainbow(hue + 0.08, 1.8) : [2.2, 1.7, 2.8];
+      // (the core level: thicker and brighter as it climbs; Level 5's halo a deeper violet, its core tinged with it)
+      const lk = 1 + lv * 0.08; const top = lv >= 5;
+      const hc = fun ? this.accelRainbow(hue, 1.4) : top ? [1.3, 0.16, 2.3] : [0.95 * lk, 0.24 * lk, 1.75 * lk]; const cc = fun ? this.accelRainbow(hue + 0.08, 1.8) : top ? [2.5, 1.5, 3.1] : [2.2, 1.7, 2.8];
       for (let i = 0; i < n && hi < HALO - 3; i++) {
         const t = ((i + 0.5) / n) * len;
         const ph = this.time * 14 + i * 1.7; const j = 0.028 * Math.sin(ph) * (0.4 + Math.min(1, t / 3));
         const j2 = 0.028 * Math.cos(ph * 1.3 + 2);
         const x = src.nozzle[0] + d[0] * t + u[0] * j + w[0] * j2; const y = src.nozzle[1] + d[1] * t + u[1] * j + w[1] * j2; const z = src.nozzle[2] + d[2] * t + u[2] * j + w[2] * j2;
         const near = Math.min(1, t / 0.25); // (a hot start at the muzzle)
-        H.set(hi++, x, y, z, (0.3 + 0.05 * Math.sin(ph * 0.7)) * th * grow * (0.7 + 0.3 * near) * nearK(x, y, z), 0.55 * grow, hc[0], hc[1], hc[2]);
+        H.set(hi++, x, y, z, (0.3 + 0.05 * Math.sin(ph * 0.7)) * lk * th * grow * (0.7 + 0.3 * near) * nearK(x, y, z), 0.55 * grow, hc[0], hc[1], hc[2]);
       }
       const nc = clamp(Math.ceil(len / (0.2 / q)), 4, 130);
       for (let i = 0; i < nc && ci < CORE - 12; i++) {
         const t = ((i + 0.5) / nc) * len;
-        { const x = src.nozzle[0] + d[0] * t; const y = src.nozzle[1] + d[1] * t; const z = src.nozzle[2] + d[2] * t; C.set(ci++, x, y, z, 0.085 * th * grow * nearK(x, y, z), 0.9 * grow, cc[0], cc[1], cc[2]); }
+        { const x = src.nozzle[0] + d[0] * t; const y = src.nozzle[1] + d[1] * t; const z = src.nozzle[2] + d[2] * t; C.set(ci++, x, y, z, 0.085 * lk * th * grow * nearK(x, y, z), 0.9 * grow, cc[0], cc[1], cc[2]); }
       }
       // the arcs: a few jagged strokes along it, redrawn about thirty times a second
       if (S.st === 'burst') {
         if (this.time - S.arcAt > 0.034) {
           S.arcAt = this.time; S.arc.length = 0;
-          const arcs = q >= 0.8 ? 3 : 2;
+          const arcs = (q >= 0.8 ? 3 : 2) + (lv >= 4 ? 1 : 0);
           for (let a = 0; a < arcs; a++) {
             const t0 = rnd() * Math.max(0.1, len - 1.4); const span = Math.min(len - t0, 0.9 + rnd() * 1.4); const segs = 7; let sw = (rnd() - 0.5) * 0.3; let sh = (rnd() - 0.5) * 0.3;
             for (let s = 0; s <= segs; s++) { sw += (rnd() - 0.5) * 0.22; sh += (rnd() - 0.5) * 0.22; const t = t0 + (span * s) / segs; S.arc.push([src.nozzle[0] + d[0] * t + u[0] * sw + w[0] * sh, src.nozzle[1] + d[1] * t + u[1] * sw + w[1] * sh, src.nozzle[2] + d[2] * t + u[2] * sw + w[2] * sh]); }

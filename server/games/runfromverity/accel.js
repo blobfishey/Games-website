@@ -7,11 +7,12 @@
  *   It has no magazine, it works by the clock. The browser says when the trigger goes down and comes up (the action
  *   `accel { on }`); where it's pointed is where they're looking (h.r, from every move).
  *
- *     wind-up  accel.windMs (4 s; 2 s with the Supercharger) of holding the trigger. Let go and it starts over, unless you
+ *     wind-up  accel.windMs (4 s at core Level 0, down to 1.5 s at Level 5: engine/attachments.js ACCEL_LEVELS, from the
+ *              Gunsmith's Energy core, through gunFor) of holding the trigger. Let go and it starts over, unless you
  *              pick it up again within accel.grace (a flicker). No beam yet.
- *     burst    accel.burstMs (6.5 s) of beam, a tick every accel.tickMs (by the clock, at most six ticks of catch-up). Let go
+ *     burst    accel.burstMs (6.5 s) of beam, a tick every accel.tickMs (100 ms; 50 ms at Level 5) (by the clock, at most six ticks of catch-up). Let go
  *              and it ends early (and cools).
- *     cooling  accel.coolMs (6 s), then it can wind up again.
+ *     cooling  accel.coolMs (6 s; 4 s at Level 5), then it can wind up again.
  *
  *   The beam follows the crosshair, with soft aim assist: of the Veritys in sight (a clear line to his chest: walls, blocks,
  *   shut doors and objects stop it, as for the flamethrower) within accel.assist of where you aim and accel.reach metres,
@@ -22,7 +23,7 @@
  *
  *   It only ever hurts his BODY: a tick on his torso (his ball counts as his body: he has nothing else then), never his
  *   head (never a headshot), never an arm or a leg (the beam goes through them, they take nothing). A whole burst on him is
- *   accel.total (110%) of his health, whatever team he's facing (G.accelPerTick, from his real health: fracHp, the health
+ *   accel.total (110% at core Level 0, up to 1,130% at Level 5) of his health, whatever team he's facing (G.accelPerTick, from his real health: fracHp, the health
  *   before Colossus's tripling). Everything that applies to a bullet applies (hurt): Falsity in disguise ×1.25 (and the
  *   disguise ends), the Lord half, Cruelty's no-one-shot, too hurt under a third, down/gone/held/nuked/rage/stone take
  *   nothing, a pin and a meal. Lovity's hearts: each tick that reaches her has her dodge chance of being hearts instead.

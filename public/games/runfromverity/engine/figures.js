@@ -447,8 +447,8 @@ function buildFlamer(T, U) {
 /**
  * The Accelerator (Tower Defense Simulator's tower, as a gun in your hands): a chunky plasma cannon in graphite and tan,
  * loosely a Half-Life gluon gun: a thick barrel in glowing coils ending in two open claws with a void-gem core floating
- * between them (purple, the tower's colour), an energy canister on the side (the factory 'mag': the Supercharger swaps it
- * for two big ones), a hose, grips, and two more canisters on your back. The core, the coils and the claws are what the
+ * between them (purple, the tower's colour), an energy canister on the side (the factory 'mag': the core levels in the
+ * Gunsmith swap it for more canisters, attachmodels.js; Level 5 makes the trim, accStrip, a hotter violet), a hose, grips, and two more canisters on your back. The core, the coils and the claws are what the
  * wind-up works on (gunMotion accel()).
  */
 function buildAccel(T, U) {
@@ -512,7 +512,7 @@ function buildAccel(T, U) {
   for (const y of [-0.15, 0.15]) { const b = new T.Mesh(new T.BoxGeometry(0.34, 0.025, 0.18), M.tan); b.position.set(0, y, 0.0); back.add(b); }
   return K.done({
     id: 'accel', muzzle: K.anchor(0, 0.004, -0.5), ...o, sightPt: [0, 0.07], grips: [[0, -0.075, 0.02], [0, -0.1, -0.2]],
-    accGlow, accRing, accHot, claws, coils, accCore: [core, hot], back, mats2: [accGlow, accRing, accHot, strip],
+    accGlow, accRing, accHot, accStrip: strip, claws, coils, accCore: [core, hot], back, mats2: [accGlow, accRing, accHot, strip],
   });
 }
 

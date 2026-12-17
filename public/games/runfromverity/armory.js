@@ -22,7 +22,7 @@ const MODE = { semi: 'Semi-auto', auto: 'Full auto', pump: 'Pump action', bolt: 
 /** What a gun's like, in a line or two. */
 export function traits(g) {
   if (g.mode === 'flame') { const f = fireToDown(g.id); return [`Down in ${f.head} s of fire with his head in it, ${f.body} s on his torso (up close)`, `${g.reach} m of fire · he burns after`, `${f.tank} s of fuel a tank`, 'Very loud']; }
-  if (g.mode === 'accel') return [`${(g.accel.windMs / 1000).toFixed(0)} s wind-up (2 s with the Supercharger), then ${(g.accel.burstMs / 1000).toFixed(1)} s of beam`, `Down in ${accelToDown(g).toFixed(1)} s of beam on his body · never limbs or head`, `${(g.accel.coolMs / 1000).toFixed(0)} s cooldown · ${g.accel.reach} m`, 'Winter only'];
+  if (g.mode === 'accel') return [`${+(g.accel.windMs / 1000).toFixed(1)} s wind-up (1.5 s at core Level 5, from the Gunsmith), then ${(g.accel.burstMs / 1000).toFixed(1)} s of beam`, `Down in ${accelToDown(g).toFixed(1)} s of beam on his body · never limbs or head`, `${+(g.accel.coolMs / 1000).toFixed(1)} s cooldown · ${g.accel.reach} m`, 'Winter only'];
   const k = shotsToDown(g.id); const limb = hitsToLimb(g.id); const hit = g.pellets ? 'blast' : 'hit';
   const dmg = g.mode === 'orbital' ? 'Erases him (and the walls)'
     : `Down in ${k.head} to the head or ${k.body} to the torso · ${limb === 1 ? `one ${hit}` : `${limb} ${hit}s`} for a limb (−${k.limb})`;

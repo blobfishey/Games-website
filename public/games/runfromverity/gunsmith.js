@@ -326,7 +326,7 @@ class Gunsmith {
     const rel = (k, name, up) => { const x = fac[k] || 1; const y = one[k] || 1; if (Math.abs(y - x) > 0.005) { const p = Math.round(((y - x) / x) * 100); chips.push(h(`span.rv-gs-chip${(y > x) === up ? '.good' : '.bad'}`, `${name} ${p > 0 ? '+' : ''}${p}%`)); } };
     rel('flash', 'Flash', false); rel('light', 'Torch beam', true);
     if (one.beam === 'faint') chips.push(h('span.rv-gs-chip.good', 'Only you see the beam'));
-    if (one.beam === 'none') chips.push(h('span.rv-gs-chip.bad', 'No laser'));
+    if (one.beam === 'none' && sl === 'laser') chips.push(h('span.rv-gs-chip.bad', 'No laser'));
     if (one.laserTint === 'green' && sl === 'laser') chips.push(h('span.rv-gs-chip.bad', 'Seen from further off'));
     if (sl === 'grip' && p === 'bipod') chips.push(h('span.rv-gs-chip.good', 'Crouched: −35% spread and kick'));
     if (sl === 'finish' && p !== 'factory') chips.push(h('span.rv-gs-chip', 'Looks only'));
@@ -346,7 +346,7 @@ class Gunsmith {
       this.maxes = {};
       for (const [key, , val] of AT.STAT_ROWS) this.maxes[key] = Math.max(...AT.GUN_ORDER.filter((id) => GUNS[id].mode !== 'orbital' && GUNS[id].mode !== 'flame' && GUNS[id].mode !== 'accel').map((id) => val(this.statGun(id, null)) || 0)) * 1.35 || 1;
       for (const [key, , val] of AT.FLAME_ROWS) if (!this.maxes[`fl.${key}`]) this.maxes[`fl.${key}`] = (val(this.statGun('flamer', null)) || 1) * 1.6; // (the flamethrower's bars: against its own numbers)
-      for (const [key, , val] of AT.ACCEL_ROWS) this.maxes[`ac.${key}`] = (val(this.statGun('accel', null)) || 1) * 1.6; // (the Accelerator's, the same)
+      for (const [key, , val] of AT.ACCEL_ROWS) this.maxes[`ac.${key}`] = Math.max(...AT.FITS.accel.mag.map((p) => val(this.statGun('accel', { mag: p })) || 1)) * 1.25; // (the Accelerator's: against its own levels)
     }
     const rows = [];
     const fl = this.rowsFor(gun) === AT.FLAME_ROWS; const ac = this.rowsFor(gun) === AT.ACCEL_ROWS;

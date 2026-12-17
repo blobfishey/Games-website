@@ -3837,3 +3837,123 @@ beam hum, wind-down). Server: `accel.js` (new), `index.js`, `objects.js`. Browse
   view of the beam, the armory mount, the range beam and a spectator seeing the gun and beam; no console errors.
 - Not tested: audio by ear, a phone/touch layout, Fun mode, the mobile hub, an interrupted wind-up on the client by being swatted,
   the 30 s hub range round with the Accelerator, two Veritys at once.
+
+## What changed: Accelerator levels (2026-12-17)
+
+The Accelerator's Energy core slot in the Gunsmith is now a five-level upgrade chain modelled on the real tower's upgrade
+path. Levels are bought in order, each needs the one below it, and the highest you own is fitted when you buy it.
+
+### Research (sources, version, matched or approximated)
+- **Sources:** tds.wiki `/w/Accelerator` (the upgrade table) and `/w/Accelerator/History` (prices per version). The fandom
+  wiki was not used (it sits behind a bot check, which was not bypassed).
+- **Version used:** "Solar Requiem Night II" (16 Oct 2026), the current table on tds.wiki. The later v2.21.0 entry
+  (26 Nov 2026) only fixed a charge-up bug and changed no numbers. Older versions had higher prices: the Operator Update
+  had Lv 4 at $27,500 and Lv 5 at $50,000; Saboteur had Lv 5 at $55,000.
+- **The real table (Regular mode):**
+
+| Lv | Name | Cost | Damage | Tick | Range | Charge-up | Cooldown |
+|---|---|---|---|---|---|---|---|
+| 0 | (place) | $7,500 | 12 | 0.25 | 19 | 5 | 2.5 |
+| 1 | Extra Juice | $2,000 | 15 | 0.25 | 19 | 5 | 2.5 (+hidden detection) |
+| 2 | Second Energy Canister | $6,000 | 25 | 0.25 | 21 | 4 | 2.5 |
+| 3 | Powerhouse Armor | $9,500 | 40 | 0.25 | 21 | 4 | 1 |
+| 4 | Supercharger | $24,500 | 50 | 0.175 | 22.5 | 2.5 | 1 |
+| 5 | Vessel Of Infinite Destruction | $43,500 | 60 | 0.125 | 24 | 1.5 | 1 |
+
+- **Matched:**
+  - the names and the prices, exactly (not scaled: our $10,000 gun is close to the tower's $7,500);
+  - the order (Lv 4 is the Supercharger);
+  - the wind-up ratios: Lv 2 is ×0.8 (5→4 s becomes our 4→3.2 s), Lv 4 is ×0.5 (2.0 s), and Lv 5 is the literal 1.5 s, which is also our fairness floor;
+  - the tick ratios at Lv 4 and Lv 5 (×0.65, near the tower's ×0.7, and ×0.5);
+  - range gains at Lv 1, 4 and 5;
+  - purple trim at the top level.
+- **Approximated, following the prompt's mapping:**
+  - The tower's Lv 1 is a damage bump; ours is reach and a slightly faster tick, with the same total damage.
+  - The tower's damage rises at every level; ours rises once, at Lv 3, from 110% to 130% of his health, and is capped there for fairness.
+  - The tower's cooldown cut is at Lv 3; ours is at Lv 5 (6 s → 4 s).
+  - The Lv 5 aim-assist widening (0.105 → 0.13 rad, hold 0.26 → 0.3) is our own.
+  - Hidden detection has no equivalent.
+
+### The price/effect table (what's in `ACCEL_LEVELS`, `engine/attachments.js`)
+
+| Lv | Part id | Price | Wind-up | Tick (ticks/burst) | Whole beam | Down in | Cooldown | Reach | Assist/hold |
+|---|---|---|---|---|---|---|---|---|---|
+| 0 | `core` | free | 4.0 s | 100 ms (65) | 110% | 5.9 s | 6 s | 30 m | 0.105/0.26 |
+| 1 | `lv1` Extra Juice | $2,000 | 4.0 s | 90 ms (72, 6.48 s) | 110% | 5.9 s | 6 s | 32 m | same |
+| 2 | `lv2` Second Energy Canister | $6,000 | 3.2 s | 90 ms | 110% | 5.9 s | 6 s | 32 m | same |
+| 3 | `lv3` Powerhouse Armor | $9,500 | 3.2 s | 90 ms | 130% | 5.0 s | 6 s | 32 m | same |
+| 4 | `super` Supercharger | $24,500 | 2.0 s | 65 ms (100) | 130% | 5.0 s | 6 s | 34 m | same |
+| 5 | `lv5` Vessel of Infinite Destruction | $43,500 | 1.5 s | 50 ms (130) | 130% | 5.0 s | 4 s | 36 m | 0.13/0.30 |
+
+- Each tick still takes `total × his health / ticks`, so a burst totals exactly 110% or 130% whatever the tick rate. The 6-ticks-of-catch-up rule is unchanged, and the burst stays 6.5 s.
+- **Cost:** the full path is **$85,500** in levels, or $95,500 with the gun. A round pays about $25–$300. At about $100 a round that is roughly 850 rounds of play for the levels alone; missions ($300–$2,500 each) shorten it a lot. Lv 4 and Lv 5 are $68,000 of it, as in the real game. No discount code exists, so none applies.
+- **Fairness:** a Verity always gets at least 1.5 s of wind-up warning. After that he must stay in plain sight of the beam for 5 s straight to go down, and breaking line of sight for 0.3 s drops the lock. These rules are unchanged:
+  - body only;
+  - one kill per burst per Verity;
+  - Cruelty's no-one-shot;
+  - down, gone, held, nuked, rage and Stone take nothing;
+  - a disguised Falsity is never locked on;
+  - winter only, enforced on the server, for buying the levels too (they carry the gun's `season`).
+
+### The Supercharger-owner decision
+Anyone who bought the old $4,000 Supercharger keeps it as **Level 4**, and owning it counts as owning Levels 1–3:
+- the ids `gs.accel.mag.lv1/lv2/lv3` are added to their `owned` list, for free;
+- no `buys` entries are created, no money moves, and there is no refund;
+- their kit stays on `super`;
+- Lv 5 ($43,500) is their next buy.
+
+Where it happens:
+- `RunFromVerity.accelCores(e)`, called from `walletSeen`, idempotently for every part: owning any level grants the levels below it.
+- `onGunsmith`, for the Accelerator, before any buy, so it holds even for a wallet that was never viewed.
+- No wallet migration or version bump, so there is no rewrite or backup of `data/wallets.json` on start.
+- `owned` lists merge as sets in CloudMerge, so cloud-linked accounts are fine.
+
+The part id `super` is kept, so old kits and `owned` entries stay valid. The FITS order moved it from index 1 to 4 in `kitCode`, which is harmless because both ends run the same code.
+
+### Files
+- **Shared:**
+  - `engine/attachments.js`: parts `lv1`, `lv2`, `lv3`, `lv5`; `super` repriced with `needs: 'lv3'`; `ACCEL_LEVELS`, `accelLevel`, `accelBelow`; `withKit` sets `accel` from the level plus `accelLv`; ACCEL_ROWS gain "A whole beam" and "Ticks".
+  - `engine/attachmodels.js`: models for every level (`accelTwin`; Lv 1 one canister and a juice cell, Lv 2 two, Lv 3 two with armour plates, Lv 4 the old Supercharger, Lv 5 a third canister on top and hot-violet `plasma5` trim); the gun's `accStrip` turns hot violet at Lv 5.
+  - `engine/figures.js`: exposes `accStrip`.
+  - `engine/guns.js`: blurb line.
+- **Server:**
+  - `index.js`: `accelCores`, `walletSeen`, `onGunsmith`, How to play.
+  - `accel.js`: header comment only; it already read every number through `gunFor`.
+- **Browser:**
+  - `accelfx.js`: `accelStats(id)` gives each beam its own level (yours from your gun, theirs from the snap's `kitCode`); reach and steer are per level; the beam is thicker and brighter per level, with an extra arc from Lv 4 and a deeper violet at Lv 5; the cooldown and snap fallbacks use the level's ms.
+  - `hud.js`: Help text, and wind-up shown to 0.1 s.
+  - `armory.js`: card line.
+  - `gunsmith.js`: bar maxima over all levels; the "No laser" chip now shows only in the laser slot (it showed on every Accelerator part).
+- **Hub:** `public/hub/rfv/wing/range.js`: per-level beam look, `l` (level) in `rng.acc`, others' wind-up sound uses their level, range points stay 1 a second at any tick rate.
+- **Docs:** README.md.
+
+### Tested
+In process, temp wallet file (not `data/`):
+- each level refused at price−1 and bought at exactly its price;
+- Lv 2 refused before Lv 1;
+- Lv 5 refused out of season;
+- no second buy;
+- an old Supercharger owner: owns Lv 1–4, has Lv 4 fitted, money unchanged, no `buys` entry, Lv 1–3 can't be charged again, Lv 5 offered next;
+- a never-viewed old owner is granted Lv 1–3 by the Gunsmith before any buy;
+- a round with hiders at Lv 1, 3 and 5: the server gun's numbers match the table; wind-up, burst (ticks × tick ms) and cooldown match to 10 ms; the browsers' events carry the right ms; tick count and total match exactly (550 at Lv 1, 650 at Lv 3 and Lv 5, of 500); every tick is torso only (no head, no limbs);
+- with real damage at Lv 5 he went down after 5.0 s of beam;
+- a downed Verity took no ticks, and a disguised Falsity aimed 0.06 rad off (inside the Lv 5 cone) was never locked on and took no ticks.
+
+Browser, isolated server on port 3187 with temp data files:
+- the Gunsmith's Energy core slot lists all six with prices, descriptions and chips;
+- the gun models at Lv 0, 4 and 5 rendered side by side (one canister, twin canisters, three canisters with violet trim);
+- every level builds in both detail settings;
+- `accelStats` gives the right level and numbers for yours and for a remote player's `kitCode`;
+- `range.js` loads.
+
+### NOT tested
+- The beam in a live round, first person and a second player's view. The isolated server reports "Update required" (its version check can't pass with uncommitted files and test data), so guests have no wallet and can't carry the Accelerator. The lock was not bypassed.
+- The hub range with levels, audio, touch, Fun mode, and two Veritys at once.
+
+### Accelerator levels: stronger later levels (2026-12-17, follow-up)
+Matched to tds.wiki's Regular stats table (DPS 46 / 58 / 97 / 156 / 280 / 474 for Lv 0-5, i.e. x1, 1.25, 2.1, 3.4, 6.1, 10.3).
+`ACCEL_LEVELS` (engine/attachments.js) now: whole-beam total 110% / 138% / 230% / 370% / 670% / 1,130% of his health (burst stays
+6.5 s, so time to down on a Verity in sight is 5.9 / 4.7 / 2.8 / 1.8 / 1.0 / 0.6 s); wind-up 4.0 / 4.0 / 3.2 / 3.2 / 2.0 / 1.5 s
+(real 5 / 5 / 4 / 4 / 2.5 / 1.5 scaled x0.8, Lv 5 floored at 1.5); cooldown 6 s until Lv 3 then 2.4 s (real 2.5 -> 1 scaled); reach
+30 / 30 / 33 / 33 / 36 / 38 (real 19 / 19 / 21 / 21 / 22.5 / 24 scaled); tick 100 ms until Lv 3, 70 ms Lv 4, 50 ms Lv 5. The old
+130% cap is gone. Not re-tested after this change (the 1.5 s warning still holds; Lv 4-5 kill in about a second once he is in sight).

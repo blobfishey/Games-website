@@ -224,7 +224,7 @@ class RunFromVerity extends BaseGame {
       'Verity can curl up into his ball (C): faster than anyone can run and hard to hit, but the ball can\'t grab anyone. Hold C (0.3 s) and he grows back at once; once he\'s big, it\'s 15 s before he can shrink again.',
       'Verity\'s parcels (B): fifteen boxes like the one he came in thump down all over the level, shaking. B next to one and he climbs in; B again to climb out, or click to burst out at whoever came too close. Hiders: you can\'t tell which one he\'s in. Shoot one (an empty one just bursts: that round\'s gone), or walk up and open it with E (an empty one has a surprise in it, and he hears where you are).',
       '🌈 Fun mode: nothing scary. Bright, cheerful levels, a friendly Verity with a big smile, happy sounds, confetti instead of frights, and friendly words. It plays exactly the same. Turn it on just for yourself (❓ Help → Settings on the game\'s start screen), or for the whole room (the Mode setting).',
-      '❄️ The Accelerator (winter only, $10,000 in Upgrade Development\'s winter branch): a plasma cannon from a tower game. Hold the trigger: it winds up for 4 s (2 s with the Supercharger part from the Gunsmith; you can\'t run or aim while it does, and letting go early starts it over), then a beam of plasma runs for 6.5 s while you hold, sticking to his body if he is in sight near where you aim. It only ever hurts his body, never a limb or his head: 5.9 s of beam puts him down. Then it cools for 6 s.',
+      '❄️ The Accelerator (winter only, $10,000 in Upgrade Development\'s winter branch): a plasma cannon from a tower game. Hold the trigger: it winds up for 4 s (you can\'t run or aim while it does, and letting go early starts it over), then a beam of plasma runs for 6.5 s while you hold, sticking to his body if he is in sight near where you aim. It only ever hurts his body, never a limb or his head: 5.9 s of beam puts him down. Then it cools for 6 s. The Gunsmith\'s Energy core has five levels, bought in order, like the tower\'s upgrades: Lv 1 Extra Juice ($2,000: 32 m, faster ticks), Lv 2 Second Energy Canister ($6,000: 3.2 s wind-up), Lv 3 Powerhouse Armor ($9,500: a whole beam is 130% of his health, 5 s puts him down), Lv 4 Supercharger ($24,500: 2 s wind-up, 34 m), Lv 5 Vessel of Infinite Destruction ($43,500: 1.5 s wind-up, 36 m, 4 s cooldown, purple trim).',
       '❄️ Winter (when staff have it on): snow in every level (looks only), and a few wrapped presents 🎁 lying about each round. Hiders open one with E for $250, as many as you can find, paid at the end of the round if you stay till it\'s over. Bots leave them for you. The Christmas hat 🎅 is in Upgrade Development\'s ❄️ Winter branch: looks only.',
     ],
     settings: [
@@ -452,6 +452,7 @@ class RunFromVerity extends BaseGame {
     if (!AT.FITS[gun] || !G.GUNS[gun]) return { ok: false, error: 'Pick a gun.' };
     if (action === 'skin') return toggleSkin(gun, part === 'on', { wallet, playerId, game }); // (a holiday skin on or off: ./skins.js)
     if (!RunFromVerity.gunOk(wallet, playerId, gun, staff)) return { ok: false, error: RunFromVerity.gunNoText(gun) };
+    if (gun === 'accel' && RunFromVerity.accelCores(wallet.entry(playerId))) wallet.save();
     const owns = (item) => wallet.owns(playerId, GID, item, staff);
     const gunName = G.GUNS[gun].name;
     const current = () => AT.cleanKit(gun, wallet.attachments(playerId, GID)[gun], owns);
@@ -487,7 +488,27 @@ class RunFromVerity extends BaseGame {
     return { ok: false, error: "The Gunsmith can't do that." };
   }
 
-  static walletSeen(e, ctx = {}) { return MI.ensure(e, Boolean(ctx.staff)); }
+  static walletSeen(e, ctx = {}) {
+    const cores = RunFromVerity.accelCores(e);
+    return MI.ensure(e, Boolean(ctx.staff)) || cores;
+  }
+
+  // (the Accelerator's core levels: a Supercharger bought before the levels came (Level 4) makes Levels 1-3 yours too, free;
+  // nothing is charged or paid back)
+  static accelCores(e) {
+    const GID = 'runfromverity';
+    const had = AT && e && e.owned && Array.isArray(e.owned[GID]) ? e.owned[GID] : null;
+    if (!had) return false;
+    let changed = false;
+    for (const part of AT.FITS.accel.mag) {
+      if (!had.includes(AT.itemId('accel', 'mag', part))) continue;
+      for (const below of AT.accelBelow(part)) {
+        const id = AT.itemId('accel', 'mag', below);
+        if (!had.includes(id)) { had.push(id); changed = true; }
+      }
+    }
+    return changed;
+  }
 
   static onMission(action, params, ctx) { return MI.onMission(action, params, ctx); }
 
