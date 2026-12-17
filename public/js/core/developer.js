@@ -58,13 +58,38 @@ export async function prove(c) {
   } catch (err) { return failed(err); }
   if (!cred) return { ok: false, error: 'No passkey was chosen.' };
   const r = cred.response;
-  return net.request('developer:prove', {
+  const out = await net.request('developer:prove', {
     challenge: c.challenge,
     id: cred.id,
     clientDataJSON: toText(r.clientDataJSON),
     authenticatorData: toText(r.authenticatorData),
     signature: toText(r.signature),
   }, 10000);
+  if (out && out.ok) setHint(true);
+  else if (out && out.error === 'none') setHint(false);
+  return out;
+}
+
+const HINT = 'bullis.devhint';
+function setHint(on) { try { if (on) localStorage.setItem(HINT, '1'); else localStorage.removeItem(HINT); } catch {} }
+const hinted = () => { try { return localStorage.getItem(HINT) === '1'; } catch { return false; } };
+
+let autoFor = null;
+async function auto() {
+  const sid = net.socket.id;
+  if (autoFor === sid) return;
+  autoFor = sid;
+  const go = async () => {
+    if (net.socket.id !== sid || store.state.developer || !support().ok) return;
+    const c = await prepare();
+    if (!c || !c.ok) return;
+    await prove(c);
+  };
+  const active = navigator.userActivation && navigator.userActivation.isActive;
+  if (active) { await go(); return; }
+  const once = () => { document.removeEventListener('pointerdown', once, true); document.removeEventListener('keydown', once, true); go(); };
+  document.addEventListener('pointerdown', once, true);
+  document.addEventListener('keydown', once, true);
 }
 
 export const enrollStart = (code) => net.request('developer:enrollStart', { code: String(code || '').trim() });
@@ -97,6 +122,7 @@ export function developerCheck(res) {
   const staff = Boolean(res && res.user && res.user.staff);
   const developer = staff && Boolean(res.developer);
   if (Boolean(store.state.developer) !== developer) store.set({ developer });
+  if (staff && !developer && hinted() && support().ok) auto();
 }
 
 net.on('developer:state', ({ developer } = {}) => store.set({ developer: Boolean(developer) }));

@@ -1,7 +1,6 @@
 import { h, toast } from '../../js/core/ui.js';
 import { net, store } from '../../js/core/net.js';
 import { sound } from '../../js/core/sound.js';
-import { HomeView } from '../../js/views/home.js';
 import { disposeTree } from '../kit.js';
 import { HALL, plankTexture, BULB_COLORS } from './shell.js';
 
@@ -286,10 +285,22 @@ function newRoomDoor(ctx) {
   sign.position.set(x, 3.12, z + 0.04);
   room.group.add(sign);
 
-  const create = () => {
-    const parts = HomeView({ navigate: stage.navigate, reidentify: stage.reidentify, parts: true });
-    parts.openCreateModal();
-    parts.destroy();
+  let making = false;
+  const create = async () => {
+    if (making) return;
+    making = true;
+    try {
+      const g = store.game('runfromverity');
+      const res = await net.request('room:create', {
+        gameId: 'runfromverity',
+        name: `${store.state.profile.name}'s room`,
+        isPublic: true,
+        maxPlayers: Math.min(12, (g && g.maxPlayers) || 12),
+      });
+      if (!res || !res.ok) return toast((res && res.error) || 'Could not create room', 'error');
+      sound.play('join');
+      stage.navigate(`/room/${res.code}`);
+    } finally { making = false; }
   };
   room.spot({ x, y: 1.2, z: z + 0.3, r: 1.9, label: 'Make a new room', use: create });
 }
