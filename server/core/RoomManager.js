@@ -63,8 +63,10 @@ class RoomManager {
   }
 
   _dropDeveloper(socket) {
+    const had = socket.data.developer === true;
     socket.data.developer = null;
     socket.leave('developer');
+    if (had && this.hub) this.hub.push();
   }
 
   isDeveloper(socket) {
@@ -495,6 +497,7 @@ class RoomManager {
         const p = room.getPlayer(socket.data.profile.id);
         if (p && p.socketId === socket.id) room.handleDisconnect(p.id);
       }
+      if (socket.data.developer === true && this.hub) this.hub.push();
       this.roomListChanged();
     });
   }
