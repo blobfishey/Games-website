@@ -1,7 +1,7 @@
 {
   "v": 2,
-  "serial": 1,
-  "issuedAt": 1797545710043,
+  "serial": 2,
+  "issuedAt": 1797546323225,
   "creds": [
     {
       "id": "ntW_AT80Qw2ixNwMr54oEw",
@@ -12,7 +12,17 @@
       "server": "23aa2bf3d7363b5586638cbbd8211030377de982b7740f6c4202f0a56809e043",
       "issuedAt": 1797545710043,
       "label": "owner (this computer)"
+    },
+    {
+      "id": "MkTl_VlgSwkOrXtvjekbrg",
+      "spki": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEkamt_WOlg_UmT6ES3pTwxkfsmIX0hiLA4nmjEkSXtvx-AfQ1-f7ulQ8BxumCULGSbib1Jv9i1mcnCWkIFfzMbQ",
+      "alg": -7,
+      "origin": "https://games.lehn.dev",
+      "rpId": "games.lehn.dev",
+      "server": "fd0778db203fd7d35abfd5073b75b93572144732b1d699786f0864ba062dd24e",
+      "issuedAt": 1797546323224,
+      "label": "games.lehn.dev"
     }
   ],
-  "sig": "rQrYDuqjJlU6YORglie1guhGIL5AHriBSDrn6_2oMEE1CR0FMATL3oKGtKDtEI5rMPZuorwwoYDF7geTdieuBQ"
+  "sig": "_HBM07B_tSHHrGQTRvGrTAmAbIwax7kVfWN3dn7LONfpEYd_xF4pq9fDviSCpc4UT90wiskhiBeo0KgNCRZbDA"
 }

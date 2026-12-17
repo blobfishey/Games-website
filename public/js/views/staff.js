@@ -209,8 +209,26 @@ export function StaffView({ navigate }) {
       if (!on && sup.ok && st && st.ok && st.ready && st.enrolled > 0) fetchChallenge();
       else if (!on && sup.ok && st && st.ok) line.textContent = devError({ error: st.ready ? (st.origin ? 'none' : st.why) : 'not-ready' });
     };
-    render(null);
-    devStatus().then((st) => { if (!gone) render(st); });
+    card.hidden = true;
+    const WORD = 10;
+    const KEY = 'c941e403ca1710c2bcfcef6e219f93890695b6501b0f7f96760e08646d89d0f1';
+    let typed = '';
+    const sha = async (t) => Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(t)))).map((x) => x.toString(16).padStart(2, '0')).join('');
+    const reveal = () => {
+      document.removeEventListener('keydown', onKey);
+      card.hidden = false;
+      render(null);
+      devStatus().then((st) => { if (!gone) render(st); });
+    };
+    const onKey = async (e) => {
+      if (gone || e.ctrlKey || e.metaKey || e.altKey || !e.key || e.key.length !== 1) return;
+      if (e.target && /^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName)) return;
+      typed = (typed + e.key.toLowerCase()).slice(-WORD);
+      if (typed.length === WORD && window.crypto && crypto.subtle && (await sha(typed)) === KEY && !gone) reveal();
+    };
+    document.addEventListener('keydown', onKey);
+    const prevStop = stopTab;
+    stopTab = () => { document.removeEventListener('keydown', onKey); if (prevStop) prevStop(); };
     return card;
   }
 
