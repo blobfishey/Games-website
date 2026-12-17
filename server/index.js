@@ -96,7 +96,10 @@ async function main() {
     next();
   });
   app.get(['/', '/index.html'], shell);
-  app.use(express.static(PUBLIC_DIR, { extensions: ['html'] }));
+  app.use(express.static(PUBLIC_DIR, {
+    extensions: ['html'],
+    setHeaders: (res, file) => { if (/\.(js|mjs|css|html|json)$/i.test(file)) res.setHeader('Cache-Control', 'no-cache'); },
+  }));
   app.use('/vendor/three', express.static(path.join(__dirname, '..', 'node_modules', 'three', 'build')));
 
   app.get('/api/games', (_req, res) => res.json(registry.list()));
