@@ -52,13 +52,13 @@ net.on('update:version', async ({ version } = {}) => {
 net.on('update:restarting', showUpdating);
 
 let banner = null;
-export function showLock({ locked, message } = {}) {
+export function showLock({ locked, message, why } = {}) {
   if (!locked) { banner?.remove(); banner = null; return; }
   if (!banner) {
     banner = h('div.lock-banner', { role: 'alert' });
     document.body.prepend(banner);
   }
-  banner.textContent = `🔒 ${message}`;
+  banner.textContent = `🔒 ${message}${why ? ` (${why})` : ''}`;
 }
 net.on('server:hello', (hello) => showLock(hello.lock));
 

@@ -8,6 +8,7 @@ const ModuleMap = require('./ModuleMap');
 const { shutdown } = require('./Shutdown');
 
 const CHECK_MS = Number(process.env.BULLIS_UPDATE_CHECK_MS) || 60_000;
+const FAST_MS = Number(process.env.BULLIS_UPDATE_FAST_MS) || 15_000;
 const FIRST_MS = Number(process.env.BULLIS_UPDATE_FIRST_MS) || 5_000;
 const WARN_MS = 1200;
 const RESTART = 75;
@@ -71,7 +72,8 @@ class Updater {
     if (note) this.log(`   ⬆️  ${note}`);
     this.first = setTimeout(() => this.check(), FIRST_MS);
     this.timer = setInterval(() => this.check(), CHECK_MS);
-    this.first.unref(); this.timer.unref();
+    this.fast = setInterval(() => { if (this.lock && this.lock.locked) this.check(); }, FAST_MS);
+    this.first.unref(); this.timer.unref(); this.fast.unref();
   }
 
   set(state, message = '') {

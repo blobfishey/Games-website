@@ -8,6 +8,7 @@ const LockFile = require('./LockFile');
 
 const ROOT = path.join(__dirname, '..', '..');
 const CHECK_MS = 60_000;
+const FAST_MS = 15_000;
 const FRESH_MS = 3000;
 const START_MS = 8000;
 const UNREADABLE_MS = 5 * 60_000;
@@ -117,7 +118,7 @@ class Lock {
   swap(on) { for (const s of this.stores) s.lockOut(on); }
 
   info() {
-    return this.locked ? { locked: true, message: MESSAGE } : { locked: false };
+    return this.locked ? { locked: true, message: MESSAGE, why: this.why } : { locked: false };
   }
 
   explain() {
@@ -133,9 +134,12 @@ class Lock {
     const ms = (testData(this.env) && Number(this.env.BULLIS_LOCK_CHECK_MS)) || CHECK_MS;
     this.timer = setInterval(() => this.check(), ms);
     this.timer.unref();
+    const fast = (testData(this.env) && Number(this.env.BULLIS_LOCK_FAST_MS)) || FAST_MS;
+    this.fastTimer = setInterval(() => { if (this.locked) this.check(); }, fast);
+    this.fastTimer.unref();
   }
 
-  stop() { clearInterval(this.timer); }
+  stop() { clearInterval(this.timer); clearInterval(this.fastTimer); }
 
   check() {
     this.busy ||= this._check()
