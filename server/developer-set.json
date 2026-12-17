@@ -1,0 +1,18 @@
+{
+  "v": 2,
+  "serial": 1,
+  "issuedAt": 1797545710043,
+  "creds": [
+    {
+      "id": "ntW_AT80Qw2ixNwMr54oEw",
+      "spki": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAECiLZdM8U8CamSWeixinzyXrCpZDN2tgvOl2lRlyRug1PoSdaikz87D79UyCi-zjYAJGovPQb7obcFcvy-s21HA",
+      "alg": -7,
+      "origin": "http://localhost:3000",
+      "rpId": "localhost",
+      "server": "23aa2bf3d7363b5586638cbbd8211030377de982b7740f6c4202f0a56809e043",
+      "issuedAt": 1797545710043,
+      "label": "owner (this computer)"
+    }
+  ],
+  "sig": "rQrYDuqjJlU6YORglie1guhGIL5AHriBSDrn6_2oMEE1CR0FMATL3oKGtKDtEI5rMPZuorwwoYDF7geTdieuBQ"
+}
