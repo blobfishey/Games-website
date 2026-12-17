@@ -1,0 +1,57 @@
+name: Deploy site
+
+on:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy-minigame
+  cancel-in-progress: true
+
+jobs:
+  deploy:
+    runs-on: self-hosted
+    steps:
+      - name: Check out pushed code
+        uses: actions/checkout@v4
+
+      - name: Deploy and restart
+        shell: powershell -ExecutionPolicy Bypass -File "{0}"
+        run: |
+          $ErrorActionPreference = "Stop"
+          $site = "C:\Users\henry\Games-website"
+          $pidFile = Join-Path $site ".npm-dev.pid"
+          $logFile = Join-Path $site "npm-dev.log"
+
+          New-Item -ItemType Directory -Force -Path $site | Out-Null
+
+          # Stop the previously started app, if its PID file exists.
+          if (Test-Path $pidFile) {
+            $oldPid = [int](Get-Content $pidFile)
+            if (Get-Process -Id $oldPid -ErrorAction SilentlyContinue) {
+              taskkill.exe /PID $oldPid /T /F | Out-Null
+            }
+            Remove-Item $pidFile -Force
+          }
+
+          # Copy the checked-out repository into the live site folder.
+          # Keep .git and node_modules out of the copy.
+          robocopy.exe "$env:GITHUB_WORKSPACE" "$site" /E /XD .git node_modules
+          if ($LASTEXITCODE -ge 8) {
+            throw "File copy failed; robocopy exit code: $LASTEXITCODE"
+          }
+
+          Set-Location $site
+          npm install
+
+          # Start the app and save its process ID so the next deploy can stop it.
+          $command = "port=4080 npm start >> `"$logFile`" 2>&1"
+          $p = Start-Process -FilePath "cmd.exe" `
+            -ArgumentList "/c", $command `
+            -WorkingDirectory $site `
+            -PassThru
+
+          Set-Content -Path $pidFile -Value $p.Id
