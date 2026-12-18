@@ -8,6 +8,8 @@ export const WEARS = {
   antlers: { name: 'Reindeer antlers', icon: '🦌', role: 'Verity', desc: 'Antlers with jingle bells and a glowing red nose, on whichever Verity you play. Looks only.' },
   elf: { name: 'Elf outfit', icon: '🧝', role: 'Hider', desc: 'A green and red suit, a pointed hat with a bell and pointed shoes, while you hide. Its hat goes on instead of the Christmas hat. Looks only.' },
   crown: { name: 'Cuck Crown', icon: '👑', role: 'Hider', desc: 'A golden crown set with red and green gems, with a tiny cuckoo bird perched on top. Only the best Cuckillion player gets one. Looks only.' },
+  flagshirt: { name: 'Israel flag shirt', icon: '🇮🇱', role: 'Hider', desc: 'A white shirt with the flag of Israel on the front. From a Developer\'s gift. Looks only.' },
+  magacap: { name: 'MAGA cap', icon: '🧢', role: 'Hider', desc: 'A red cap with MAKE AMERICA GREAT AGAIN on the front. From a Developer\'s gift. Looks only.' },
 };
 
 // ---------------------------------------------------------------- textures (painted once per THREE)

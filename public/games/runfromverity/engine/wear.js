@@ -300,3 +300,112 @@ export function makeCrown(T, U, { headG }) {
   out.show(false);
   return out;
 }
+
+export const SHIRT = { cloth: 0xf4f5f7, sleeve: 0xf4f5f7, glove: 0x1d1e21 };
+export const CAP = { red: '#c8102e', redHex: 0xc8102e };
+
+const paints = new Map();
+function paint(kind, w, h, draw) {
+  if (typeof document === 'undefined') return null;
+  if (!paints.has(kind)) {
+    const c = document.createElement('canvas');
+    c.width = w; c.height = h;
+    draw(c.getContext('2d'), w, h);
+    paints.set(kind, c);
+  }
+  return paints.get(kind);
+}
+
+export function flagCanvas() {
+  return paint('flag', 440, 320, (g, w, h) => {
+    const u = w / 220;
+    const blue = '#0038b8';
+    g.fillStyle = '#ffffff'; g.fillRect(0, 0, w, h);
+    g.fillStyle = blue;
+    g.fillRect(0, 15 * u, w, 25 * u);
+    g.fillRect(0, 120 * u, w, 25 * u);
+    const cx = 110 * u; const cy = 80 * u;
+    const outer = 34.5 * u; const inner = (17.25 - 5.5) * 2 * u;
+    const tri = (r, up) => {
+      for (let i = 0; i < 3; i++) {
+        const a = (up ? -PI / 2 : PI / 2) + (i * 2 * PI) / 3;
+        const x = cx + Math.cos(a) * r; const y = cy + Math.sin(a) * r;
+        if (i === 0) g.moveTo(x, y); else g.lineTo(x, y);
+      }
+      g.closePath();
+    };
+    for (const up of [true, false]) {
+      g.beginPath();
+      tri(outer, up);
+      tri(inner, up);
+      g.fill('evenodd');
+    }
+  });
+}
+
+export function capCanvas() {
+  return paint('cap', 512, 256, (g, w, h) => {
+    g.fillStyle = CAP.red; g.fillRect(0, 0, w, h);
+    g.fillStyle = '#ffffff';
+    g.textAlign = 'center'; g.textBaseline = 'middle';
+    const line = (text, y, size) => {
+      let s = size;
+      do { g.font = `900 ${s}px "Arial Black", "Helvetica Neue", Arial, sans-serif`; s -= 2; } while (g.measureText(text).width > w * 0.9 && s > 20);
+      g.fillText(text, w / 2, y);
+    };
+    line('MAKE AMERICA', h * 0.36, 78);
+    line('GREAT AGAIN', h * 0.7, 78);
+  });
+}
+
+function canvasTex(T, canvas) {
+  const t = new T.CanvasTexture(canvas);
+  t.colorSpace = T.SRGBColorSpace;
+  t.anisotropy = 4;
+  return t;
+}
+
+export function makeShirt(T, U, { body }) {
+  const canvas = flagCanvas();
+  const map = canvas ? canvasTex(T, canvas) : null;
+  const front = flat(T, U, 0xffffff, { roughness: 0.85, map, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
+  const L = 1.5;
+  const geo = new T.CylinderGeometry(0.1745, 0.1745, 0.25, 16, 1, true, PI - L / 2, L);
+  geo.scale(1.1, 1, 0.7);
+  const panel = new T.Mesh(geo, front);
+  panel.position.y = 1.25;
+  panel.castShadow = false;
+  body.add(panel);
+  const out = { panel, show(v) { panel.visible = Boolean(v); }, materials: [front], textures: map ? [map] : [] };
+  out.show(false);
+  return out;
+}
+
+export function makeCap(T, U, { headG }) {
+  const red = flat(T, U, CAP.redHex, { roughness: 0.8 });
+  const canvas = capCanvas();
+  const map = canvas ? canvasTex(T, canvas) : null;
+  const face = flat(T, U, 0xffffff, { roughness: 0.8, map, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
+  const group = new T.Group();
+  group.position.set(0, 0.128, 0.004);
+  group.rotation.x = -0.08;
+  headG.add(group);
+  const R = 0.123;
+  const dome = new T.Mesh(new T.SphereGeometry(R, 20, 10, 0, PI * 2, 0, PI / 2), red);
+  dome.scale.set(1, 1.02, 1.04);
+  const L = 1.7;
+  const panel = new T.Mesh(new T.SphereGeometry(R + 0.0015, 16, 8, PI * 1.5 - L / 2, L, 0.5, PI / 2 - 0.52), face);
+  panel.scale.copy(dome.scale);
+  const brimG = new T.CylinderGeometry(R * 0.98, R * 0.98, 0.012, 20, 1, false, PI / 2, PI);
+  brimG.scale(1, 1, 0.95);
+  const brim = new T.Mesh(brimG, red);
+  brim.position.set(0, 0.01, -0.04);
+  brim.rotation.x = -0.16;
+  const button = new T.Mesh(new T.SphereGeometry(0.011, 8, 6), red);
+  button.position.y = R * 1.02;
+  group.add(dome, panel, brim, button);
+  group.traverse((o) => { if (o.isMesh) { o.castShadow = false; o.frustumCulled = false; } });
+  const out = { group, show(v) { group.visible = Boolean(v); }, materials: [red, face], textures: map ? [map] : [] };
+  out.show(false);
+  return out;
+}

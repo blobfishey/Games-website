@@ -1048,6 +1048,8 @@ class RunGame {
       r.t = t;
       r.fig.setElf(t.el);
       r.fig.setCrown(t.cr);
+      r.fig.setShirt(t.fs);
+      r.fig.setCap(t.mc);
       if (t.g && (r.fig.rifle.id !== t.g || (r.kc || '') !== (t.k || '') || Boolean(r.sk) !== Boolean(t.sk))) { r.kc = t.k || ''; r.sk = Boolean(t.sk); const kit = t.k ? kitFromCode(t.g, t.k) : null; r.lightK = kit && kit.laser === 'combo' ? 1.35 : 1; r.fig.setGun(t.g, kit, r.sk); } // (the parts on it: the Gunsmith's, cheap ones; sk: its holiday skin)
       if (was !== t.s && t.s === 'eaten') r.deadAt = this.time;
     }
@@ -1064,7 +1066,7 @@ class RunGame {
   /** Someone to draw (as: a stand-in, drawn as whoever it looks like: their name, their colour). */
   makeRemote(id, t) {
     const pl = this.ctx.player(t.as || id) || { name: 'Player', color: '#777' };
-    const fig = makeHider(this.T, this.Ufig || this.U, { name: pl.name, color: pl.color, gun: t.g || 'carbine', hat: this.hatOn(t.as || id), holiday: Boolean(t.sk), elf: Boolean(t.el), crown: Boolean(t.cr) });
+    const fig = makeHider(this.T, this.Ufig || this.U, { name: pl.name, color: pl.color, gun: t.g || 'carbine', hat: this.hatOn(t.as || id), holiday: Boolean(t.sk), elf: Boolean(t.el), crown: Boolean(t.cr), shirt: Boolean(t.fs), cap: Boolean(t.mc) });
     this.scene.add(fig.root);
     const r = { id, fig, t, cur: t.p.slice(), yaw: t.r[0], pitch: t.r[1], stepAcc: 0, printAcc: 0, printSide: 1, xrayUntil: 0, speed: 0, as: t.as || null, sk: Boolean(t.sk) };
     this.remotes.set(id, r);

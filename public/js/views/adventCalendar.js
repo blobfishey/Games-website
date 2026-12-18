@@ -157,7 +157,7 @@ const ART = {
     ${BELL(25, 81, 3.5)}${BELL(77, 81, 3.5)}
   </svg>`,
 };
-const WEAR_NAMES = { antlers: '🦌 Reindeer antlers', elf: '🧝 Elf outfit', crown: '👑 Cuck Crown' };
+const WEAR_NAMES = { antlers: '🦌 Reindeer antlers', elf: '🧝 Elf outfit', crown: '👑 Cuck Crown', flagshirt: '🇮🇱 Israel flag shirt', magacap: '🧢 MAGA cap' };
 const art = (item) => h('span.adv-art', { html: ART[item] || '', 'aria-hidden': 'true' });
 const keyOf = (g) => (g && g.kind === 'skin' ? g.gun : g && g.kind === 'wear' ? g.item : null);
 

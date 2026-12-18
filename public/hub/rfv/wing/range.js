@@ -4,7 +4,7 @@ import { sound } from '../../../js/core/sound.js';
 import { makeGunView, disposeGun } from '../../../games/runfromverity/engine/figures.js';
 import { GUNS, ORDER, gunBlocked, gunOutOfSeason, pelletDirs } from '../../../games/runfromverity/engine/guns.js';
 import * as AT from '../../../games/runfromverity/engine/attachments.js';
-import { effectsOf, gunWith } from '../../../games/runfromverity/engine/tree.js';
+import { effectsOf, gunWith, passOwned } from '../../../games/runfromverity/engine/tree.js';
 import { RoomsAudio } from '../../../games/runfromverity/engine/audio.js';
 import { PI, FONT } from '../build.js';
 import { HEIGHT, WING, LANES, LINE, GUN_AREA } from './plan.js';
@@ -22,13 +22,13 @@ class RangeAudio extends RoomsAudio {
 
 const wallet = () => store.state.wallet || { money: 0, owned: {}, equip: {}, staff: false };
 const ownedList = () => (wallet().owned && wallet().owned[GID]) || [];
-const mine = (id) => Boolean(GUNS[id]) && (GUNS[id].price === 0 || Boolean(wallet().staff) || ownedList().includes(id));
+const mine = (id) => Boolean(GUNS[id]) && (GUNS[id].price === 0 || Boolean(wallet().staff) || Boolean(wallet().pass && !GUNS[id].staffOnly) || ownedList().includes(id));
 const usable = (id) => mine(id) && !gunBlocked(wallet(), id);
-const ownsPart = (gun, slot, part) => AT.priceOf(gun, slot, part) === 0 || Boolean(wallet().staff) || ownedList().includes(AT.itemId(gun, slot, part));
+const ownsPart = (gun, slot, part) => AT.priceOf(gun, slot, part) === 0 || Boolean(wallet().staff) || Boolean(wallet().pass) || ownedList().includes(AT.itemId(gun, slot, part));
 const skinOn = (id) => Boolean(wallet().skins?.[GID]?.[id]?.on);
 const kitOf = (id) => AT.cleanKit(id, wallet().attachments?.[GID]?.[id], (item) => { const f = AT.fromItem(item); return f ? ownsPart(f.gun, f.slot, f.part) : false; });
 const statOf = (id, kit) => {
-  const fx = { ...effectsOf(wallet().staff ? 'all' : ownedList()) };
+  const fx = { ...effectsOf(wallet().staff ? 'all' : wallet().pass ? passOwned() : ownedList()) };
   fx[`gun.${id}.kit`] = kit;
   return gunWith(GUNS[id], fx);
 };

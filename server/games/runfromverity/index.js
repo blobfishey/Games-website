@@ -488,6 +488,24 @@ class RunFromVerity extends BaseGame {
     return { ok: false, error: "The Gunsmith can't do that." };
   }
 
+  /** A Developer's day pass ran out: guns parts fitted that day but never bought go back to the gun's own. */
+  static walletPassEnd(e, { id, wallet }) {
+    const GID = 'runfromverity';
+    const kits = e && e.attachments && e.attachments[GID];
+    if (!kits || !AT) return false;
+    let changed = false;
+    for (const gun of Object.keys(kits)) {
+      if (!AT.FITS[gun]) continue;
+      const c = AT.cleanKit(gun, kits[gun], (item) => wallet.held(id, GID, item));
+      if (AT.slotsOf(gun).every((sl) => (kits[gun] || {})[sl] === c[sl] || (kits[gun] || {})[sl] == null)) continue;
+      if (AT.isFactory(gun, c)) delete kits[gun]; else kits[gun] = c;
+      wallet.touch(e, `kit:${GID}:${gun}`);
+      changed = true;
+    }
+    if (!Object.keys(kits).length) { delete e.attachments[GID]; if (!Object.keys(e.attachments).length) delete e.attachments; }
+    return changed;
+  }
+
   static walletSeen(e, ctx = {}) {
     const cores = RunFromVerity.accelCores(e);
     return MI.ensure(e, Boolean(ctx.staff)) || cores;
@@ -1415,7 +1433,7 @@ class RunFromVerity extends BaseGame {
     if (p && p.isBot) return this.botUps(seeker ? 'verity' : 'hiders');
     const wallet = this.room.manager && this.room.manager.wallet;
     if (!p || p.isBot || !wallet || typeof wallet.ownedIn !== 'function') return {};
-    return { ...TR.effectsOf(wallet.gearOn(id, p.staff) ? 'all' : wallet.ownedIn(id, 'runfromverity')), ...(seeker ? {} : this.kitUps(id)) };
+    return { ...TR.effectsOf(wallet.gearOn(id, p.staff) ? 'all' : wallet.passOn && wallet.passOn(id) ? TR.passOwned() : wallet.ownedIn(id, 'runfromverity')), ...(seeker ? {} : this.kitUps(id)) };
   }
 
   kitUps(id) {
@@ -4520,14 +4538,14 @@ class RunFromVerity extends BaseGame {
       const lc = gn.laserTint; // (their laser's colour, if it isn't red)
       const k = gn.kit ? AT.kitCode(h.gun, gn.kit) : ''; // (what's on their gun, for drawing it)
       const f = gn.beam && (h.f & 16) ? h.f & ~16 : h.f; // (a faint laser only they see; no laser, no beam)
-      out[h.id] = { s: h.status, ...(h.side ? { sd: h.side } : {}), p: h.p, r: h.r, f, g: h.gun, ...(h.brain ? { b: h.brain } : {}), ...(h.part ? { pt: h.part } : {}), ...(h.obj && this.objs.has(h.obj) ? { ob: this.objs.get(h.obj).k } : {}), ...(gf ? { gf } : {}), ...(lc ? { lc } : {}), ...(k ? { k } : {}), ...(h.flame && h.flame.on ? { fl: h.flame.blue ? 3 : 1 } : {}), ...(h.acc ? { ac: this.accelCode(h), ...(h.acc.st === 'burst' && h.acc.lock != null ? { av: h.acc.lock } : {}) } : {}), ...(h.crawl ? { cw: 1 } : {}), ...(this.skinned(h) ? { sk: 1 } : {}), ...(this.wearing(h.id, 'elf') ? { el: 1 } : {}), ...(this.wearing(h.id, 'crown') ? { cr: 1 } : {}) }; // (sk: their gun's holiday skin, ./skins.js. fl: their flamethrower going, 3 a blue one: ./flame.js. cw: Shrunk, in a mouse hole: not drawn)
+      out[h.id] = { s: h.status, ...(h.side ? { sd: h.side } : {}), p: h.p, r: h.r, f, g: h.gun, ...(h.brain ? { b: h.brain } : {}), ...(h.part ? { pt: h.part } : {}), ...(h.obj && this.objs.has(h.obj) ? { ob: this.objs.get(h.obj).k } : {}), ...(gf ? { gf } : {}), ...(lc ? { lc } : {}), ...(k ? { k } : {}), ...(h.flame && h.flame.on ? { fl: h.flame.blue ? 3 : 1 } : {}), ...(h.acc ? { ac: this.accelCode(h), ...(h.acc.st === 'burst' && h.acc.lock != null ? { av: h.acc.lock } : {}) } : {}), ...(h.crawl ? { cw: 1 } : {}), ...(this.skinned(h) ? { sk: 1 } : {}), ...(this.wearing(h.id, 'elf') ? { el: 1 } : {}), ...(this.wearing(h.id, 'crown') ? { cr: 1 } : {}), ...(this.wearing(h.id, 'flagshirt') ? { fs: 1 } : {}), ...(this.wearing(h.id, 'magacap') ? { mc: 1 } : {}) }; // (sk: their gun's holiday skin, ./skins.js. fl: their flamethrower going, 3 a blue one: ./flame.js. cw: Shrunk, in a mouse hole: not drawn)
     }
     if (!forVerity) {
       for (const v of this.vs) {
         if (!v.disguise) continue;
         const o = this.hiders.get(v.disguise.as);
         const dark = this.lightAt(v.x, v.z, now) < 0.3;
-        out[`~${v.i}`] = { s: 'alive', p: [v.x, 0, v.z], r: [round2(v.yaw), 0], f: (dark ? 1 : 0) | (now - v.stepAt < 250 ? 8 : 0), g: o ? o.gun : G.DEFAULT_GUN, as: v.disguise.as, ...(o && this.skinned(o) ? { sk: 1 } : {}), ...(o && this.wearing(o.id, 'elf') ? { el: 1 } : {}), ...(o && this.wearing(o.id, 'crown') ? { cr: 1 } : {}) };
+        out[`~${v.i}`] = { s: 'alive', p: [v.x, 0, v.z], r: [round2(v.yaw), 0], f: (dark ? 1 : 0) | (now - v.stepAt < 250 ? 8 : 0), g: o ? o.gun : G.DEFAULT_GUN, as: v.disguise.as, ...(o && this.skinned(o) ? { sk: 1 } : {}), ...(o && this.wearing(o.id, 'elf') ? { el: 1 } : {}), ...(o && this.wearing(o.id, 'crown') ? { cr: 1 } : {}), ...(o && this.wearing(o.id, 'flagshirt') ? { fs: 1 } : {}), ...(o && this.wearing(o.id, 'magacap') ? { mc: 1 } : {}) };
       }
     }
     return out;
@@ -4609,6 +4627,7 @@ class RunFromVerity extends BaseGame {
       reloading: h.reloadUntil || 0, uplink: h.orbitalAt || 0, cash: h.cash || 0, brain: h.brain || null, tnt: h.tnt || 0, part: h.part || null, obj: h.obj || null, objK: h.obj && this.objs.has(h.obj) ? this.objs.get(h.obj).k : null,
       gear: this.gearMine(h), blind: h.blindUntil || 0, // (their ability: ./gear.js)
       el: this.wearing(h.id, 'elf') ? 1 : 0,
+      fs: this.wearing(h.id, 'flagshirt') ? 1 : 0,
       sk: this.skinGuns(h), // (which of their guns are in a holiday skin: ./skins.js)
     };
   }

@@ -164,7 +164,7 @@ const MissionsMixin = {
       if (!e) continue;
       const gear = wallet.gearOn(p.id, p.staff);
       if (ensure(e, gear)) wallet.save();
-      this.msn.set(p.id, { id: p.id, staff: gear, start: this.hiders.has(p.id) ? 'hider' : 'verity', last: {}, round: {}, floor: {}, done: [] });
+      this.msn.set(p.id, { id: p.id, staff: gear, pass: Boolean(wallet.passOn && wallet.passOn(p.id)), start: this.hiders.has(p.id) ? 'hider' : 'verity', last: {}, round: {}, floor: {}, done: [] });
     }
   },
 
@@ -240,7 +240,7 @@ const MissionsMixin = {
   },
 
   missionCount(t, key, n, ctx, now = Date.now(), end = false) {
-    if (!this.mWeight || this.mOff || !(n > 0)) return;
+    if (!this.mWeight || this.mOff || !(n > 0) || t.pass) return; // (a Developer's day pass: everything's on loan, so no mission counts that round)
     const wallet = this.mWallet;
     const e = wallet.entry(t.id);
     const st = storeOf(e, false);
@@ -297,6 +297,7 @@ const MissionsMixin = {
     this.missionScan(now);
     const counting = this.mWeight > 0 && !this.mOff;
     for (const t of this.msn.values()) {
+      if (t.pass) continue;
       const h = this.hiders.get(t.id);
       const v = this.vs.find((o) => o.id === t.id && !o.left);
       const sides = new Set();

@@ -22,6 +22,7 @@ const Parkour = require('./core/Parkour');
 const Advent = require('./core/Advent');
 const Cuckillion = require('./core/Cuckillion');
 const Hub = require('./core/Hub');
+const Gift = require('./core/Gift');
 const CloudSync = require('./core/CloudSync');
 const Lock = require('./core/Lock');
 const LockAction = require('./core/LockAction');
@@ -53,6 +54,7 @@ async function main() {
   const manager = new RoomManager({ io, registry, stats, wallet, auth, accounts, moderation, lanOrigin, network, lock });
   wallet.attach(io, manager);
   manager.hub = new Hub({ io, manager, wallet, moderation });
+  manager.gift = new Gift({ io, manager, wallet });
   manager.parkour = await new Parkour({ io, manager, wallet }).init();
   (await new Advent({ wallet }).init()).attach(io, manager);
   (await new Cuckillion({ wallet, stats }).init()).attach(io, manager);

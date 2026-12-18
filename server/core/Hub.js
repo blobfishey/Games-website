@@ -172,6 +172,9 @@ class Hub {
       color: p.color,
       elf: Boolean(skins.elf && skins.elf.on),
       crown: Boolean(skins.crown && skins.crown.on),
+      shirt: Boolean(skins.flagshirt && skins.flagshirt.on),
+      cap: Boolean(skins.magacap && skins.magacap.on),
+      gift: Boolean(e && e.giftbox),
       staff: Boolean((p.staff || p.staffView) && !p.incognito),
     };
   }
@@ -418,7 +421,7 @@ class Hub {
     on('hub:clock', 12, 1000, (d, cb) => ack(cb, { t: this._clock() }));
     on('hub:fx', 90, 1000, (d) => {
       const m = mine();
-      if (!m || m.hidden || typeof d.k !== 'string' || !SYNC_KEY.test(d.k)) return;
+      if (!m || m.hidden || typeof d.k !== 'string' || !SYNC_KEY.test(d.k) || d.k.startsWith('gft.')) return;
       const kinds = (m.kinds ||= {});
       if (!kinds[d.k] && Object.keys(kinds).length >= KIND_KEYS) return;
       if (!bucket(kinds, d.k, 30, 1000)) return;

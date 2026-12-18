@@ -2,7 +2,7 @@ import { h, toast } from '/js/core/ui.js';
 import { touchNow } from './touchtext.js';
 import { net, store } from '/js/core/net.js';
 import { GUNS, gunBlocked, gunOutOfSeason } from './engine/guns.js';
-import { effectsOf, gunWith } from './engine/tree.js';
+import { effectsOf, gunWith, passOwned } from './engine/tree.js';
 import * as AT from './engine/attachments.js';
 import { buildGun, disposeGun } from './engine/figures.js';
 import { setPart, disposeObj } from './engine/attachmodels.js';
@@ -162,15 +162,15 @@ class Gunsmith {
 
   wallet() { return store.state.wallet || { money: 0, owned: {}, equip: {}, staff: false }; }
   ownedList() { const w = this.wallet(); return (w.owned && w.owned[GID]) || []; }
-  ownsGun(id) { const g = GUNS[id]; const w = this.wallet(); return Boolean(g) && (g.price === 0 || w.staff || this.ownedList().includes(id)); }
-  ownsPart(gun, slot, part) { const w = this.wallet(); return AT.priceOf(gun, slot, part) === 0 || Boolean(w.staff) || this.ownedList().includes(AT.itemId(gun, slot, part)); }
+  ownsGun(id) { const g = GUNS[id]; const w = this.wallet(); return Boolean(g) && (g.price === 0 || w.staff || Boolean(w.pass && !g.staffOnly) || this.ownedList().includes(id)); }
+  ownsPart(gun, slot, part) { const w = this.wallet(); return AT.priceOf(gun, slot, part) === 0 || Boolean(w.staff) || Boolean(w.pass) || this.ownedList().includes(AT.itemId(gun, slot, part)); }
   saved(gun) { const w = this.wallet(); const a = (w.attachments && w.attachments[GID]) || {}; return AT.cleanKit(gun, a[gun], (item) => { const f = AT.fromItem(item); return f ? this.ownsPart(f.gun, f.slot, f.part) : false; }); }
   kit(gun = this.gun) { return this.draft[gun] || (this.draft[gun] = { ...this.saved(gun) }); }
   syncSaved() { for (const g of Object.keys(this.draft)) if (!this.dirty(g)) this.draft[g] = { ...this.saved(g) }; }
   dirty(gun = this.gun) { const d = this.draft[gun]; if (!d) return false; const s = this.saved(gun); return AT.slotsOf(gun).some((sl) => d[sl] !== s[sl]); }
   unowned(gun = this.gun) { const d = this.kit(gun); return AT.slotsOf(gun).filter((sl) => !this.ownsPart(gun, sl, d[sl])); }
   /** The gun with your tree upgrades and a kit on it (for the numbers). */
-  statGun(gun, kit) { const w = this.wallet(); const fx = { ...effectsOf(w.staff ? 'all' : this.ownedList()) }; if (kit) fx[`gun.${gun}.kit`] = kit; return gunWith(GUNS[gun], fx); }
+  statGun(gun, kit) { const w = this.wallet(); const fx = { ...effectsOf(w.staff ? 'all' : w.pass ? passOwned() : this.ownedList()) }; if (kit) fx[`gun.${gun}.kit`] = kit; return gunWith(GUNS[gun], fx); }
 
   // ------------------------------------------------------------ the page
   build() {

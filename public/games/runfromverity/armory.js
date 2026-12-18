@@ -14,7 +14,7 @@
 import { GUNS, ORDER, hitsToLimb, shotsToDown, fireToDown, gunBlocked, gunOutOfSeason, blockText, accelToDown } from './engine/guns.js';
 import { VTYPES, VORDER, DEFAULT_TYPE } from './engine/vtypes.js';
 import { GEAR, GEAR_ORDER, DEFAULT_GEAR } from './engine/gear.js';
-import { NODE, anyNode, canBuy, effectsOf, gunWith } from './engine/tree.js';
+import { NODE, anyNode, canBuy, effectsOf, gunWith, passOwned } from './engine/tree.js';
 import { openTree } from './upgrades.js';
 import { devSwitch } from './devswitch.js';
 
@@ -57,7 +57,7 @@ export function mountArmory(root, opts) {
   root.append(el);
   let busy = false;
   const wallet = () => store.state.wallet || { money: 0, owned: {}, equip: {}, staff: false };
-  const owns = (w, id) => w.staff || GUNS[id].price === 0 || ((w.owned[gameId] || []).includes(id));
+  const owns = (w, id) => w.staff || (w.pass && !GUNS[id].staffOnly) || GUNS[id].price === 0 || ((w.owned[gameId] || []).includes(id));
   const picked = (w) => { const id = (opts.current && opts.current()) || w.equip[gameId] || 'carbine'; return gunBlocked(w, id, gameId) ? 'carbine' : id; }; // (one that's off right now: the carbine instead)
 
   const pick = async (id) => {
@@ -76,7 +76,7 @@ export function mountArmory(root, opts) {
   const render = () => {
     const w = wallet();
     const mine = picked(w);
-    const fx = effectsOf(w.staff ? 'all' : (w.owned && w.owned[gameId]) || []);
+    const fx = effectsOf(w.staff ? 'all' : w.pass ? passOwned() : (w.owned && w.owned[gameId]) || []);
     const cards = ORDER.filter((id) => !GUNS[id].staffOnly || owns(w, id)).map((id) => {
       const g = GUNS[id];
       const have = owns(w, id);
@@ -99,7 +99,7 @@ export function mountArmory(root, opts) {
       h('div.rv-arm-head',
         h('div', h('b', opts.title || '🔫 Armory'),
           h('span.rv-arm-sub', opts.swapNow && opts.swapNow() === false ? ' · you can swap guns while you hide; what you pick now is for next round' : ' · every round you play earns money; unlock more in Upgrade Development')),
-        h('div.rv-arm-headr', !opts.noTreeButton && treeButton(h), devSwitch(), h('span.chip.money-chip', `💵 $${(w.money || 0).toLocaleString()}`, w.staff ? ' · 🛡️ staff: everything' : ''))),
+        h('div.rv-arm-headr', !opts.noTreeButton && treeButton(h), devSwitch(), h('span.chip.money-chip', `💵 $${(w.money || 0).toLocaleString()}`, w.staff ? ' · 🛡️ staff: everything' : w.pass ? ' · 🎁 everything till midnight' : ''))),
       h('div.rv-arm-grid', cards));
   };
   render();
@@ -115,7 +115,7 @@ export function mountTypes(root, opts) {
   let busy = false;
   const slot = `${gameId}:verity`;
   const wallet = () => store.state.wallet || { money: 0, owned: {}, equip: {}, staff: false };
-  const owns = (w, id) => w.staff || VTYPES[id].price === 0 || ((w.owned[gameId] || []).includes(id));
+  const owns = (w, id) => w.staff || (w.pass && !VTYPES[id].staffOnly) || VTYPES[id].price === 0 || ((w.owned[gameId] || []).includes(id));
   const picked = (w) => (opts.current && opts.current()) || w.equip[slot] || DEFAULT_TYPE;
 
   const pick = async (id) => {
@@ -170,7 +170,7 @@ export function mountGear(root, opts) {
   let busy = false;
   const slot = `${gameId}:ability`;
   const wallet = () => store.state.wallet || { money: 0, owned: {}, equip: {}, staff: false };
-  const owns = (w, id) => w.staff || GEAR[id].price === 0 || ((w.owned[gameId] || []).includes(id));
+  const owns = (w, id) => w.staff || (w.pass && !GEAR[id].staffOnly) || GEAR[id].price === 0 || ((w.owned[gameId] || []).includes(id));
   const picked = (w) => (opts.current && opts.current()) || w.equip[slot] || DEFAULT_GEAR;
 
   const pick = async (id) => {

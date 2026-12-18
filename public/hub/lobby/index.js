@@ -6,6 +6,7 @@ import { buildStations } from './stations.js';
 import { buildExtras } from './extras.js';
 import { buildCuckoo } from './cuckoo.js';
 import { buildDog } from '../dog.js';
+import { buildGift } from '../gift.js';
 
 export function mountLobby(host, opts) {
   const stage = createStage(host, { ...opts, space: 'lobby' });
@@ -20,6 +21,7 @@ export function mountLobby(host, opts) {
     buildExtras(ctx);
     buildCuckoo(ctx);
     buildDog(ctx, { x: -1.1, z: 1.4, face: 0.38 });
+    buildGift(ctx);
     ctx.batch.build(room.group);
     stringBulbs(ctx);
     stage.light.bake({ x0: -9.2, z0: -46, x1: 9.2, z1: 8.2 });

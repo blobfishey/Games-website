@@ -1,7 +1,7 @@
 import { h, toast } from '/js/core/ui.js';
 import { touchNow } from './touchtext.js';
 import { net, store } from '/js/core/net.js';
-import { NODES, BRANCHES, GID, canBuy, effectsOf, nodeLines, statText, isFree, ancestors, offGunOf, nodesFor, anyNode, SEASON_BRANCHES, HAT, NO_HAT } from './engine/tree.js';
+import { NODES, BRANCHES, GID, canBuy, effectsOf, nodeLines, statText, isFree, ancestors, offGunOf, nodesFor, anyNode, SEASON_BRANCHES, HAT, NO_HAT, passOwned } from './engine/tree.js';
 import { GUNS, gunBlocked, gunOutOfSeason } from './engine/guns.js';
 import { VTYPES, DEFAULT_TYPE } from './engine/vtypes.js';
 import { GEAR, DEFAULT_GEAR } from './engine/gear.js';
@@ -100,7 +100,7 @@ class TreeScreen {
 
   wallet() { return store.state.wallet || { money: 0, owned: {}, equip: {}, staff: false }; }
   ownedList() { const w = this.wallet(); return (w.owned && w.owned[GID]) || []; }
-  owns(id) { const w = this.wallet(); return Boolean(w.staff) || isFree(id) || this.ownedList().includes(id); }
+  owns(id) { const w = this.wallet(); return Boolean(w.staff) || Boolean(w.pass && anyNode(id) && !anyNode(id).staffOnly) || isFree(id) || this.ownedList().includes(id); }
   /** 'own' | 'buy' (can be bought next) | 'locked'. */
   stateOf(id) {
     if (anyNode(id) && anyNode(id).link) return this.owns(anyNode(id).parents[0]) ? 'own' : 'locked'; // (the Gunsmith's links: lit once the gun's yours)
@@ -108,7 +108,7 @@ class TreeScreen {
     const w = this.wallet();
     return canBuy(id, new Set([...this.ownedList(), ...(w.staff ? NODES.map((n) => n.id) : [])])) ? 'buy' : 'locked';
   }
-  fx() { const w = this.wallet(); return effectsOf(w.staff ? 'all' : this.ownedList()); }
+  fx() { const w = this.wallet(); return effectsOf(w.staff ? 'all' : w.pass ? passOwned() : this.ownedList()); }
   /** What you're using of a kind ('gun' | 'gear' | 'type'): this round's (from the start screen), or what you've picked. */
   using(kind) {
     const r = this.opts.round; const S = SLOTS[kind];
@@ -199,7 +199,7 @@ class TreeScreen {
         })),
       h('div.rv-tree-right',
         devSwitch(),
-        h('span.rv-tree-money', `💵 ${money(w.money)}`, w.staff ? ' · 🛡️ staff: every node' : ''),
+        h('span.rv-tree-money', `💵 ${money(w.money)}`, w.staff ? ' · 🛡️ staff: every node' : w.pass ? ' · 🎁 everything till midnight' : ''),
         h('button.rv-tree-btn.close', { title: 'Close (Esc)', 'aria-label': 'Close', onclick: () => this.close() }, '✕')));
   }
 
@@ -472,9 +472,9 @@ class TreeScreen {
           on && n.item.kind === 'hat' && h('button.btn.btn-sm', { disabled: this.busy, onclick: () => this.use('hat', NO_HAT) }, 'Take it off'),
           n.item.kind === 'gun' && GUNS[id].mode !== 'orbital' && h('button.btn.btn-sm.rv-tree-gs', { title: 'Its parts: optics, lasers, magazines, muzzles, grips, stocks, finishes', onclick: () => openGunsmith({ gun: id }) }, '🔧 Gunsmith'),
           h('span.rv-tree-sub', n.item.kind === 'hat' ? 'Looks only: everyone sees it on you.' : later ? (n.item.kind === 'type' ? 'You can only change while you count: this is for next round.' : 'You can only swap while you hide at the start: this is for next round.')
-            : isFree(id) ? 'Everyone has this.' : w.staff && !this.ownedList().includes(id) ? 'Yours (staff).' : 'Unlocked: yours to keep.')));
+            : isFree(id) ? 'Everyone has this.' : w.staff && !this.ownedList().includes(id) ? 'Yours (staff).' : w.pass && !this.ownedList().includes(id) ? 'Yours until midnight (a Developer\'s gift).' : 'Unlocked: yours to keep.')));
       } else if (st === 'own') {
-        kids.push(h('div.rv-tree-act', h('span.rv-tree-have', isFree(id) ? '✓ Everyone has this' : w.staff && !this.ownedList().includes(id) ? '✓ Yours (staff)' : '✓ Unlocked')));
+        kids.push(h('div.rv-tree-act', h('span.rv-tree-have', isFree(id) ? '✓ Everyone has this' : w.staff && !this.ownedList().includes(id) ? '✓ Yours (staff)' : w.pass && !this.ownedList().includes(id) ? '🎁 Yours till midnight' : '✓ Unlocked')));
       } else {
         const short = Math.max(0, n.price - (w.money || 0));
         kids.push(h('div.rv-tree-act',

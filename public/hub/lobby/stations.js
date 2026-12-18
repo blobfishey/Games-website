@@ -144,7 +144,7 @@ function wardrobe(ctx) {
   const look = () => {
     const p = store.state.profile;
     const skins = (store.state.wallet && store.state.wallet.skins && store.state.wallet.skins.runfromverity) || {};
-    return { name: 'You', color: p.color, elf: Boolean(skins.elf && skins.elf.on), crown: Boolean(skins.crown && skins.crown.on), staff: false, who: p.name };
+    return { name: 'You', color: p.color, elf: Boolean(skins.elf && skins.elf.on), crown: Boolean(skins.crown && skins.crown.on), shirt: Boolean(skins.flagshirt && skins.flagshirt.on), cap: Boolean(skins.magacap && skins.magacap.on), staff: false, who: p.name };
   };
   const you = makePerson(T, look());
   you.root.position.set(at.x, 0.12, at.z);
@@ -163,7 +163,7 @@ function wardrobe(ctx) {
       const skins = (store.state.wallet && store.state.wallet.skins && store.state.wallet.skins.runfromverity) || {};
       clear(extras);
       extras.append(h('h3', '🎁 Holiday outfits'));
-      for (const [item, label] of [['elf', '🧝 Elf outfit (when you hide)'], ['antlers', '🦌 Reindeer antlers (when you play Verity)'], ['crown', '👑 Cuck Crown (when you hide)']]) {
+      for (const [item, label] of [['elf', '🧝 Elf outfit (when you hide)'], ['antlers', '🦌 Reindeer antlers (when you play Verity)'], ['crown', '👑 Cuck Crown (when you hide)'], ['flagshirt', '🇮🇱 Israel flag shirt (when you hide)'], ['magacap', '🧢 MAGA cap (when you hide)']]) {
         const have = skins[item];
         extras.append(h('div.row.hub-wear-row',
           h('span.grow', label),
@@ -180,7 +180,7 @@ function wardrobe(ctx) {
                 redress();
               },
             }, have.on ? 'Take it off' : 'Put it on')
-            : h('span.hint', item === 'crown' ? 'The top Cuckillion score wins it' : 'Found in the advent calendar')));
+            : h('span.hint', item === 'crown' ? 'The top Cuckillion score wins it' : item === 'flagshirt' || item === 'magacap' ? 'Comes in a Developer\'s gift' : 'Found in the advent calendar')));
       }
     };
     paint();

@@ -13,7 +13,7 @@ import { kitCode } from './attachments.js';
 import { WRAPS } from './winter.js';
 
 import { applySkin } from './skins.js';
-import { ELF, makeElf, makeCrown } from './wear.js';
+import { ELF, SHIRT, makeElf, makeCrown, makeShirt, makeCap } from './wear.js';
 const PI = Math.PI;
 
 // ------------------------------------------------------------------- guns
@@ -677,7 +677,7 @@ function segMesh(T, r, mat) {
  * animate(dt, speed, pitch, flags): flags 1 light, 2 crouch, 4 run, 8 moving, 16 laser.
  * pose('stand' | 'grabbed' | 'dead'), setGun(id, kit, skin), shot() (a shot's moving parts), setXray(on), dispose().
  */
-export function makeHider(T, U, { name, color, gun: gunId = 'carbine', kit = null, hat = false, unarmed = false, holiday = false, elf = false, crown = false }) {
+export function makeHider(T, U, { name, color, gun: gunId = 'carbine', kit = null, hat = false, unarmed = false, holiday = false, elf = false, crown = false, shirt = false, cap = false }) {
   const root = new T.Group();
   const body = new T.Group();
   root.add(body);
@@ -745,23 +745,42 @@ export function makeHider(T, U, { name, color, gun: gunId = 'carbine', kit = nul
   });
   const elfKit = makeElf(T, U, { body, headG, legs, forearms: arms.map((a) => a.lo) });
   const crownKit = makeCrown(T, U, { headG });
+  const shirtKit = makeShirt(T, U, { body });
+  const capKit = makeCap(T, U, { headG });
   const plain = { jacket: looks.jacket, pants: looks.pants };
-  let elfOn = false; let hatOn = Boolean(hat); let crownOn = false;
+  let elfOn = false; let hatOn = Boolean(hat); let crownOn = false; let shirtOn = false; let capOn = false;
+  // (one outfit and one hat at a time: the flag shirt over the elf suit; the crown, then the cap, over any other hat)
   const dress = () => {
-    const show = elfOn && !zombie;
+    const shirtShow = shirtOn && !zombie;
+    const show = elfOn && !shirtOn && !zombie;
     elfKit.show(show);
+    shirtKit.show(shirtShow);
     for (const pivot of legs) pivot.userData.boot.visible = !show;
-    elfKit.hat.visible = show && !crownOn;
+    const capShow = capOn && !crownOn && !zombie;
+    elfKit.hat.visible = show && !crownOn && !capShow;
     crownKit.show(crownOn && !zombie);
-    hatG.visible = hatOn && !show && !crownOn;
+    capKit.show(capShow);
+    hatG.visible = hatOn && !show && !crownOn && !capShow;
+    looks.jacket = shirtOn ? SHIRT.cloth : elfOn ? ELF.jacket : plain.jacket;
+    looks.pants = elfOn && !shirtOn ? ELF.pants : plain.pants;
+    if (!zombie) { jacket.color.setHex(looks.jacket); pants.color.setHex(looks.pants); }
   };
   const setElf = (on) => {
     on = Boolean(on);
     if (on === elfOn) return;
     elfOn = on;
-    looks.jacket = on ? ELF.jacket : plain.jacket;
-    looks.pants = on ? ELF.pants : plain.pants;
-    if (!zombie) { jacket.color.setHex(looks.jacket); pants.color.setHex(looks.pants); }
+    dress();
+  };
+  const setShirt = (on) => {
+    on = Boolean(on);
+    if (on === shirtOn) return;
+    shirtOn = on;
+    dress();
+  };
+  const setCap = (on) => {
+    on = Boolean(on);
+    if (on === capOn) return;
+    capOn = on;
     dress();
   };
   const setCrown = (on) => {
@@ -772,6 +791,8 @@ export function makeHider(T, U, { name, color, gun: gunId = 'carbine', kit = nul
   };
   setElf(elf);
   setCrown(crown);
+  setShirt(shirt);
+  setCap(cap);
   let kitNow = ''; let skinNow = false;
   const arm = (id, kit = null, skin = false) => {
     if (gun) { gunPivot.remove(gun.group); disposeGun(gun); }
@@ -847,8 +868,12 @@ export function makeHider(T, U, { name, color, gun: gunId = 'carbine', kit = nul
     setHat(on) { hatOn = Boolean(on); dress(); },
     setElf,
     setCrown,
+    setShirt,
+    setCap,
     get elf() { return elfOn; },
     get crown() { return crownOn; },
+    get shirt() { return shirtOn; },
+    get cap() { return capOn; },
     get hat() { return hatG.visible; },
     /**
      * Infection's zombie (on), or themselves again: green skin with a glow (seen in the dark), ragged greyed clothes,
@@ -934,7 +959,8 @@ export function makeHider(T, U, { name, color, gun: gunId = 'carbine', kit = nul
     tint(b) { tag.material.opacity = b; },
     dispose() {
       root.traverse((o) => { if (o.geometry) o.geometry.dispose(); if (o.material && o.material.map && o.isSprite) o.material.map.dispose(); });
-      for (const m of gun.mats.concat(gun.mats2 || [], gun.extra || [], elfKit.materials, crownKit.materials)) m.dispose();
+      for (const m of gun.mats.concat(gun.mats2 || [], gun.extra || [], elfKit.materials, crownKit.materials, shirtKit.materials, capKit.materials)) m.dispose();
+      for (const t of shirtKit.textures.concat(capKit.textures)) t.dispose();
     },
   };
 }
@@ -1023,7 +1049,13 @@ export function makeGunView(T, U, id = 'carbine', kit = null, skinFor = null) {
   const cuffMat = cellLit(new T.MeshStandardMaterial({ color: 0xa31d27, roughness: 0.8 }), U);
   const cuffGeo = new T.CylinderGeometry(0.05, 0.05, 0.1, 12, 1, true);
   const cuffs = [rArm, lArm].map((arm) => { const c = new T.Mesh(cuffGeo, cuffMat); c.position.y = -0.36; c.visible = false; arm.add(c); return c; });
-  let elfOn = false;
+  let elfOn = false; let shirtOn = false;
+  const sleeves = () => {
+    const elfShow = elfOn && !shirtOn;
+    sleeve.color.setHex(shirtOn ? SHIRT.sleeve : elfShow ? ELF.sleeve : 0x2c3038);
+    glove.color.setHex(elfShow ? ELF.glove : 0x1d1e21);
+    for (const c of cuffs) c.visible = elfShow;
+  };
   const Y = new T.Vector3(0, 1, 0); const tmp = new T.Vector3(); const a3 = new T.Vector3(); const b3 = new T.Vector3();
   /** A sleeve from the hand back to the elbow (out of view). */
   const span = (m, a, b) => {
@@ -1040,9 +1072,13 @@ export function makeGunView(T, U, id = 'carbine', kit = null, skinFor = null) {
       on = Boolean(on);
       if (on === elfOn) return;
       elfOn = on;
-      sleeve.color.setHex(on ? ELF.sleeve : 0x2c3038);
-      glove.color.setHex(on ? ELF.glove : 0x1d1e21);
-      for (const c of cuffs) c.visible = on;
+      sleeves();
+    },
+    setShirt(on) {
+      on = Boolean(on);
+      if (on === shirtOn) return;
+      shirtOn = on;
+      sleeves();
     },
     setGun(gid, kit = null) {
       const skin = Boolean(skinFor && skinFor(gid)); // (your holiday skin on it: engine/skins.js)

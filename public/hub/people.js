@@ -51,6 +51,12 @@ export function makePerson(T, look) {
   let body = null;
   let heldGun = null;
   let lastLook = look;
+  const veil = { shirt: false, cap: false };
+  const dressed = () => {
+    if (!fig) return;
+    fig.setShirt(Boolean(lastLook.shirt) && !veil.shirt);
+    fig.setCap(Boolean(lastLook.cap) && !veil.cap);
+  };
   let tilt = 0;
   let tiltGoal = 0;
   let tiltT = 0;
@@ -129,10 +135,11 @@ export function makePerson(T, look) {
   function build(next) {
     lastLook = next;
     const k = JSON.stringify([next.name, next.color, next.elf, next.crown, next.staff, heldGun]);
-    if (k === key) return;
+    if (k === key) { dressed(); return; }
     key = k;
     drop();
     fig = makeHider(T, null, { name: `${next.staff ? '🛡️ ' : ''}${next.name}`, color: next.color, unarmed: !heldGun, gun: heldGun || 'carbine', elf: Boolean(next.elf), crown: Boolean(next.crown) });
+    dressed();
     fig.tint(1);
     fig.setHands(hands);
     body = fig.headG.parent;
@@ -172,6 +179,14 @@ export function makePerson(T, look) {
       show();
     },
     get emoting() { return emote; },
+    get look() { return lastLook; },
+    get figure() { return fig; },
+    get inner() { return inner; },
+    veil(part, on) {
+      if (!(part in veil)) return;
+      veil[part] = Boolean(on);
+      dressed();
+    },
     get holding() { return heldGun; },
     hold(id) {
       const next = typeof id === 'string' && Object.hasOwn(GUNS, id) ? id : null;

@@ -2,11 +2,13 @@
 
 const fs = require('fs');
 const path = require('path');
+const { today } = require('./Advent');
 
 const WALLET_FILE = process.env.BULLIS_WALLET_FILE || path.join(__dirname, '..', '..', 'data', 'wallets.json');
 const START_MONEY = 100;
 const slotKey = (gameId, slot) => (slot ? `${gameId}:${slot}` : gameId);
 const MAX_MONEY = 1_000_000_000;
+const pad = (n) => String(n).padStart(2, '0');
 const stamp = () => new Date().toISOString().replace(/\.\d+Z$/, 'Z').replace(/:/g, '-');
 
 class Wallet {
@@ -163,6 +165,48 @@ class Wallet {
     return Boolean(staff && typeof id === 'string' && this.gear.has(id));
   }
 
+  passDay() {
+    const t = today();
+    return `${t.y}-${pad(t.m)}-${pad(t.d)}`;
+  }
+
+  passUntil() {
+    const t = today();
+    return new Date(t.y, t.m - 1, t.d + 1).getTime();
+  }
+
+  passOn(id) {
+    const e = typeof id === 'string' ? this.data.players[id] : null;
+    if (!e || !e.daypass) return false;
+    if (e.daypass.day === this.passDay()) return true;
+    this.passEnd(id, e);
+    return false;
+  }
+
+  passEnd(id, e) {
+    delete e.daypass;
+    for (const k of Object.keys(e.equip || {})) {
+      const g = k.split(':')[0];
+      const it = this.item(g, e.equip[k]);
+      if (it && !this.held(id, g, it.id)) { delete e.equip[k]; this.touch(e, `equip:${k}`); }
+    }
+    const games = this.registry && this.registry.games instanceof Map ? [...this.registry.games.values()] : [];
+    for (const G of games) {
+      if (typeof G.walletPassEnd !== 'function') continue;
+      try { G.walletPassEnd(e, { id, wallet: this }); } catch (err) { console.warn(`💾 Wallets: ${G.meta.name} couldn't tidy ${id}: ${err.message}`); }
+    }
+    this.save();
+    return true;
+  }
+
+  held(id, gameId, itemId, staff = false) {
+    const it = this.item(gameId, itemId);
+    if (!it) return false;
+    if (this.gearOn(id, staff) || it.price === 0) return true;
+    const e = this.data.players[id];
+    return Boolean(e && e.owned[gameId] && e.owned[gameId].includes(itemId));
+  }
+
   setGear(id, on) {
     if (on) this.gear.add(id); else this.gear.delete(id);
   }
@@ -175,7 +219,8 @@ class Wallet {
       const { recent, ...rest } = m || {};
       return [g, rest];
     }));
-    return { money: e.money, owned: e.owned, equip: e.equip, staff: this.gearOn(id, staff), ...(e.notes ? { notes: e.notes } : {}), ...(missions ? { missions } : {}), ...(e.attachments ? { attachments: e.attachments } : {}), ...(e.gifts ? { gifts: e.gifts } : {}), ...(e.skins ? { skins: e.skins } : {}) };
+    const pass = this.passOn(id);
+    return { money: e.money, owned: e.owned, equip: e.equip, staff: this.gearOn(id, staff), ...(pass ? { pass: { day: e.daypass.day, until: this.passUntil() } } : {}), ...(e.giftbox ? { giftbox: { from: e.giftbox.from || null } } : {}), ...(e.notes ? { notes: e.notes } : {}), ...(missions ? { missions } : {}), ...(e.attachments ? { attachments: e.attachments } : {}), ...(e.gifts ? { gifts: e.gifts } : {}), ...(e.skins ? { skins: e.skins } : {}) };
   }
 
   viewFor(socket) {
@@ -225,6 +270,7 @@ class Wallet {
     const it = this.item(gameId, itemId);
     if (!it) return false;
     if (this.gearOn(id, staff) || it.price === 0) return true;
+    if (!it.staffOnly && this.passOn(id)) return true;
     const e = this.data.players[id];
     return Boolean(e && e.owned[gameId] && e.owned[gameId].includes(itemId));
   }
@@ -317,11 +363,11 @@ class Wallet {
     if (it.staffOnly && !this.gearOn(id, staff)) throw new Error('Only staff can hand that out.');
     if (this.isOff(id, gameId, it, staff)) throw new Error(it.offText || "That's unavailable right now.");
     if (this.outOfSeason(it)) throw new Error(this.seasonText(it));
-    if (this.owns(id, gameId, itemId, staff)) throw new Error('You already have it.');
+    if (this.held(id, gameId, itemId, staff)) throw new Error('You already have it.');
     if (!(it.price > 0)) throw new Error("That isn't for sale.");
     for (const need of [].concat(it.requires || [])) {
       const before = this.item(gameId, need);
-      if (before && !this.owns(id, gameId, before.id, staff)) throw new Error(`Unlock ${before.name} first.`);
+      if (before && !this.held(id, gameId, before.id, staff)) throw new Error(`Unlock ${before.name} first.`);
     }
     const e = this.entry(id);
     if (e.money < it.price) throw new Error(`You need $${(it.price - e.money).toLocaleString()} more.`);

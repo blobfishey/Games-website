@@ -173,7 +173,7 @@ export const HelpFxMixin = {
     if (this.mine && this.mine.gun && this.mine.gun !== this.gunId) this.onMyGun(this.mine.gun);
     const g = this.myGun();
     if (this.gunView && (this.gunView.kitFor !== g || this.gunView.skinsFor !== (this.mine && this.mine.sk)) && this.gunView.id === g.id) { this.gunView.kitFor = g; this.gunView.skinsFor = this.mine && this.mine.sk; this.gunView.setGun(g.id, g.kit); }
-    if (this.gunView) { this.gunView.setElf(this.mine && this.mine.el); this.gunView.motion.spinning((this.spinT || 0) > 0.05); this.gunView.update(dt); }
+    if (this.gunView) { this.gunView.setElf(this.mine && this.mine.el); this.gunView.setShirt(this.mine && this.mine.fs); this.gunView.motion.spinning((this.spinT || 0) > 0.05); this.gunView.update(dt); }
     if (this.placing && this.status === 'alive') this.updatePlace(); else if (this.placeMesh) this.placeMesh.visible = false;
   },
 

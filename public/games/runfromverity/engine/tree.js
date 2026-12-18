@@ -396,6 +396,9 @@ export function canBuy(id, owned) {
   return Boolean(n) && !has.has(id) && !isFree(id) && n.price != null && n.parents.every((p) => has.has(p) || isFree(p));
 }
 
+/** Everything a Developer's day pass opens up (every node but the staff-only ones): kept by nobody. */
+export const passOwned = () => NODES.filter((n) => !n.staffOnly).map((n) => n.id);
+
 export function effectsOf(owned) {
   const has = owned === 'all' ? null : owned instanceof Set ? owned : new Set(owned || []);
   const fx = {};
