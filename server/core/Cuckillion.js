@@ -11,6 +11,9 @@ const GID = 'runfromverity';
 const DAY = { y: 2026, m: 12, d: 17 };
 const DAY_KEY = '2026-12-17';
 const DAY_NUM = DAY.y * 10000 + DAY.m * 100 + DAY.d;
+const END = { y: 2026, m: 12, d: 18, h: 12, min: 45 };
+const END_NUM = END.y * 10000 + END.m * 100 + END.d;
+const END_AT = () => new Date(END.y, END.m - 1, END.d, END.h, END.min).getTime();
 const QUESTIONS = 7;
 const ANSWER_MS = 25000;
 const GRACE_MS = 1500;
@@ -55,10 +58,13 @@ class Cuckillion {
   phase() {
     const t = this.today();
     const n = t.y * 10000 + t.m * 100 + t.d;
-    return n < DAY_NUM ? 'before' : n === DAY_NUM ? 'open' : 'closed';
+    if (n < DAY_NUM) return 'before';
+    if (n < END_NUM) return 'open';
+    if (n === END_NUM) return Date.now() < END_AT() ? 'open' : 'closed';
+    return 'closed';
   }
 
-  window() { return { opensAt: new Date(DAY.y, DAY.m - 1, DAY.d).getTime(), closesAt: new Date(DAY.y, DAY.m - 1, DAY.d + 1).getTime() }; }
+  window() { return { opensAt: new Date(DAY.y, DAY.m - 1, DAY.d).getTime(), closesAt: END_AT() }; }
 
   liveNames() {
     try { return this.stats.leaderboard(GID, 10).map((r) => r.name).filter(Boolean); } catch { return []; }
@@ -93,6 +99,7 @@ class Cuckillion {
     const rows = [];
     for (const [id, e] of Object.entries(this.wallet.data.players)) {
       const r = e.cuck && e.cuck[DAY_KEY];
+      if (e.cuckStaff || (r && r.staff)) continue;
       if (r && r.done) rows.push({ id, name: r.name || e.name || 'Player', score: r.score || 0, fin: r.fin || 0, n: r.n || '', won: Boolean(r.won) });
     }
     rows.sort((a, b) => b.score - a.score || a.fin - b.fin || (a.n < b.n ? -1 : 1));
@@ -260,7 +267,24 @@ class Cuckillion {
     return this.present(run);
   }
 
+  markStaff() {
+    if (!this.manager || !this.manager.io) return false;
+    let changed = false;
+    for (const s of this.manager.io.sockets.sockets.values()) {
+      const p = s.data && s.data.profile;
+      if (!p || !p.id || !(p.staff || p.staffView)) continue;
+      const e = this.wallet.data.players[p.id];
+      if (!e) continue;
+      if (!e.cuckStaff) { e.cuckStaff = true; changed = true; }
+      const r = e.cuck && e.cuck[DAY_KEY];
+      if (r && !r.staff) { r.staff = true; changed = true; }
+    }
+    if (changed) this.wallet.saveNow();
+    return changed;
+  }
+
   settle() {
+    this.markStaff();
     if (this.settled || this.phase() !== 'closed' || !this.data) return;
     let had = false;
     for (const e of Object.values(this.wallet.data.players)) {
@@ -345,7 +369,7 @@ function mergeCuck(base, L, R, out) {
     } else if (a && c) {
       win = a.done && c.done ? Object.assign({}, a.fin <= c.fin ? a : c, { won: Boolean(a.won || c.won) }) : c.done ? c : a;
     }
-    merged[d] = win;
+    merged[d] = (a && a.staff) || (c && c.staff) ? { ...win, staff: true } : win;
   }
   out.cuck = merged;
   if (back) out.money = Math.max(0, (out.money || 0) - back);
