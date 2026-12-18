@@ -29,7 +29,7 @@ const Updater = require('./core/Updater');
 const { setupNetwork, logVisitor } = require('./core/Network');
 const QRCode = require('qrcode');
 
-const PORT = Number(process.env.PORT) || 4080;
+const PORT = Number(process.env.PORT) || 3000;
 const HOST = process.env.HOST || '0.0.0.0';
 const PUBLIC_DIR = path.join(__dirname, '..', 'public');
 

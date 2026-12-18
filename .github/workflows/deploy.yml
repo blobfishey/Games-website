@@ -64,10 +64,10 @@ jobs:
           Set-Location $site
           npm install
 
-          $env:BULLIS_ORIGINS = "https://games.lehn.dev"
+          $env:PORT = "4080"
 
           # Start the app and save its process ID so the next deploy can stop it.
-          $command = "port=4080 npm start >> `"$logFile`" 2>&1"
+          $command = "npm start >> `"$logFile`" 2>&1"
           $p = Start-Process -FilePath "cmd.exe" `
             -ArgumentList "/c", $command `
             -WorkingDirectory $site `
