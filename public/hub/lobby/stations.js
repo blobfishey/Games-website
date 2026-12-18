@@ -163,7 +163,7 @@ function wardrobe(ctx) {
       const skins = (store.state.wallet && store.state.wallet.skins && store.state.wallet.skins.runfromverity) || {};
       clear(extras);
       extras.append(h('h3', '🎁 Holiday outfits'));
-      for (const [item, label] of [['elf', '🧝 Elf outfit (when you hide)'], ['antlers', '🦌 Reindeer antlers (when you play Verity)'], ['crown', '👑 Cuckoo Crown (when you hide)']]) {
+      for (const [item, label] of [['elf', '🧝 Elf outfit (when you hide)'], ['antlers', '🦌 Reindeer antlers (when you play Verity)'], ['crown', '👑 Cuck Crown (when you hide)']]) {
         const have = skins[item];
         extras.append(h('div.row.hub-wear-row',
           h('span.grow', label),

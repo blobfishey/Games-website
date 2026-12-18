@@ -91,7 +91,7 @@ export function cuckillionPanel({ reidentify = null, close = () => {} } = {}) {
       h('li', `${questions} questions about Run from Verity: levels, guns, Veritys, events, abilities, the leaderboard and more.`),
       h('li', `${seconds} seconds for each. Type an answer. Spelling doesn't have to be perfect.`),
       h('li', 'The rarer your answer, the more cuckoo points it is worth.'),
-      h('li', 'One try per account. Everyone who finishes gets cash; the top score wins a big prize and the 👑 Cuckoo Crown.'));
+      h('li', 'One try per account. Everyone who finishes gets cash; the top score wins a big prize and the 👑 Cuck Crown.'));
   }
 
   function resultTable(result) {
@@ -112,7 +112,7 @@ export function cuckillionPanel({ reidentify = null, close = () => {} } = {}) {
         result.practice
           ? h('p.muted', 'Practice run: not scored, no prize.')
           : h('p', result.cash ? h('b', `+${money(result.cash)}`) : null, result.cash ? ' added to your wallet' : '', result.rank ? ` · you're #${result.rank} of ${result.total} so far` : ''),
-        result.won ? h('p.cuck-won', `🏆 You won! +${money(result.bonus)} and the 👑 Cuckoo Crown (turn it on in the wardrobe).`) : null),
+        result.won ? h('p.cuck-won', `🏆 You won! +${money(result.bonus)} and the 👑 Cuck Crown (turn it on in the wardrobe).`) : null),
       resultTable(result),
       best ? h('div', h('h4', '🏆 Top scores'), boardList(best)) : null,
       h('div.cuck-actions', h('button.btn.btn-go', { type: 'button', onclick: close }, 'Done')));
