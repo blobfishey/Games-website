@@ -226,8 +226,12 @@ async function inProcess() {
   eq([money(A, pat), money(B, pat)], [m + 10, m + 20], 'each keeps going on its own copy');
   const kim = await signUp(B, 'u_kim', 'Kim');
   fake.offline = false;
+  await A.cloud.guard(() => Promise.resolve());
   B = boot('B');
   await both(A, B);
+  const timestamped = (text) => logs.some((line) => line.includes(text) && /\[\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z\]/.test(line));
+  ok(timestamped('Working from the saved copy'), 'database outage log includes an ISO timestamp');
+  ok(timestamped('the database is reachable again'), 'database recovery log includes an ISO timestamp');
   eq([money(A, pat), money(B, pat)], [m + 30, m + 30], 'back online: both amounts, after a restart too');
   ok((await signIn(A, 'Kim')).ok && money(A, kim) === 100, 'an account made while offline arrives');
 
