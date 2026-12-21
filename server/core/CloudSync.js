@@ -15,6 +15,7 @@ const TICK_MS = 4000;
 const PULL_EVERY = 30_000;
 const LIST_EVERY = 60 * 60_000;
 const STALE_CLAIM = 10 * 60_000;
+const timestamp = () => new Date().toISOString();
 const enc = (s) => Buffer.from(String(s)).toString('base64url');
 const dec = (s) => Buffer.from(String(s), 'base64url').toString('utf8');
 const IDENTITY = ['id', 'username', 'key', 'ownName', 'nameAt', 'renamedFrom', 'pw', 'pv', 'pwAt', 'google'];
@@ -167,12 +168,12 @@ class CloudSync {
   async guard(fn) {
     try {
       const out = await fn();
-      if (this.downAt) { this.downAt = 0; this.log('  ☁️  Cloud accounts: the database is reachable again.'); }
+      if (this.downAt) { this.downAt = 0; this.log(`  [${timestamp()}] ☁️  Cloud accounts: the database is reachable again.`); }
       return out;
     } catch (err) {
       if (err.name !== 'CloudError') throw err;
       if (err.code === 'sealed') { await this.lock?.tripped(); throw err; }
-      if (!this.downAt) this.log(`  ☁️  Cloud accounts: ${err.message} Working from the saved copy; changes sync later.`);
+      if (!this.downAt) this.log(`  [${timestamp()}] ☁️  Cloud accounts: ${err.message} Working from the saved copy; changes sync later.`);
       this.downAt = Date.now();
       throw err;
     }
