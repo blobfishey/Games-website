@@ -3957,3 +3957,175 @@ Matched to tds.wiki's Regular stats table (DPS 46 / 58 / 97 / 156 / 280 / 474 fo
 (real 5 / 5 / 4 / 4 / 2.5 / 1.5 scaled x0.8, Lv 5 floored at 1.5); cooldown 6 s until Lv 3 then 2.4 s (real 2.5 -> 1 scaled); reach
 30 / 30 / 33 / 33 / 36 / 38 (real 19 / 19 / 21 / 21 / 22.5 / 24 scaled); tick 100 ms until Lv 3, 70 ms Lv 4, 50 ms Lv 5. The old
 130% cap is gone. Not re-tested after this change (the 1.5 s warning still holds; Lv 4-5 kill in about a second once he is in sight).
+
+## What changed: ❄️ Snowballs, advent door 12 (2026-12-25) — secondaries prompt, Part 5
+Order: `handoff/RFV-SECONDARIES-PROMPT.md` lists Parts 1–5; Part 5 was done **first on purpose** (Dec 25 is door 12's day; the prompt says to finish it before 3–4 if running long).
+
+- **Door 12** (`server/core/advent-gifts.js`): `{ kind: 'ability', item: 'snowball', n: 15, or: 2500 }` (was `reserved`). `Advent.GIVE.ability` sets `e.snowballs = { got: 15, used: 0 }` and `wallet.grant`s `snowball`; `shown()` gives name/icon/desc/`total`/`left`/`on`; `Advent.snowLeft(e)` = got (cap 15) − used. Opened twice: nothing more (`already`); if a wallet somehow already has snowballs, $2,500 instead.
+- **The ability** (`engine/gear.js` `GEAR.snowball`, `EARNED_GEAR`): not in `GEAR_ORDER`, so never a bot's, never in the armory. 15 in all, `per: 'run'`, 0.7 s between throws, 17 m/s, 4 s (was 5 s till 2026-12-26), bot sight 3.5 m.
+- **Not for sale:** `engine/tree.js` `SNOWBALL` season node in the Winter branch and a shop item with `price: null` (`wallet.buy` says "That isn't for sale."), `slot: 'ability'`, `season: 'winter'`, `advent: 12`. The tree card for anyone without it says it's behind door 12; with it, "Use" like any ability, and "N of 15 left".
+- **The count is the only gate.** Staff, Dev mode and a day pass *own* the ability (as everything) but get **0 snowballs** unless they opened door 12. The server takes one off `e.snowballs.used` **at each throw** (wallet saved), so leaving mid-round doesn't refund. `Wallet.view` now also sends `snowballs`.
+- **Season (my choice):** like the Christmas hat and the Accelerator — winter only (`season: 'winter'`; `gearFor` gives `none` out of season, `wallet.equip` refuses), and the snowballs left are kept and come back next winter. Not limited to year 2026 beyond that (other advent gifts are kept forever too).
+- **Server** (`server/games/runfromverity/gear.js`): `snowsLeft`, `spendSnow`, `snowFlight` (a stepped lob that stops at the first wall/block/floor/ceiling, no bounce), `throwSnow`, `snowStep` (each tick tests the flight up to now against every snowable Verity's `parts(v)`: head or body), `snowHit`. Snowable = the flashbang's rule: `verityPresent(v)` and not down (so held/gone/nuked/in a parcel can't be hit; rage, stone, Colossus, Lovity can). Falsity in disguise is hit (no damage, disguise kept, no feed line, no face blob for the hiders since his snapshot is the hider's; the hiders get a plain `snowSplat` with no `vi`, so the thrower isn't told "Hit!" — only Veritys get the `vi` version). `v.snowUntil = now + GEAR.snowball.ms` (4000 since 2026-12-26) — a second hit restarts it, never stacks. **No damage, no `hurt()`.** Events: `snowball` (everyone, arc pts), `snowSplat` (everyone; `vi`/`head` on a hit), `snowed` (his browser). `verSnap` carries `sn` (until). Cleared on a new floor. `bots.js`: `snowed()`; `canSee` only within 3.5 m while snowed.
+- **Browser** (`gearfx.js`): ability key throws (touch: the same gear action); slot shows the count; flying ball; puff + `audio.snowThrow`/`audio.snowSplat` (`engine/audio.js`); his screen: a DOM `.rv-snowface` overlay (a big soft white splat, white edges), white post tint, thick white fog (`client.js` fog update, density → 0.55), no Sense x-ray (`client.js`), no leads/markers (`hud.js`); the others see a lump of snow on his face (`makeSnowFace` on `headG`).
+- **Calendar** (`public/js/views/adventCalendar.js`): snowball door art, peek "Snowballs · N left", a reveal card for `ability`.
+- **Tests:** `scripts/advent-test.js` updated for door 12 (110 passed, own temp files and its own server on 3152). A scratch in-process check (temp wallet, fake room): 26/26 — door 12 gives 15 once, not buyable, a pass holder has 0 and can't throw, a throw takes one off the wallet at once, a head hit snowed him (then 5 s; 4 s now) with no damage, a second hit restarted it, a floor throw bursts, a down Verity isn't snowed, the count carries into the next round, none out of winter, CloudMerge adds throws from two servers and caps got at 15.
+- **Not tested:** anything in a browser (the splat overlay, fog, the face blob, sounds by ear, touch, remapped keys), a full real round, two linked servers live.
+
+## What changed: 🔋 the Accelerator's battery (2026-12-25) — secondaries prompt, Part 3
+Done after Part 5 (and before Parts 1, 2, 4) because it is small and self-contained.
+- **Numbers:** `GUNS.accel.accel.drain` 0.048 of a full charge a second (≈20.8 s of use: two whole Level 0 bursts of 4 s wind-up + 6.5 s beam, the second ends just short). `ACCEL_LEVELS[1..5].drain` 0.0418 / 0.035 / 0.0288 / 0.0226 / 0.016 (× 0.87 / 0.73 / 0.6 / 0.47 / 0.33; Level 5 a third). Damage, wind-up, burst, cooldown, reach, aim assist and the fairness rules are unchanged.
+- **Server** (`accel.js`): `h.batt` (1 at each new hider, so every round starts full; kept across floors). It drains while winding up with the trigger held and while the beam is on (`A.battAt`); at 0 the beam ends (`why: 'battery'`) or the wind-up clears, and `accelAction` refuses to start. No recharge: the only battery recharge in the game is the 🔦 battery pickup, and the server ignores it (`index.js` item pickup: `case 'battery': break; // the flashlight's battery lives in their browser`), so there is nothing server-side to hook into. Owner gets `accelBatt { b, dead? }` every 500 ms while it drains and at each burst end; `mine.batt` too (`index.js`).
+- **Browser:** `accelfx.js` `accelBatt()`, a "battery dead" message and dry-fire click; `hud.js` a battery bar under the Accelerator gauge (green/yellow/red), "🔋 NN%" in its text, "🔋 BATTERY DEAD", Help text. Stats: `guns.js` `accelBattSecs`, `accelBursts`, the blurb (`accelText`); `attachments.js` Energy core descriptions and an `ACCEL_ROWS` "Battery" row in the Gunsmith; `armory.js` card line; README.
+- **Tested:** scratch in-process check (fake room, no wallet), 10/10: Lv 0 ≈1.98 bursts a charge, Lv 5 drains a third; one whole burst leaves 0.496; the second runs it flat, tells the owner and cuts the beam (`battery`); flat, it won't wind up; `mine` carries it; a new round starts full.
+- **Not tested:** the HUD bar and messages in a browser, touch, the Gunsmith row's bar maxima on screen, a real round.
+
+## Not done yet: secondaries prompt Parts 1, 2 and 4 (2026-12-26)
+`handoff/RFV-SECONDARIES-PROMPT.md` Parts 1 (sidearms), 2 (grenades) and 4 (slot machines) have **not been started**; no code for them exists. Nothing is half-wired. Notes for whoever picks them up:
+- **Part 1:** `pistol` and `revolver` are already primary ids (`OLD_PRICES`, `OLD_NODES`), so use new ids (e.g. `sidearm`, `magnum`, `mpistol`, `stubgun`/`taser`) marked `sec: true`. Keep them out of `ORDER`/`GUN_ORDER` and grep everything that loops over `GUNS`: armory, Gunsmith `maxes`, `FITS`, staff dropdowns, bot picks, tree gun items, `offGunOf`. Swap by stashing `{ gun, ammo, reserve }` and loading the other one into `h.gun/ammo/reserve`, so `gunFor`/`shoot`/`hurt` and the limb, head, Falsity, Lovity and Colossus rules all apply unchanged. On a swap, cancel the reload and clear accel/flame state. Ammo boxes and `refill()` feed the primary only. The default secondary is `none`, never a bot's. Loadout is a `slot: 'secondary'` shop item; nodes in `NODES` are covered by `passOwned`/`gearOn` for free. Add the swap key in `keys.js`, the Keybinds list and `touch.js`.
+- **Part 2:** use `tntFlight` for the bounce and model the blast on `tntBoom` (`parts(v)`, `sees()` with `blockRects`, `hurt(..., 'frag')`). For smoke, cut bot `canSee` the way the snowball does.
+- **Part 4:** read only the "Developer" section of `PRIVATE-NOTES.md`. Gate collecting as `Gift.js` does (`socket.data.developer === true && manager.isDeveloper(socket)`) and put no comments in those files. Keep the house balance in a per-server file with an env override (say why it's per-server). Pay out and zero it in one synchronous block, then `saveNow`. Require an account and respect `locked()`. Check the RTP by enumerating the paytable exactly.
+
+### Snow Cannon model (2026-12-26, Blender)
+
+Modelled in Blender (new scene "SnowCannon"; 113 parts, about 21,700 triangles with bevels): a carbine with a snow hopper on top, cooling-fin barrel, crystal muzzle, a glowing side ice-ejection chute on the right, a pump grip, rail, gauge, stock. Exported by script to `public/games/runfromverity/engine/snowcannonModel.js` (default export `buildSnowCannon(T)` returns a Group, barrel along -Z, about 1.38 m; groups `body`, `pump`, `hopper`, `trigger`, `crystals`; Object3Ds `eject_port` (side chute, +X) and `muzzle`). `fireSnowCannon(root, k)` animates one shot (k 0..1): pump slide, kick, glow flash. Preview: `handoff/snowcannon-preview.png`. Checked: builds under three in node (14 meshes), the animation runs; not yet seen in the game.
+
+### What changed: ❄️ Snowballs per round, 4 s, and the 🌨️ Snow Cannon (2026-12-26)
+
+This replaces the "15 in all" and "5 s" parts of the door-12 note above.
+- **Per round:** 15 every round (and a floor up keeps what's left, `per: 'run'`). The wallet no longer holds a count: `e.snowballs`, `Advent.snowLeft`, `spendSnow`, the `snowballs` merge in `mergeAdvent` and the `snowballs` field in `Wallet.view` are all gone. Door 12 only `grant`s `snowball` (opened again, or already owned: $2,500 instead). Any old `snowballs` key left in a wallet is ignored.
+- **Who has it:** `gearFor` checks `wallet.held` for `EARNED_GEAR`, so door 12, staff or Dev mode give it; a day pass alone doesn't. `upgrades.js owns()` for advent nodes matches (staff or owned).
+- **Blind is 4 s:** `GEAR.snowball.ms = 4000` (server, bot `snowed()` timing, the HUD overlay and messages all read it). A second hit restarts the 4 s. Still no damage, still winter only.
+- **Snow Cannon:** `engine/tree.js` `SNOW_CANNON = 'snowcannon'`. A Winter-branch SEASON_NODE (parent `snowball`, $10,000), and shop item `{ upgrade: true, requires: ['snowball'], season: 'winter' }`. Server `gear.js`: `giveGear` sets `h.snowCannon` from `wallet.owns(...'snowcannon')` (so gearOn / Dev mode / pass are covered; bots never). `snowDef(h)` merges `GEAR.snowball.cannon` = `{ n: 30, cd: 280, speed: 26 }`. `snowball` events carry `can: 1`, and `mine().gear.can` is set. The server keeps the 0.28 s pace and the count. Same hit rules.
+- **Browser (`gearfx.js`):** with `can`, holding the ability key (or touch button) keeps firing (`snowHold`, `updateSnowCannon`, client-side pacing; the server refuses anything too fast). `snowCannonModel(len)` lazy-imports `engine/snowcannonModel.js` (the Blender export; default `buildSnowCannon(T)`). It builds a fresh copy per holder (not clone(): its materials ride in `userData`) and falls back to a code placeholder if the import fails. On every shot, `snowCannonShot` puts the viewmodel on the camera (or a copy on a remote figure), sends 7 ice-shard sprites and 3 frost puffs out of the `eject_port` side chute (+X), and plays a kick plus pump through the model's own `fireSnowCannon(root, k)`.
+- **Not yet:** the cannon as a secondary (Part 1 isn't in yet); only the ability slot uses it. No dedicated cannon sound (the throw sound and a click). Never seen in a real browser round.
+- **Tests:** scratch in-process test 31/31 (temp wallet, fake room): 15 a round, back to 15 next round, a pass alone gets none, cannon bought for $10,000 only after the Snowballs, 30 a round, 0.28 s pace, `can: 1`, 4 s blind and refresh, no damage, down not snowed, none out of winter. `scripts/advent-test.js` door-12 line updated: 110 passed. A node + three check of the viewmodel: the Blender model loads, the side port is found, shards fly +X, and the kick returns to rest.
+
+### What changed: 🔁 secondaries, Part 1: sidearms (2026-12-26)
+
+- **Guns** (`engine/guns.js`, `sec: true`, never in `ORDER` or `GUN_ORDER`, so the armory, Gunsmith, drops, Warzone and roulette never list them):
+
+  | Id | Name | Price | Fire | Mag | Spares | Draw |
+  |---|---|---|---|---|---|---|
+  | `sidearm` | Service Pistol | $250 | semi, 42 dmg | 10 | 2 | 260 ms |
+  | `mpistol` | Machine Pistol | $900 | auto, 13 dmg, 72 ms | 20 | 2 | 300 ms |
+  | `handcannon` | Snub Revolver | $1,200 | semi, 110 dmg | 5 | 2 | 340 ms |
+  | `stubby` | Sawn-off | $1,800 | pump, 6×17 pellets, near 4 m / far 13 m | 2 | 4 | 340 ms |
+
+  Also new: `SEC_ORDER`, `NO_SEC = 'nosec'` (a free shop item, slot `secondary`), `DRAW_MS = 520` (bringing the main gun back), and `secAmmo(g)` = [mag, mag × spares].
+- **Tree** (`engine/tree.js`): a new branch `secondaries` (free hub off core; `upgrades.js` lays it out automatically). Items of kind `sec` go to shop slot `secondary`: sidearm ← hub, mpistol ← sidearm, handcannon ← sidearm, stubby ← handcannon. Upgrades: `sec-spare` $400 (+1 spare), `sec-spare2` $1,200 (+1), `sec-draw` $500 (draw −30%), `sec-reload` $600 (reload −15%), `sec-mag` $700 (mag +25%, not the 2-shell Sawn-off), `sec-grip` $800 (kick −20%). New STATS: `spares` (add), `magK`, `drawMs`. `gunWith` applies `sec.*` to any gun with `g.sec`. A day pass and Dev mode get every node, as usual (`passOwned`, gearOn).
+- **Server** (`server/games/runfromverity/secondary.js`, a new mixin):
+  - `secFor(id)` reads the wallet's `runfromverity:secondary` slot and checks `wallet.owns`; bots get none.
+  - `armSec` runs at round start, after `arm`. `swapSec` handles the new `swap` action: it swaps h.gun/ammo/reserve with `h.sec`, flips `h.onSec`, cancels the reload, accel and flame, sets `h.drawUntil` (`shoot` refuses until then) and emits `armed` (with `sec`, `draw`) plus `mine`.
+  - `holster(h)` runs at the top of `arm()` and before a gun pickup. `mainOf(h)` is the main gun's ammo record wherever it sits: ammo boxes, floor resupply and death spills (`index.js` and the zombie one in `events.js`) all use it, so they always feed the main gun.
+  - `reloaded` skips `refill` for `g.sec`, so a sidearm never refills, even with an unlimited-ammo Event. Its shots and hits go through the normal `shoot`, `hurt` and `parts` path, so every Verity type takes them as gun hits.
+  - `mine().sec` = `{ gun, ammo, reserve, on, main, draw }`. The in-round `gun` action refuses sec ids. `onEquip` handles sec/`nosec` (hide phase on floor 0, otherwise next round).
+- **Browser:**
+  - `figures.js`: builders `buildSidearm`, `buildMpistol`, `buildHandcannon` (turning cylinder) and `buildStubby` (barrels as `pump`), plus their `VIEW` entries; they serve first and third person (remote figures via `armed`).
+  - `audio.js`: a gunshot case for each.
+  - `keys.js`: the `swap` action, default **J**, bindable.
+  - `touch.js`: a 🔁 button showing the other weapon's icon.
+  - `hider.js`: `secKey` (it hands grenades to `nadeKey` for Part 2), a client draw guard in `shoot`, and a raise animation in `onMyGun` (`lowerT = 1`).
+  - `hud.js`: `secSlot` puts a line under the ammo count (the other weapon and its rounds, plus the key); the start-screen chips now include Secondary.
+  - `lobby.js`: a Secondary chip.
+  - `upgrades.js`: SLOTS `sec`, the "You bring" chip, "Carry this" / "Go without", and the card lines.
+- **Tests:** scratch in-process test 25/25 (temp wallet, fake room): buy order and price, the upgrade, equip lands in the secondary slot, can't equip unowned, the day pass, round-start ammo (10 + 30 with one upgrade; a pass 6 + 24), bots none, `mine.sec`, swap plus `armed`, the draw blocks a shot, a hit hurts, reload from spares, no refill with unlimited ammo, an ammo box goes to the main gun with the sidearm out, swap back restores both, the main gun's raise blocks a shot, the `gun` action refuses a sec id.
+- **Not tested:** how the models look in a browser (built and measured under three in node only), the touch button, a remapped key, real rounds, death spill and floor resupply with the sidearm out.
+
+### Snow Cannon burst model (2026-12-26, Blender)
+
+Layout and colours designed in Blender (46 puffs tinted snow / cyan / violet, 34 ice shards, two shockwave rings; preview `handoff/snowburst-preview.png`), exported to `public/games/runfromverity/engine/snowburstModel.js`: default `buildSnowBurst(T)` returns a Group (along -Z from the muzzle, about 2 m long); `animateSnowBurst(group, k)` for k 0..1 over about 0.9 s. Unlit additive materials (they glow without scene lights); add coloured point lights in the game for the flash. Checked under three in node only.
+
+### What changed: ❄️ snowballs held in hand, and the 🌨️ Snow Cannon's burst (2026-12-26)
+
+- **Equip, not fire-and-forget.**
+  - Ability key: the browser sends `gear {k:'use'}`, and the server's `snowOutNow(h, true)` sets `h.snowOut`. That holsters a drawn sidearm (with `armed`), cancels the reload, accel and flame, sets a 350 ms draw (`h.drawUntil`), and emits `snowOut {id, on, can}` to everyone plus `mine` (`gear.out`).
+  - A click with it out: `gear {k:'throw', d}`. `throwSnow` refuses unless `h.snowOut` and the draw is done.
+  - `shoot()` refuses while `h.snowOut`, so the main gun can't fire.
+  - New bindable action `main` ('Main weapon', default **Digit1**, listed before `tcCut`, which shares 1; for the Turncoat the browser still passes it to `tcKey`) sends `main`. The server puts the snow away, or swaps a drawn sidearm back. The main gun's ammo and state are never touched.
+  - `swap` also puts the snow away first.
+  - Reset: `giveGear` (every round) and `updateGear` (downed, eaten, gone: anyone not alive) clear `snowOut`.
+  - Touch: a 🔫 "main" button appears while the snow or the sidearm is out; the fire button throws or fires (it goes through `hiderMouse`).
+  - Viewmodel (`gearfx.js updateSnowCannon`): the cannon, or a snowball in the right hand, drawn up from below. The gun is hidden via `snowHides()` (`hider.js`). Remote figures show the cannon or a snowball, with their gun hidden, on `snowOut`. Not in the late-join snapshot.
+- **Bug fixed:** `snowDef` returned GEAR's own `cannon` config object for plain snowballs, so `A.cannon` was truthy without the upgrade. It is now `cannon: false` unless owned.
+- **Burst slow:** `GEAR.snowball.cannon.slow = { r: 2, cos: 0.707, k: 0.45, ms: 2000 }`. Every cannon shot runs `snowBurst(h, muzzle, dir)`: anyone within 2 m of the muzzle (eye + 0.5 m along the shot), inside a 45° half-angle cone, with `M.los` clear, gets `slowUntil = now + 2000`. A new shot resets it; it never goes deeper; never the shooter. Veritys and hiders alike.
+  - Verity bots: `typeSpeed()` multiplies by 0.45.
+  - Players: `slowed {id|vi, until, k}` to everyone, and the browser applies it (`slowMul()` in `hider.js` and `seeker.js`). The server's hider move check is the usual generous one, so a hacked client could ignore it.
+  - Hider bots aren't slowed (they only matter if a hider shoots near one).
+  - Visuals: frosty view edges for the slowed player (`.rv-frost`), and falling frost sparkles round any slowed figure.
+- **Burst visuals:** `snowBurstFx(o, d, holder)` at the model's `muzzle` (yours) or the server's origin. It lazy-imports `engine/snowburstModel.js` (default `buildSnowBurst(T)` plus `animateSnowBurst(group, k)`, k 0..1 over 0.9 s; not there yet when written). Fallback: a cone of 18 snow puffs, 12 glowing ice shards and an expanding shockwave ring, all along +z, plus two point lights (cyan 0x7fe8ff and white) that flash and fade. The side-chute shards and puff still come from `snowCannonShot`.
+- **Tests:** scratch test 39/39: a throw not in hand is refused; the key puts it in hand (`snowOut`, `mine.gear.out`); the main gun can't fire; refused while drawing; cannon pace and count; the burst slows Cal 1.4 m in front to 0.45 for 2 s; the shooter is never slowed; someone behind isn't; the main key restores the gun as it was; plus all the earlier snowball checks (4 s, per round, no damage).
+- **Not tested:** any of it in a browser (viewmodels, the burst look, lights, frost, touch buttons, key rebinding), the slow on a human Verity's own movement, the late-join snapshot.
+
+### What changed: 💣 secondaries, Part 2: grenades (2026-12-26)
+
+- **Defs** (`engine/guns.js` `NADES`, `NADE_ORDER`, and `nadeFlight`, a stepped bounce shared by the server and the browser's arc preview):
+
+  | Id | Price | A round | Fuse | Reach | Effect |
+  |---|---|---|---|---|---|
+  | `frag` | $700 | 2 | 2.6 s | 5 m | `dmg` 260 at the middle, falloff `(1-d/R)^0.8` per part of him; head and body ×0.5, limbs ×0.6; `wound.hp` left out, so `G.HIT` decides health loss |
+  | `smoke` | $500 | 2 | 1.5 s | 4.5 m cloud | 11 s, no damage |
+
+  Both: 13 m/s, 0.9 s between throws. Frags also knock hiders silly within 2.4 m (up to 1.4 s). No flashbang copy.
+- **Tree:** items of kind `nade` (shop slot `secondary`, so a player carries a sidearm or grenades, not both): `smoke` and `frag` off the Secondaries hub. Upgrades: `nade-belt` $900 (+1 a round), `nade-fuse` $800 (−25%), `nade-radius` $1,100 (+20%). `nadeWith(def, fx)`.
+- **Server** (`secondary.js`):
+  - `armSec` gives `h.sec = { nade, n }`. `swapSec` refuses grenades; `mainOf` ignores them.
+  - Action `nade {d}` → `throwNade`: count, cooldown, terror/daze/hands-full checks; `nadeFlight` with `M.blocked` + `solid()`; emits `nade` (everyone, `pts`); feed line; a frag landing near him alerts him.
+  - `nadeTick` (called from the main tick beside the TNT) runs `nadeBoom`:
+    - frag: blast blocked by walls and doors (`M.los` + `blockRects`), via `hurt(v, by, now, wound, 'frag')`; dazes hiders; clears ghosts and decoys within 0.6R; emits `nadeBoom`.
+    - smoke: a cloud in `this.smokes`, events `smoke` / `smokeGone`.
+  - `smokeBetween()`: a bot's `canSee` (`bots.js`) is false through or into a cloud.
+  - `nades` and `smokes` are in the sync snapshot (late joiners, spectators) and cleared on a new floor.
+- **Browser** (`nadefx.js`, a new mixin wired into `client.js`):
+  - Holding the secondary key (`secKey` → `nadeKey`) shows the arc (yellow points) and a landing ring sized to the radius (orange for a frag), plus a grenade in your left hand. Let go: it's thrown with an arm-over animation.
+  - Models in code: an olive frag with lever and pin, a grey smoke can.
+  - The flight follows the server's `pts`. A frag's blast reuses `onTntBoom` (no walls). Smoke is 34 grey puff sprites rolling out and fading over the last 2.5 s.
+  - Third person: `fig.throwIt()` (`figures.js`: the left arm back, then over).
+  - Sounds: `audio.nadeThrow` (pin ping and whoosh), `audio.smokeHiss`.
+  - The HUD line shows `💣 FRAG ×N · hold J…`; the touch 🔁 button shows the grenade's icon.
+  - Cards in `upgrades.js` (SLOTS `nade`, same wallet key as `sec`); lobby and start-screen chips.
+- **Tests:** scratch in-process test 18/18: buy, bandolier, the slot, 3 frags with the upgrade, `mine.sec`, can't be drawn, throw plus `nade` event plus count, cooldown, it goes off after its fuse and hurts him through `hurt()`, the list empties, `smokeBetween` blocks and doesn't elsewhere, a smoke makes an 11 s cloud that clears.
+- **Not tested:** the browser side (arc preview, models, blast and smoke look, throw animation, sounds, touch, remapped key), walls or doors stopping a real blast, bots actually losing someone in smoke during a round.
+
+### What changed: 🎰 secondaries prompt, Part 4: lobby slot machines (2026-12-26)
+
+- **Server:** `server/core/Casino.js` (new, no comments: it pays Developers), wired in `server/index.js` beside `Gift`.
+  - Data file: `BULLIS_CASINO_FILE` or `data/casino.json`, holding `{ house, bets, wins, spins, paid, collects[] }`.
+  - Socket events: `slot:state` (bets, RTP; `house` only for a proven Developer), `slot:spin {m, bet}`, `slot:collect`. Each has a rate bucket like Gift's (spins 30/min, plus 1.2 s between spins per player).
+  - **Spin:**
+    - Requires a signed-in account (guests and accountless staff refused), the lobby, within 2.2 m of machine `m` (the hub member's position), a bet of exactly 10, 50 or 250, and enough money.
+    - Money moves only through `wallet.add` (bet out, win in), followed by `wallet.push`.
+    - `crypto.randomInt` rolls an outcome table: 💎💎💎 ×50 p .002, 7️⃣ ×20 .006, ⭐ ×10 .012, 🔔 ×5 .03, 🍋 ×3 .05, 🍒🍒🍒 ×2 .08, 🍒🍒x ×1 (bet back) .1, else a loss (reels drawn so they match nothing). **RTP = 0.900 exactly** (`Casino.RTP`; 300k-roll sim ≈ 0.89–0.90).
+    - `house = max(0, house + bet − win)`, so it never goes below zero; a win bigger than the house is paid anyway.
+    - The whole lobby gets `hub:fx slt.spin {m, r, w, b}`.
+  - **Collect:** needs `socket.data.developer === true && manager.isDeveloper(socket)` (Gift.js's gate), an account, and to be within 2.2 m of the cash box. It reads `house`, zeroes it, saves, then `wallet.add` + `saveNow` + `push`, all synchronously in one tick, so it can't double-pay. It emits `slt.cash {n}` to the lobby, and `slot:house` tells nearby Developers the live balance.
+  - `Hub.js`: client-sent `hub:fx` kinds starting `slt.` are refused (like `gft.`), so nobody can fake a spin or a cash-out.
+- **Per server, not CloudMerge (deliberate):** `casino.json` isn't synced. Merging a balance that's paid out and zeroed on collect would let two linked servers each pay the same money, or bring a collected balance back. Each server keeps its own house, and a Developer collects on each. The players' money still syncs as usual (it's wallet money).
+- **Browser:** `public/hub/lobby/slots.js` (new), built from `lobby/index.js` after the stations.
+  - Two machines on the south wall between the jukebox and the gift stack, facing the room, at `(-7.3, 7.6)` (blue, "🍒 LUCKY SLOTS") and `(-6.35, 7.6)` (red, "💎 DIAMOND 7s"). The east wall was tried first, but Yuki's armchair blocks it. Each has a cabinet, a lit marquee, 14 chasing bulbs, three textured reels behind glass with a red payline, a win lamp, a lever with a red knob, and a coloured glow.
+  - E opens an overlay (wallet amount, Spin $10/$50/$250, the pay table, an RTP note). The reels and lever animate from `slt.spin`, so everyone nearby sees every spin. Sounds: lever, spin ticks, reel stops, win, big win.
+  - The cash box: a wall safe with a 🏦 HOUSE label at `(-8.15, 7.75)`. Its prompt ("💰 Collect $N") only appears for `store.state.developer`. Collecting slides the tray out, pours coins and notes into a 💰 sack, runs a $ counter up for the collector, and plays a pour sound; other people get a toast.
+  - `public/hub/rfv/` has no machines: no room needed there.
+- **Tests:** scratch test (temp files, fake io/hub, no server) 19/19: RTP, guest refused, bet sizes, distance, wallet change matches the win, house sum, the lobby fx, the spin gap, non-Developers never see the house or collect, can't bet over your money, house ≥ 0 after 25 big spins, Developer sees the balance, Developer too far refused, collect pays exactly and zeroes, a second collect pays 0, file saved.
+- **Browser check** (throwaway server on port 3157, temp data, stopped afterwards): machines, marquees, bulbs, the reels showing upright symbols, a server-shaped `slt.spin` landing 💎💎💎 on the payline, and the cash-box `slt.cash` animation (tray out, coins and notes into the sack). No console errors.
+- **Not tested:** a real signed-in spin through the overlay; sounds; the Developer's "Collect" prompt and counter with a real passkey-proven Developer; two players watching the same spin.
+
+### What changed: ❄️ Snow Cannon firing lag, follow-up to the coordinator's fix (2026-12-26)
+
+- **The coordinator's fix:** the two burst PointLights are kept in the scene at intensity 0 (`burstLights`), bursts are pooled (`burstPool`), and both model files share geometry.
+- **On top of that:**
+  - **`gearfx.js` `snowSetup()`**, called from the `client.js` build right after `accelSetup()`, before the warm-up compile:
+    - It puts the burst lights in the scene at load, so even the first shot doesn't change the light count. `snowLights()` re-adds them if a floor brings a new scene.
+    - It loads both models up front.
+    - Once the burst model is loaded, it pre-builds 3 bursts into the pool and runs `renderer.compile` on one, so the first shot doesn't compile shaders.
+    - The pool cap is now 8 (it was 4), and stand-in bursts aren't put back in the pool once the real model has loaded.
+  - **Bug fixed:** the Blender burst points along -Z, but `lookAt` turns +Z toward the target, so it used to fly back at the shooter. It is now aimed with the sign flipped (the stand-in still bursts along +Z).
+  - **Grenades (`nadefx.js`):** geometries are made once and shared, and grenade groups are pooled by kind (`dropNade`). Smoke puffs are pooled together with their own materials (`smokePool`); before, each cloud cloned 34 materials and disposed them afterwards.
+  - **Lobby cash box (`public/hub/lobby/slots.js`):** coins and notes share two geometries and their meshes are pooled; nothing is disposed per coin anymore.
+  - **Rule to keep:** never add or remove a light at runtime, never create geometry, materials or textures per shot, and never dispose shared geometry.
+- **Tests (node + three):**
+  - Lights stay at 2 from setup through 20 held-fire shots.
+  - The warm-up compiles once and fills the pool to 3; the 20 shots build only 1 more burst (4 overlap at the cannon's fire rate).
+  - The burst's puffs land along the shot direction.
+  - 10 grenades use 9 shared geometries and 4 materials; 5 smoke clouds reuse the same 34 puff materials.
+- **Not tested:** frame rate in a real browser while holding fire.

@@ -1,4 +1,4 @@
-import { GUNS } from './guns.js';
+import { GUNS, NO_SEC, NADES } from './guns.js';
 import { VTYPES } from './vtypes.js';
 import { GEAR } from './gear.js';
 import { withKit, fromItem } from './attachments.js';
@@ -10,6 +10,7 @@ export const BRANCHES = {
   guns: { id: 'guns', name: 'Guns', icon: '🔫', color: '#ff7a3d', glow: '#ffb36b' },
   veritys: { id: 'veritys', name: 'Veritys', icon: '🫥', color: '#e8c33a', glow: '#fff08a' },
   abilities: { id: 'abilities', name: 'Abilities', icon: '✨', color: '#43c9ff', glow: '#a6ecff' },
+  secondaries: { id: 'secondaries', name: 'Secondaries', icon: '🔫', color: '#b98cff', glow: '#ddc8ff' },
 };
 
 /** Sights a gun can be given: zoom (the most it narrows the view; never less than it had) and ads (× how fast it comes up). */
@@ -103,6 +104,10 @@ export const STATS = {
   reach: { how: 'mul', name: 'Reach', unit: 'm' },
   blue: { how: 'add', name: 'Blue flame: hotter by', unit: 'pct' },
   shimmer: { how: 'mul', name: 'He sees a shimmer within', unit: 'm' },
+  spares: { how: 'add', name: 'Spare magazines', unit: 'n' },
+  magK: { how: 'mul', name: 'Magazine size', unit: 'pct' },
+  drawMs: { how: 'mul', name: 'Draw time', unit: 'pct' },
+  fuse: { how: 'mul', name: 'Fuse', unit: 'pct' },
 };
 export const NAMES = {
   'gear.excess.mul': 'Ammo from a box', 'gear.barricade.mul': 'He takes to break your blocks', 'gear.toolkit.mul': 'Your jobs go',
@@ -110,6 +115,8 @@ export const NAMES = {
   'gear.toolkit.hear': 'He hears the clatter from', 'gear.parcels.reach': 'Climb in from', 'type.cruelty.speed': 'Cruelty\'s speed',
   'gear.invis.ms': 'Invisible for', 'gear.stim.ms': 'Rush lasts', 'gear.decoy.ms': 'Plays for', 'gear.medkit.n': 'Times a floor',
   'gear.decoy.n': 'Noisemakers a floor', 'gear.flashbang.n': 'Flashbangs a run', 'gear.reload.cd': 'Cooldown',
+  'sec.reloadMs': 'Secondary reload time', 'sec.climb': 'Secondary kick',
+  'nade.n': 'Grenades a round', 'nade.fuse': 'Grenade fuse', 'nade.radius': 'Grenade reach',
 };
 /** A stat's name on the screen. */
 export const statName = (stat) => NAMES[stat] || (STATS[fieldOf(stat)] || {}).name || stat;
@@ -139,6 +146,7 @@ export const NODES = [
   { id: 'guns', branch: 'guns', parents: ['core'], name: 'Guns', icon: '🔫', price: 0, desc: 'Every gun, and the parts that make each one better. Sights, magazines, grips, lasers and ammo.' },
   { id: 'veritys', branch: 'veritys', parents: ['core'], name: 'Veritys', icon: '🫥', price: 0, desc: 'Which of him you are, and how well you play him: Sense, his ball, the lunge, his tricks.' },
   { id: 'abilities', branch: 'abilities', parents: ['core'], name: 'Abilities', icon: '✨', price: 0, desc: 'What you bring besides your gun, in five lines, and what makes each one better.' },
+  { id: 'secondaries', branch: 'secondaries', parents: ['core'], name: 'Secondaries', icon: '🔫', price: 0, desc: 'A sidearm you carry as well as your gun (the swap key), or grenades. A secondary starts each round with a fixed number of rounds and never refills; these make it go further.' },
 
   // ------------------------------------------------------------------ 🔫 guns (per gun, and a few for every gun)
   item('guns', 'gun', 'carbine', ['guns']),
@@ -247,6 +255,24 @@ export const NODES = [
   up('veritys', 'grip', ['veritys'], 'Firm grip', '🫳', 400, 'Grabbing and eating someone takes 4% less time.', 'v.grabMs', -0.04),
   up('veritys', 'grip2', ['grip'], 'Hungry', '🍽️', 1000, 'Another 4% less.', 'v.grabMs', -0.04),
 
+  // ------------------------------------------------------------------ 🔫 secondaries (2026-12-26: every upgrade here is for whichever sidearm you carry)
+  item('secondaries', 'sec', 'sidearm', ['secondaries']),
+  up('secondaries', 'sec-spare', ['sidearm'], 'Secondary: spare magazine', '🧰', 400, 'One more spare magazine for your sidearm each round.', 'sec.spares', 1),
+  up('secondaries', 'sec-spare2', ['sec-spare'], 'Secondary: ammo belt', '🧰', 1200, 'Another spare magazine on top.', 'sec.spares', 1),
+  up('secondaries', 'sec-draw', ['sidearm'], 'Secondary: quick-draw holster', '🤠', 500, 'Your sidearm comes out 30% quicker.', 'sec.drawMs', -0.3),
+  up('secondaries', 'sec-reload', ['sec-draw'], 'Secondary: speed loader', '⚡', 600, 'Your sidearm reloads 15% faster.', 'sec.reloadMs', -0.15),
+  item('secondaries', 'sec', 'mpistol', ['sidearm']),
+  up('secondaries', 'sec-mag', ['mpistol'], 'Secondary: extended magazine', '📏', 700, 'A longer magazine for your sidearm: 25% more rounds in it and in every spare.', 'sec.magK', 0.25),
+  item('secondaries', 'sec', 'handcannon', ['sidearm']),
+  up('secondaries', 'sec-grip', ['handcannon'], 'Secondary: rubber grip', '✊', 800, 'Your sidearm kicks 20% less.', 'sec.climb', -0.2),
+  item('secondaries', 'sec', 'stubby', ['handcannon']),
+  // (grenades: the same slot as a sidearm, so it's one or the other: engine/guns.js NADES)
+  item('secondaries', 'nade', 'smoke', ['secondaries']),
+  item('secondaries', 'nade', 'frag', ['secondaries']),
+  up('secondaries', 'nade-belt', ['frag'], 'Grenades: bandolier', '🎽', 900, 'One more grenade a round (frag or smoke).', 'nade.n', 1),
+  up('secondaries', 'nade-fuse', ['frag'], 'Grenades: short fuse', '⏱️', 800, 'Grenades go off 25% sooner.', 'nade.fuse', -0.25),
+  up('secondaries', 'nade-radius', ['nade-fuse'], 'Grenades: heavy charge', '💥', 1100, 'Grenades reach 20% further (a frag\'s blast, a smoke\'s cloud).', 'nade.radius', 0.2),
+
   // ------------------------------------------------------------------ ✨ abilities (five lines of three, and upgrades)
   item('abilities', 'gear', 'excess', ['abilities']),
   up('abilities', 'excess-box', ['excess'], 'Bullet Excess: deeper pouch', '🎒', 500, 'Ammo boxes give you 10% more again (×1.65 instead of ×1.5).', 'gear.excess.mul', 0.1),
@@ -300,7 +326,7 @@ export const NODES = [
 // items take their name, icon and price from their own tables
 for (const n of NODES) {
   if (!n.item) continue;
-  const it = n.item.kind === 'gun' ? GUNS[n.id] : n.item.kind === 'type' ? VTYPES[n.id] : GEAR[n.id];
+  const it = n.item.kind === 'gun' || n.item.kind === 'sec' ? GUNS[n.id] : n.item.kind === 'nade' ? NADES[n.id] : n.item.kind === 'type' ? VTYPES[n.id] : GEAR[n.id];
   Object.assign(n, { name: it.name, icon: it.icon, price: it.price, staffOnly: Boolean(it.staffOnly), desc: n.desc || it.blurb });
 }
 
@@ -309,6 +335,8 @@ export const NODE = Object.fromEntries(NODES.map((n) => [n.id, n]));
 export const HAT = 'xmas-hat';
 export const ACCEL = 'accel';
 export const NO_HAT = 'nohat';
+export const SNOWBALL = 'snowball';
+export const SNOW_CANNON = 'snowcannon';
 export const SEASON_BRANCHES = {
   winter: { id: 'winter', name: 'Winter', icon: '❄️', color: '#ff4d5e', glow: '#ffd0d5', season: 'winter' },
 };
@@ -318,6 +346,11 @@ export const SEASON_NODES = [
     desc: 'A red Christmas hat with a white bobble, on your figure for everyone to see (in the elevator too, and on Falsity when he copies you). Looks only: it doesn\'t change how you\'re hit, and you can\'t see it yourself. Wear it or take it off here.' },
   // (a winter exclusive gun: a flat price, bought with money only. Not a node of the tree proper: no discount, nothing unlocks it, no refund moves know it)
   { id: ACCEL, branch: 'winter', season: 'winter', parents: ['winter'], name: GUNS.accel.name, icon: GUNS.accel.icon, price: GUNS.accel.price, item: { kind: 'gun', id: ACCEL }, desc: GUNS.accel.blurb },
+  // (the advent calendar's last door: never for sale (no price), yours once you've opened door 12; picked here)
+  { id: SNOWBALL, branch: 'winter', season: 'winter', parents: ['winter'], name: GEAR.snowball.name, icon: GEAR.snowball.icon, price: null, advent: GEAR.snowball.advent, item: { kind: 'gear', id: SNOWBALL }, desc: GEAR.snowball.blurb },
+  // (2026-12-26: the snowballs as a gun. Not an item of its own: always on once it's yours, like an upgrade)
+  { id: SNOW_CANNON, branch: 'winter', season: 'winter', parents: [SNOWBALL], name: 'Snow Cannon', icon: '🌨️', price: 10_000,
+    desc: `Your Snowballs become a gun: a pump-action snow cannon that spits ice out of its side. ${GEAR.snowball.cannon.n} snowballs a round, not ${GEAR.snowball.n}; hold your ability key and it fires one every ${GEAR.snowball.cannon.cd / 1000} s, harder and flatter than a throw. Same rule on a hit: no damage, his face white for ${GEAR.snowball.ms / 1000} s.` },
 ];
 export const SEASON_NODE = Object.fromEntries(SEASON_NODES.map((n) => [n.id, n]));
 /** Every node to draw while this season's on (null: just the tree). */
@@ -422,6 +455,12 @@ export const mulOf = (fx, stat) => 1 + ((fx && fx[stat]) || 0);
 /** + for an 'add' stat (0 if they haven't got it). */
 export const addOf = (fx, stat) => (fx && fx[stat]) || 0;
 
+/** A grenade (guns.js NADES) with someone's upgrades on it (the Secondaries branch). */
+export function nadeWith(d, fx) {
+  if (!d || !fx || (fx['nade.n'] == null && fx['nade.fuse'] == null && fx['nade.radius'] == null)) return d;
+  return { ...d, n: d.n + Math.round(addOf(fx, 'nade.n')), fuse: Math.round(d.fuse * mulOf(fx, 'nade.fuse')), radius: Math.round(d.radius * mulOf(fx, 'nade.radius') * 100) / 100 };
+}
+
 /** A gun (guns.js) with someone's upgrades on it: a copy if anything changed, else the same gun. */
 export function gunWith(g, fx) {
   if (!g || !fx) return g;
@@ -442,6 +481,13 @@ export function gunWith(g, fx) {
     o.sight = s; o.zoom = Math.max(g.zoom, S.zoom || 0); o.adsSpeed = g.adsSpeed * (S.ads || 1);
   }
   if (fx['guns.laserTint'] && LASERS[fx['guns.laserTint']] && g.mode !== 'orbital') edit().laserTint = fx['guns.laserTint'];
+  if (g.sec) {
+    if (fx['sec.reloadMs'] != null) edit().reloadMs = Math.round(applyStat('sec.reloadMs', g.reloadMs, fx));
+    if (fx['sec.drawMs'] != null) edit().drawMs = Math.round(applyStat('sec.drawMs', g.drawMs, fx));
+    if (fx['sec.magK'] != null && g.mag > 2) edit().mag = Math.max(g.mag, Math.round(applyStat('sec.magK', g.mag, fx)));
+    if (fx['sec.climb'] != null) { const m = mulOf(fx, 'sec.climb'); edit().climb = g.climb.map((c) => c * m); }
+    if (fx['sec.spares'] != null) edit().spares = (g.spares || 0) + addOf(fx, 'sec.spares');
+  }
   // the parts fitted in the Gunsmith (engine/attachments.js: the server puts them in your upgrades as 'gun.<id>.kit')
   if (fx[k('kit')]) return withKit(out || g, fx[k('kit')]);
   return out || g;
@@ -464,17 +510,20 @@ export function gearWith(def, fx) {
 }
 
 export function shopItems() {
-  const slots = { gun: null, type: 'verity', gear: 'ability' };
+  const slots = { gun: null, type: 'verity', gear: 'ability', sec: 'secondary', nade: 'secondary' };
   const out = NODES.filter((n) => !n.link).map((n) => ({
     id: n.id, name: n.name, icon: n.icon, price: n.price, staffOnly: Boolean(n.staffOnly), requires: n.parents.slice(),
     ...(n.item ? (slots[n.item.kind] ? { slot: slots[n.item.kind] } : {}) : { upgrade: true }),
   }));
   // (going without an ability: free, never drawn in the tree)
   out.push({ id: 'none', name: GEAR.none.name, icon: GEAR.none.icon, price: 0, staffOnly: false, slot: 'ability', requires: [] });
+  out.push({ id: NO_SEC, name: 'No secondary', icon: '▫️', price: 0, staffOnly: false, slot: 'secondary', requires: [] });
   const hat = SEASON_NODE[HAT];
   out.push({ id: HAT, name: hat.name, icon: hat.icon, price: hat.price, staffOnly: false, slot: 'hat', season: 'winter', cosmetic: true, requires: [] });
   out.push({ id: NO_HAT, name: 'No hat', icon: '🙅', price: 0, staffOnly: false, slot: 'hat', season: 'winter', cosmetic: true, requires: [] });
   out.push({ id: ACCEL, name: GUNS.accel.name, icon: GUNS.accel.icon, price: GUNS.accel.price, staffOnly: false, season: GUNS.accel.season, requires: [] });
+  out.push({ id: SNOWBALL, name: GEAR.snowball.name, icon: GEAR.snowball.icon, price: null, staffOnly: false, slot: 'ability', season: 'winter', advent: GEAR.snowball.advent, requires: [] }); // (no price: never for sale; the advent calendar grants it)
+  out.push({ id: SNOW_CANNON, name: 'Snow Cannon', icon: '🌨️', price: 10_000, staffOnly: false, season: 'winter', upgrade: true, requires: [SNOWBALL] });
   return out;
 }
 
@@ -492,6 +541,8 @@ export function statValue(stat, fx) {
     if (f === 'sight') return (fx && fx[stat]) || g.sight;
     return applyStat(stat, g[f], fx);
   }
+  if (parts[0] === 'sec') return f === 'spares' ? addOf(fx, stat) : mulOf(fx, stat);
+  if (parts[0] === 'nade') return f === 'n' ? addOf(fx, stat) : mulOf(fx, stat);
   if (parts[0] === 'guns') return f === 'laserTint' ? (fx && fx[stat]) || 'red' : mulOf(fx, stat);
   if (parts[0] === 'type' && f === 'speed') return applyStat(stat, VTYPES[parts[1]].speed || 1, fx);
   if (parts[0] === 'v' && f === 'crawl') return applyStat(stat, VBASE.crawl, fx);
@@ -506,6 +557,8 @@ export function statText(stat, v) {
   const f = parts[parts.length - 1];
   const unit = (STATS[f] || {}).unit;
   if (stat === 'type.cruelty.speed') return `×${(v + 1e-9).toFixed(2)}`;
+  if (parts[0] === 'sec') return f === 'spares' ? `+${Math.round(v)}` : pct(v);
+  if (parts[0] === 'nade') return f === 'n' ? `+${Math.round(v)}` : pct(v);
   if (unit === 'pct') return pct(v);
   if (unit === 'x') return `×${+(v + 1e-9).toFixed(2)}`;
   if (unit === 'm') return `${+(v + 1e-9).toFixed(1)} m`;

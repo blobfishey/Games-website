@@ -52,6 +52,7 @@ export const HiderMixin = {
       if (act === 'use') this.releaseBreaker();
       if (act === 'aim') this.ads = false;
       if (act === 'gear') this.gearKey(false);
+      if (act === 'swap') this.secKey(false);
       return;
     }
     if (e.repeat) return;
@@ -61,6 +62,11 @@ export const HiderMixin = {
       case 'flash': this.toggleFlash(); break;
       case 'laser': this.toggleLaser(); break;
       case 'reload': this.reload(); break;
+      case 'swap': this.secKey(true); break; // (your secondary: draw it or put it back; a grenade: hold to aim)
+      case 'main': // (back to your main gun: the snowballs or the sidearm away; the Turncoat's ✂️ if it shares the key)
+        if (this.snowHides() || (this.mine && this.mine.sec && this.mine.sec.on)) this.ctx.send('main', {});
+        else if (this.tcIsMe && this.tcIsMe() && (this.binds.hider.tcCut || []).includes(e.code)) this.tcKey('tcCut');
+        break;
       case 'block': this.togglePlace(); break;
       case 'use': this.interact(); break;
       case 'drink': this.ctx.send('drink', {}); break;
@@ -95,11 +101,12 @@ export const HiderMixin = {
   },
 
   hiderMouse(button, down) {
-    if (button === 0 && !down) { this.trigger = false; this.flameTrigger(false); this.accelTrigger(false); } // (the flamethrower and the Accelerator: let go, it stops: flamefx.js, accelfx.js)
+    if (button === 0 && !down) { this.trigger = false; this.flameTrigger(false); this.accelTrigger(false); this.snowTrigger(false); } // (the flamethrower and the Accelerator: let go, it stops: flamefx.js, accelfx.js)
     if (this.status !== 'alive') return;
     if (button !== 0 || !down) return;
     if (this.placing) { this.placeBlock(); return; }
     if (this.objToss()) return; // (carrying an object: both hands full, so a click throws it: objectsfx.js)
+    if (this.snowTrigger(true)) return; // (the snowballs out: a throw, or the cannon held: gearfx.js)
     this.trigger = true;
     if (this.myGun().mode === 'flame') { this.flameTrigger(true); return; } // (it sprays while it's held: flamefx.js)
     if (this.myGun().mode === 'accel') { this.accelTrigger(true); return; } // (it winds up while it's held: accelfx.js)
@@ -130,6 +137,7 @@ export const HiderMixin = {
     if (this.loadoutUi) this.loadoutUi.update();
     if (!first) {
       const g = gunOf(id);
+      this.lowerT = 1; // (it comes up from low: a draw)
       this.message(`${g.icon} ${g.name}`, 1800, 'good');
       if (this.audio) this.audio.reloadGun(g.id);
     }
@@ -219,7 +227,7 @@ export const HiderMixin = {
     if (p.stamina < 0.02) this.winded = 2.2;
     this.winded = Math.max(0, (this.winded || 0) - dt);
     let speed = p.crouch ? SPEED.crouch : p.running ? SPEED.run * (this.eventId === 'adrenaline' ? 1.22 : 1) * (stim === 'rush' ? this.gearDef().speed : 1) : SPEED.walk; // (your ability's numbers, upgrades on: gearfx.js)
-    speed *= (1 - this.adsT * 0.45) * g.speed * (this.spinT > 0.05 ? 0.6 : 1) * (this.accelBusy() ? 0.7 : 1) * carrySpeed(this.mine && this.mine.part) * (this.cash && this.cash.carrier === this.ctx.me ? CASHOUT.slow : 1) * this.objCarryMul() * (shield ? this.gearDef().speed : 1) * (stim === 'crash' ? this.gearDef().slow : 1) * (M.wading(this.map, p.pos[0], p.pos[2]) ? M.WADE.speed : 1); // (floor 2: one of the elevator's parts is heavy; wading a channel: Pipe Dreams)
+    speed *= this.slowMul() * (1 - this.adsT * 0.45) * g.speed * (this.spinT > 0.05 ? 0.6 : 1) * (this.accelBusy() ? 0.7 : 1) * carrySpeed(this.mine && this.mine.part) * (this.cash && this.cash.carrier === this.ctx.me ? CASHOUT.slow : 1) * this.objCarryMul() * (shield ? this.gearDef().speed : 1) * (stim === 'crash' ? this.gearDef().slow : 1) * (M.wading(this.map, p.pos[0], p.pos[2]) ? M.WADE.speed : 1); // (floor 2: one of the elevator's parts is heavy; wading a channel: Pipe Dreams)
     const sy = Math.sin(p.yaw); const cy = Math.cos(p.yaw);
     let wx = -sy * fwd + cy * str; let wz = -cy * fwd - sy * str;
     if (len > 0) { const m = Math.min(1, len) / len; wx *= m * speed; wz *= m * speed; }
@@ -416,7 +424,7 @@ export const HiderMixin = {
       this.gunView.pose(this.adsT, this.kick, [-bobX * 0.35, -bobY * 0.45], [this.sway[0] * 0.6, this.sway[1] * 0.6], rl, this.lowerT, fire, punch);
       // (through a scope you see the scope, not the gun; over iron sights you see the gun)
       const scoped = g.sight === 'scope' || g.sight === 'sniper' || g.sight === 'holo' || g.sight === 'reddot' || g.sight === 'prism';
-      this.gunView.root.visible = this.status === 'alive' && !this.dying && !(scoped && this.adsT >= 0.93) && !this.inParcel();
+      this.gunView.root.visible = this.status === 'alive' && !this.dying && !(scoped && this.adsT >= 0.93) && !this.inParcel() && !this.snowHides(); // (the snowballs out: gearfx.js)
     }
     // stunned (his swat, a blast): your head swims
     const tNow = this.ctx.serverNow();
@@ -438,6 +446,19 @@ export const HiderMixin = {
     return out.map((v) => v / l);
   },
 
+  /**
+   * The secondary key: down, the sidearm comes out (or goes back). A grenade (Part 2) aims while it's held and is
+   * thrown when it's let go: secfx in grenadefx.js, if there.
+   */
+  secKey(down) {
+    const S = this.mine && this.mine.sec;
+    if (!S) { if (down) this.message('No secondary. Pick one in 🧬 Upgrade Development (Secondaries).', 1800); return; }
+    if (S.nade) { if (this.nadeKey) this.nadeKey(down); return; }
+    if (!down) return;
+    this.ads = false;
+    this.ctx.send('swap', {});
+  },
+
   /** One shot (held: an automatic's next round, so an empty magazine just clicks). */
   shoot(held = false) {
     const now = this.ctx.serverNow();
@@ -447,6 +468,8 @@ export const HiderMixin = {
     if (this.shieldOn() || this.inParcel() || this.hackOpen) { if (!held && now - (this.fullAt || 0) > 1500) { this.fullAt = now; this.message(this.shieldOn() ? `Your shield's up: lower it (${this.keyHint('hider', 'gear')}) to shoot.` : this.inParcel() ? 'Not from in here.' : 'Not while the laptop\'s open.', 1500); } return; }
     if (g.mode === 'orbital') { this.callStrike(now); return; }
     if (this.reloadUntil > now) { if (g.shells && (me.ammo ?? 0) > 0) this.reloadUntil = 0; else return; }
+    if (me.sec && me.sec.draw > now) return; // (still drawing after a swap: the server won't let it go off)
+    if (this.snowHides()) return; // (the snowballs in your hand: a click throws: gearfx.js snowTrigger)
     if (now - this.shotAt < g.fireMs * 0.92) return;
     if ((me.ammo ?? 0) <= 0) {
       if (now - (this.dryAt || 0) > 300) { this.dryAt = now; this.audio.dryFire(); }

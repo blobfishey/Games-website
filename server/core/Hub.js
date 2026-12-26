@@ -421,7 +421,7 @@ class Hub {
     on('hub:clock', 12, 1000, (d, cb) => ack(cb, { t: this._clock() }));
     on('hub:fx', 90, 1000, (d) => {
       const m = mine();
-      if (!m || m.hidden || typeof d.k !== 'string' || !SYNC_KEY.test(d.k) || d.k.startsWith('gft.')) return;
+      if (!m || m.hidden || typeof d.k !== 'string' || !SYNC_KEY.test(d.k) || d.k.startsWith('gft.') || d.k.startsWith('slt.')) return;
       const kinds = (m.kinds ||= {});
       if (!kinds[d.k] && Object.keys(kinds).length >= KIND_KEYS) return;
       if (!bucket(kinds, d.k, 30, 1000)) return;

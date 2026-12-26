@@ -139,12 +139,29 @@ export const GEAR = {
     hear: 1, // × how far off he hears you run while it's on (you're invisible, not silent)
     bump: 3, // m: the bot Verity knows you're there this close (1.8 was a few points kinder to bot hiders: the sims)
   },
+  // (the advent calendar's last door, 2026: not for sale, never a bot's. 15 a round, every round (2026-12-26: it was 15
+  // in all); the Snow Cannon (the Winter branch, $10,000) makes it a gun of it: cannon's numbers, held down to fire)
+  snowball: {
+    id: 'snowball', name: 'Snowballs', icon: '❄️', price: null, key: 'gear', advent: 12, season: 'winter',
+    blurb: 'Door 12 of the advent calendar: fifteen hard-packed snowballs every round. Throw one at him (your ability key): a hit, head or body, plasters his face white for 4 s and he can barely see past the end of his nose. No damage; it\'s snow.',
+    perk: 'A hit blinds him with snow for 4 s: a white splat over his view, white fog, no names or outlines.', cost: '15 a round; he still hears you, and a miss is wasted.',
+    n: 15, per: 'run', total: 15,
+    speed: 17, cd: 700, // m/s thrown; ms between throws
+    ms: 4000, // ms he's snowed (a second hit starts it again: it never stacks)
+    sight: 3.5, // m: as far as he (a bot) can make anyone out while snowed
+    cannon: { n: 30, total: 30, cd: 280, speed: 26, // the 🌨️ Snow Cannon: 30 a round, held down: one every 0.28 s, faster and flatter
+      slow: { r: 2, cos: 0.707, k: 0.45, ms: 2000 } }, // its burst: anyone within r m of the muzzle, inside a 45° cone, with nothing between, moves at k for ms (a new shot starts it again; never deeper)
+    // (2026-12-26: the ability key takes them out into your hand (held like a gun: a click throws or fires); the main weapon key puts them away)
+    r: 0.11, // m: the snowball (added to the part of him it hits)
+  },
 };
 
 /** The order the armory shows them in (cheapest first; what unlocks what is the tree's: engine/tree.js). */
 export const GEAR_ORDER = ['none', 'excess', 'barricade', 'reload', 'silencer', 'tracker', 'nvg', 'medkit', 'parcels', 'decoy', 'flashbang', 'toolkit', 'hacker', 'stim', 'shield', 'invis'];
-/** What a bot can be given (all of them). */
+/** What a bot can be given (all of them; the armory's list, so never the advent's snowballs). */
 export const BOT_GEAR = GEAR_ORDER.filter((id) => id !== 'none');
+/** Abilities you're given, not bought (the advent calendar's), never a bot's. */
+export const EARNED_GEAR = ['snowball'];
 export const DEFAULT_GEAR = 'none';
 
 export const gearOf = (id) => GEAR[id] || GEAR[DEFAULT_GEAR];

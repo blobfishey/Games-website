@@ -200,7 +200,7 @@ export const GUNS = {
     id: 'accel', name: 'Accelerator', short: 'ACCEL', icon: '⚡', price: 10000, season: 'winter',
     blurb: 'A winter exclusive: a plasma cannon from a tower game. {accel}',
     mode: 'accel', dmg: 8.46, fireMs: 100, mag: null, reloadMs: 0, // (dmg: what a tick of the beam takes off him at 500 health: accelPerTick works it out from his real health)
-    accel: { windMs: 4000, burstMs: 6500, coolMs: 6000, tickMs: 100, total: 1.1, reach: 30, assist: 0.105, hold: 0.26, steer: 11, lose: 300, grace: 250, alert: 1500, chest: 0.6 },
+    accel: { windMs: 4000, burstMs: 6500, coolMs: 6000, tickMs: 100, total: 1.1, reach: 30, assist: 0.105, hold: 0.26, steer: 11, lose: 300, grace: 250, alert: 1500, chest: 0.6, drain: 0.048 }, // (drain: of a full battery a second, winding up or beaming: about two whole bursts a charge at Level 0; ACCEL_LEVELS lowers it)
     spread: [0, 0, 0], bloom: [0, 0, 0, 1], climb: [0.002, 0.002], shake: 1,
     zoom: 0, sight: 'none', adsSpeed: 0, loud: 40, ammo: 1, speed: 0.8, beam: 'none',
   },
@@ -211,7 +211,93 @@ export const GUNS = {
     spread: [0, 0, 0], bloom: [0, 0, 0, 1], climb: [0.03, 0.02],
     zoom: 0.4, sight: 'holo', adsSpeed: 5, loud: 0, ammo: 1, speed: 1,
   },
+
+  // ---- secondaries (2026-12-26): a sidearm you carry as well as your gun (the swap key). Weaker than any primary, quick to
+  // draw, and a fixed number of rounds a round: a full magazine and `spares` more (the Secondaries branch adds to it), no
+  // refills (ammo boxes go to your main gun). sec: never in ORDER or GUN_ORDER (the armory and the Gunsmith don't list them).
+  sidearm: {
+    id: 'sidearm', name: 'Service Pistol', short: 'SIDEARM', icon: '🔫', price: 250, sec: true,
+    blurb: 'A plain 9 mm on your hip: quick out of the holster, light, ten rounds. {Shots}.',
+    mode: 'semi', dmg: 42, perRound: 42, fireMs: 150, mag: 10, reloadMs: 1150, spares: 2, drawMs: 260,
+    spread: [0.03, 0.018, 0.008], bloom: [0.014, 0.006, 0.05, 0.16], climb: [0.022, 0.015],
+    zoom: 0.22, sight: 'irons', adsSpeed: 9, loud: 40, ammo: 1, speed: 1.05,
+  },
+  mpistol: {
+    id: 'mpistol', name: 'Machine Pistol', short: 'MACHINE', icon: '🔫', price: 900, sec: true,
+    blurb: 'A pistol that doesn\'t stop: hold the trigger and it empties twenty rounds in a second and a half. Each one barely stings: {shots}.',
+    mode: 'auto', dmg: 13, perRound: 13, fireMs: 72, mag: 20, reloadMs: 1500, spares: 2, drawMs: 300,
+    spread: [0.04, 0.026, 0.012], bloom: [0.008, 0.004, 0.06, 0.12], climb: [0.016, 0.011],
+    zoom: 0.15, sight: 'irons', adsSpeed: 8, loud: 44, ammo: 1, speed: 1.03,
+  },
+  handcannon: {
+    id: 'handcannon', name: 'Snub Revolver', short: 'SNUB', icon: '🔫', price: 1200, sec: true,
+    blurb: 'A short, fat five-shot revolver: {shots}. Loud, a big kick, and slow to load.',
+    mode: 'semi', dmg: 110, perRound: 110, fireMs: 460, mag: 5, reloadMs: 2300, spares: 2, drawMs: 340,
+    spread: [0.036, 0.024, 0.008], bloom: [0.03, 0.012, 0.08, 0.12], climb: [0.075, 0.055],
+    zoom: 0.2, sight: 'irons', adsSpeed: 7, loud: 56, ammo: 1, speed: 1.03,
+  },
+  stubby: {
+    id: 'stubby', name: 'Sawn-off', short: 'SAWN-OFF', icon: '🔫', price: 1800, sec: true,
+    blurb: 'Two short barrels: six pellets a shell, savage within a few metres and useless past them. {Shots}. Both shells go in at once.',
+    mode: 'pump', dmg: 17, pellets: 6, near: 4, far: 13, fireMs: 280, mag: 2, reloadMs: 1500, spares: 4, drawMs: 340, perRound: 100,
+    spread: [0.11, 0.1, 0.08], bloom: [0, 0, 0, 1], climb: [0.09, 0.065],
+    zoom: 0.1, sight: 'irons', adsSpeed: 7, loud: 52, ammo: 1, speed: 1.02, stagger: 500,
+  },
 };
+/** The secondaries, cheapest first ('none': you don't carry one). */
+export const SEC_ORDER = ['sidearm', 'mpistol', 'handcannon', 'stubby'];
+export const NO_SEC = 'nosec';
+/** ms to bring your main gun back up after your secondary (a secondary has its own, quicker: drawMs). */
+export const DRAW_MS = 520;
+/** What a secondary starts the round with: [loaded, spare]: a full magazine and its spare ones (g: with upgrades on). */
+export const secAmmo = (g, extra = 0) => [g.mag, g.mag * Math.max(0, (g.spares || 0) + extra)];
+
+/**
+ * Grenades (Part 2, 2026-12-26): the other kind of secondary (the same slot). Held on the secondary key they show
+ * where they'd land; let go, thrown. The server bounces them (nadeFlight, below: the browser's preview uses the
+ * same), and they go off fuse ms after the throw. n: a round; cd: ms between throws.
+ * - frag: a blast: dmg at the middle, falling off to nothing at radius (by distance to each part of him: hurt(), as the
+ *   TNT does), stopped by walls and doors; anyone of you within daze m is knocked silly a moment. No walls come down.
+ * - smoke: a cloud radius m across for ms: nobody sees through it (bots can't, and his view fills with it). No damage.
+ * (No flashbang here: that's an ability already: engine/gear.js.)
+ */
+export const NADES = {
+  frag: { id: 'frag', name: 'Frag Grenade', short: 'FRAG', icon: '💣', price: 700, nade: true, n: 2, cd: 900, fuse: 2600, speed: 13, radius: 5, dmg: 260, daze: 2.4, dazeMs: 1400, bounce: 0.38,
+    blurb: 'Pull the pin, throw, and it goes off 2.6 s later: a blast that tears into him within 5 m (worse the closer), stopped by walls and doors. Two a round. Mind your friends: it knocks them silly.' },
+  smoke: { id: 'smoke', name: 'Smoke Grenade', short: 'SMOKE', icon: '🌫️', price: 500, nade: true, n: 2, cd: 900, fuse: 1500, speed: 13, radius: 4.5, ms: 11000, bounce: 0.3,
+    blurb: 'A thick grey cloud 9 m across for 11 s: he can\'t see into it or through it. No damage; cover to run through or hide in. Two a round.' },
+};
+export const NADE_ORDER = ['smoke', 'frag'];
+
+/**
+ * Where a grenade thrown from eye along dir (a unit vector) goes: it flies, bounces off walls (bounce: how much it
+ * keeps), the ceiling and the floor, and rolls to a stop. blocked(x, z): a wall or a block there. CEIL: the ceiling.
+ * Returns { x, y, z, ms (till it stops), pts: [[x, y, z, s], …] }.
+ */
+export function nadeFlight(blocked, CEIL, eye, dir, def, W = 1e9, D = 1e9) {
+  const p = eye.slice();
+  const v = [dir[0] * def.speed, dir[1] * def.speed + 1.6, dir[2] * def.speed];
+  const r2 = (x) => Math.round(x * 100) / 100;
+  const pts = [[r2(p[0]), r2(p[1]), r2(p[2]), 0]];
+  const dt = 0.02; let t = 0;
+  const hit = (x, z) => blocked(x, z) || x < 0.1 || z < 0.1 || x > W - 0.1 || z > D - 0.1;
+  for (let k = 0; k < 400; k++) {
+    t += dt;
+    v[1] -= 9.8 * dt;
+    let nx = p[0] + v[0] * dt; let ny = p[1] + v[1] * dt; let nz = p[2] + v[2] * dt;
+    if (hit(nx, nz)) {
+      if (hit(nx, p[2])) { v[0] = -v[0] * def.bounce; nx = p[0]; }
+      if (hit(nx, nz)) { v[2] = -v[2] * def.bounce; nz = p[2]; }
+    }
+    if (ny > CEIL - 0.06) { ny = CEIL - 0.06; v[1] = -Math.abs(v[1]) * def.bounce; }
+    if (ny < 0.05) { ny = 0.05; v[1] = Math.abs(v[1]) > 1.2 ? Math.abs(v[1]) * def.bounce : 0; v[0] *= 0.7; v[2] *= 0.7; }
+    p[0] = nx; p[1] = ny; p[2] = nz;
+    if (k % 4 === 3) pts.push([r2(p[0]), r2(p[1]), r2(p[2]), r2(t)]);
+    if (ny <= 0.051 && v[1] === 0 && Math.hypot(v[0], v[2]) < 0.2) break;
+  }
+  pts.push([r2(p[0]), 0.05, r2(p[2]), r2(t)]);
+  return { x: r2(p[0]), y: 0.05, z: r2(p[2]), ms: t * 1000, pts };
+}
 
 /**
  * The quick melee (the melee key, any gun): a punch, or a shoulder with your hands full, at whatever of him is right in
@@ -394,10 +480,14 @@ export function accelPick(g, eye, aim, cands, lockId = null) {
   }
   return best;
 }
+/** Seconds of winding up and beaming a full battery gives (accel.drain: of a charge a second). */
+export function accelBattSecs(g) { return 1 / Math.max(1e-6, g.accel.drain || 0); }
+/** Whole bursts (wind-up and the full beam) a full battery gives. */
+export function accelBursts(g) { return accelBattSecs(g) / ((g.accel.windMs + g.accel.burstMs) / 1000); }
 /** "Winds up for 4 seconds, then a 6.5 second beam…" (the blurb's {accel}). */
 export function accelText(id) {
   const g = gunOf(id); const A = g.accel; const s = (ms) => `${ms / 1000 % 1 ? (ms / 1000).toFixed(1) : ms / 1000} seconds`;
-  return `Hold the trigger: it winds up for ${s(A.windMs)} (you can't run or aim while it does), then a beam of plasma for ${s(A.burstMs)} follows your crosshair, and bends onto his body if he's in sight within a few degrees of it (${A.reach} m). Only his body takes it, never an arm, a leg or his head: a whole beam on him is ${Math.round(A.total * 100)}% of his health (${accelToDown(g).toFixed(1)} seconds of it puts him down), if he stays in sight. Then it cools down for ${s(A.coolMs)}. Walls, doors and blocks stop it. No ammo. Its Energy core has five levels in the Gunsmith, bought in order, like the tower's upgrades (up to a 1.5 second wind-up).`;
+  return `Hold the trigger: it winds up for ${s(A.windMs)} (you can't run or aim while it does), then a beam of plasma for ${s(A.burstMs)} follows your crosshair, and bends onto his body if he's in sight within a few degrees of it (${A.reach} m). Only his body takes it, never an arm, a leg or his head: a whole beam on him is ${Math.round(A.total * 100)}% of his health (${accelToDown(g).toFixed(1)} seconds of it puts him down), if he stays in sight. Then it cools down for ${s(A.coolMs)}. Walls, doors and blocks stop it. No ammo, but a battery: winding up and the beam drain it fast (a full one is ${accelBattSecs(g).toFixed(0)} seconds of it, about ${accelBursts(g).toFixed(1)} whole bursts), it doesn't recharge during a round, and when it's flat the Accelerator is dead till the next round. Its Energy core has five levels in the Gunsmith, bought in order, like the tower's upgrades (up to a 1.5 second wind-up, and a battery that lasts three times as long).`;
 }
 
 /** Directions for a shot's pellets: `n` directions in a cone of `spread` around `dir` (unit). */

@@ -64,6 +64,7 @@ import { TouchMixin } from './touch.js';
 import { FlameFxMixin } from './flamefx.js';
 import { AccelFxMixin } from './accelfx.js';
 import { SkinFxMixin } from './skinfx.js'; // (holiday gun skins' effects: looks only)
+import { NadeFxMixin } from './nadefx.js'; // (grenades: the secondaries' other kind)
 import { GlitchFxMixin } from './glitchfx.js';
 import { CashFxMixin } from './cashoutfx.js';
 import { ZombieFxMixin } from './zombiefx.js'; // (Infection's zombies)
@@ -214,6 +215,7 @@ class RunGame {
     this.seekerInit();
     this.eventInit();
     this.tntInit();
+    this.nadeFxInit();
     this.objInit(); // (the objects lying about: objectsfx.js)
     this.vaultInit();
     this.ventInit();
@@ -544,6 +546,7 @@ class RunGame {
     this.setupFx();
     this.flameSetup(); // (the flamethrower's pools and its light: made now, so they're in the warm-up compile: flamefx.js)
     this.accelSetup(); // (the Accelerator's pools and its light, the same: accelfx.js)
+    this.snowSetup(); // (the Snow Cannon's burst lights, kept in the scene, and its pooled, pre-compiled bursts: gearfx.js)
     this.orbital = new OrbitalFx(this);
     this.buildNukeFx(); // (the blast: nukefx.js)
     this.parcelFx = new ParcelFx(this);
@@ -701,6 +704,7 @@ class RunGame {
     this.fx = [];
     for (const t of this.tntFx.values()) this.scene.remove(t.g);
     this.tntFx.clear();
+    this.nadeClear(); // (grenades and smoke: nadefx.js)
     this.flameClear(); // (the streams and the scorch marks: flamefx.js)
     this.accelClear(); // (the beams: accelfx.js)
     if (this.orbital) this.orbital.clear();
@@ -713,7 +717,7 @@ class RunGame {
     if (this.taskOpen) this.closeTask(false, 'server');
     if (this.hackOpen) this.closeHack('floor');
     for (const f of this.flashFx.values()) this.scene.remove(f.g);
-    this.flashFx.clear(); this.lightsUp = null; this.found = null; this.blindUntil = 0; this.gearHold = null; // (the abilities' things: this floor's)
+    this.flashFx.clear(); this.lightsUp = null; this.found = null; this.blindUntil = 0; this.snowUntil = 0; this.gearHold = null; // (the abilities' things: this floor's)
     this.nukeT = null; this.press = { by: [], have: 0, need: 1, p: 0, t: 0 }; this.doorT = null; this.vaultTold = false; this.nukeGoneAt = -99; this.nukeDead = null;
     this.comeback = null; this.liftClose = null; this.liftWait = null; this.liftTold = null;
     this.prying = false; this.fitting = false; this.pryP = 0; this.fitP = 0; this.pryWorking = false; this.liftJammed = false; this.liftCalled = false; this.liftParts = null; // (floor 2's)
@@ -861,6 +865,8 @@ class RunGame {
     if ('fake' in s) this.fakeT = s.fake;
     if (this.orbital) for (const st of s.strikes || []) this.orbital.add(st);
     for (const t of s.tnts || []) this.onTnt(t); // (dynamite already fizzing)
+    for (const n of s.nades || []) this.onNade(n); // (grenades in the air or lying there, smoke hanging: nadefx.js)
+    for (const c of s.smokes || []) this.onSmoke(c);
     if (s.cds) this.setCds(s.cds);
     this.comeback = s.comeback || null;
     this.tpSeq = s.tpSeq || 0;
@@ -1183,7 +1189,7 @@ class RunGame {
       case 'fear': this.mine = { ...this.mine, fear: p.v }; break;
       case 'dry': if (p.flame) { if (A) A.flameDry(); } else if (A) A.dryFire(); break;
       case 'flame': case 'burning': case 'flameHearts': this.onFlameEvent(type, p); break; // (the flamethrower: flamefx.js)
-      case 'accel': case 'accelLock': this.onAccelEvent(type, p); break; // (the Accelerator: accelfx.js)
+      case 'accel': case 'accelLock': case 'accelBatt': this.onAccelEvent(type, p); break; // (the Accelerator: accelfx.js)
       case 'nope': this.message(p.present ? this.ft(this.fillKeys(p.text)) : this.fillKeys(p.text), p.present ? 2600 : 1800); if (A) A.beep(false); break;
       case 'hats': this.setHats(p.ids); break; // (winter's hat on or off: season.js)
       case 'reloading':
@@ -1196,6 +1202,10 @@ class RunGame {
       case 'orbital': if (this.orbital) this.orbital.add(p); break;
       case 'tnt': this.onTnt(p); break;
       case 'tntBoom': this.onTntBoom(p); break;
+      case 'nade': this.onNade(p); break; // (grenades: nadefx.js)
+      case 'nadeBoom': this.onNadeBoom(p); break;
+      case 'smoke': this.onSmoke(p); break;
+      case 'smokeGone': this.onSmokeGone(p); break;
       case 'rocket': this.onRocket(p); break; // (the rocket launcher: tntfx.js)
       case 'rocketBoom': this.onRocketBoom(p); break;
       case 'recoil': this.onRecoil(p); break;
@@ -1591,6 +1601,7 @@ class RunGame {
     this.updateEventFx(dt);
     this.updateLevelFx(dt);
     this.updateTnt(dt);
+    this.updateNades(dt);
     this.objFrame(dt); // (objects: their chunks, the ones in the air, pieces, yours, the ghost: objectsfx.js)
     this.updateTask(dt);
     this.updateGearFx(dt); // (the hiders' abilities: gearfx.js)
@@ -1889,7 +1900,7 @@ class RunGame {
       const tagOn = !verity && t.s === 'alive' && d < 9 && M.los(this.map, [cam.x, cam.z], [r.cur[0], r.cur[2]], null);
       r.fig.tint(tagOn ? 0.85 : 0);
       // what he sees when they're revealed
-      const xr = verity && r.xrayUntil > this.time && t.s === 'alive';
+      const xr = verity && r.xrayUntil > this.time && t.s === 'alive' && !this.snowNow(); // (not through a snowball in his face: gearfx.js)
       this.remoteGear(r, t, xr); // (their ability: goggles, a shield, a laptop, a shimmer, a parcel: gearfx.js)
       r.fig.setXray(xr);
       if (xr) r.fig.xrayPulse((0.45 + Math.sin(this.time * 8) * 0.2) * this.xrayFade(d));
@@ -2349,6 +2360,12 @@ class RunGame {
       // the dark much further than they do)
       fog.color.setRGB(F.color[0] * k, F.color[1] * k, F.color[2] * k);
       fog.density = F.density + (1 - Math.min(1, k)) * F.dark * (this.role === 'verity' ? 0.3 : 1);
+    }
+    if (this.snowV > 0) {
+      // (a snowball in his face: thick white fog, he can't see past a few metres: gearfx.js)
+      const s = this.snowV;
+      fog.color.setRGB(fog.color.r + (0.85 - fog.color.r) * s, fog.color.g + (0.87 - fog.color.g) * s, fog.color.b + (0.9 - fog.color.b) * s);
+      fog.density = fog.density + (0.55 - fog.density) * s;
     }
     this.hereLight = here;
   }
@@ -2930,4 +2947,4 @@ class RunGame {
   }
 }
 
-Object.assign(RunGame.prototype, HudMixin, HiderMixin, SeekerMixin, EventFxMixin, FormFxMixin, LevelFxMixin, TntFxMixin, TaskMixin, VaultFxMixin, KeysMixin, TypeFxMixin, LiftFxMixin, FunMixin, GearFxMixin, HackMixin, MissionFxMixin, ObjectsFxMixin, VentFxMixin, HelpFxMixin, TouchMixin, FlameFxMixin, AccelFxMixin, GlitchFxMixin, CashFxMixin, SnowFxMixin, ZombieFxMixin, TurncoatFxMixin, WarzoneFxMixin, SkinFxMixin);
+Object.assign(RunGame.prototype, HudMixin, HiderMixin, SeekerMixin, EventFxMixin, FormFxMixin, LevelFxMixin, TntFxMixin, TaskMixin, VaultFxMixin, KeysMixin, TypeFxMixin, LiftFxMixin, FunMixin, GearFxMixin, HackMixin, MissionFxMixin, ObjectsFxMixin, VentFxMixin, HelpFxMixin, TouchMixin, FlameFxMixin, AccelFxMixin, GlitchFxMixin, CashFxMixin, SnowFxMixin, ZombieFxMixin, TurncoatFxMixin, WarzoneFxMixin, SkinFxMixin, NadeFxMixin);

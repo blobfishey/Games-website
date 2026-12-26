@@ -1349,7 +1349,7 @@ const EventsMixin = {
     h.brain = null;
     // (what they were carrying spills out, as when he eats someone)
     if (h.part) this.dropPart(h);
-    const left = this.G.toCarbine(h.gun, h.ammo + h.reserve);
+    const P = this.mainOf(h); const left = this.G.toCarbine(P.gun, P.ammo + P.reserve);
     if (left > 0) this.dropItem('ammo', h.p[0], h.p[2], left);
     if (h.water > 0) this.dropItem('water', h.p[0] + 0.4, h.p[2], 1);
     if (h.cash > 0) { this.dropItem('cash', h.p[0] - 0.4, h.p[2], h.cash); h.cash = 0; }

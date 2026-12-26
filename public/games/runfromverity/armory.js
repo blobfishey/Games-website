@@ -11,7 +11,7 @@
 // picking is on the tree's cards (upgrades.js: Use this). mountArmory / mountTypes / mountGear stay here to bring back;
 // traits() and treeButton() are still used.
 
-import { GUNS, ORDER, hitsToLimb, shotsToDown, fireToDown, gunBlocked, gunOutOfSeason, blockText, accelToDown } from './engine/guns.js';
+import { GUNS, ORDER, hitsToLimb, shotsToDown, fireToDown, gunBlocked, gunOutOfSeason, blockText, accelToDown, accelBattSecs, accelBursts } from './engine/guns.js';
 import { VTYPES, VORDER, DEFAULT_TYPE } from './engine/vtypes.js';
 import { GEAR, GEAR_ORDER, DEFAULT_GEAR } from './engine/gear.js';
 import { NODE, anyNode, canBuy, effectsOf, gunWith, passOwned } from './engine/tree.js';
@@ -23,7 +23,7 @@ const MODE = { semi: 'Semi-auto', auto: 'Full auto', pump: 'Pump action', bolt: 
 /** What a gun's like, in a line or two. */
 export function traits(g) {
   if (g.mode === 'flame') { const f = fireToDown(g.id); return [`Down in ${f.head} s of fire with his head in it, ${f.body} s on his torso (up close)`, `${g.reach} m of fire · he burns after`, `${f.tank} s of fuel a tank`, 'Very loud']; }
-  if (g.mode === 'accel') return [`${+(g.accel.windMs / 1000).toFixed(1)} s wind-up (1.5 s at core Level 5, from the Gunsmith), then ${(g.accel.burstMs / 1000).toFixed(1)} s of beam`, `Down in ${accelToDown(g).toFixed(1)} s of beam on his body · never limbs or head`, `${+(g.accel.coolMs / 1000).toFixed(1)} s cooldown · ${g.accel.reach} m`, 'Winter only'];
+  if (g.mode === 'accel') return [`${+(g.accel.windMs / 1000).toFixed(1)} s wind-up (1.5 s at core Level 5, from the Gunsmith), then ${(g.accel.burstMs / 1000).toFixed(1)} s of beam`, `Down in ${accelToDown(g).toFixed(1)} s of beam on his body · never limbs or head`, `${+(g.accel.coolMs / 1000).toFixed(1)} s cooldown · ${g.accel.reach} m`, `🔋 Battery: ${accelBattSecs(g).toFixed(0)} s of wind-up and beam a round (about ${accelBursts(g).toFixed(1)} bursts; ×3 at core Level 5)`, 'Winter only'];
   const k = shotsToDown(g.id); const limb = hitsToLimb(g.id); const hit = g.pellets ? 'blast' : 'hit';
   const dmg = g.mode === 'orbital' ? 'Erases him (and the walls)'
     : `Down in ${k.head} to the head or ${k.body} to the torso · ${limb === 1 ? `one ${hit}` : `${limb} ${hit}s`} for a limb (−${k.limb})`;

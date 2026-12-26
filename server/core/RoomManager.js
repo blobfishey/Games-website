@@ -386,7 +386,7 @@ class RoomManager {
       const view = profile.staffView && !profile.staff ? this.viewState(profile.id) : null;
       ack(cb, {
         ok: true,
-        games: this.registry.list({ staff: profile.staffView }),
+        games: this.registry.list({ staff: profile.staffView, developer: this.isDeveloper(socket) }),
         commands: Commands.catalog(this.registry, { staff: profile.staffView }),
         profile: { id: profile.id, name: profile.name, avatar: profile.avatar, color: profile.color },
         named: Boolean(profile.named),
@@ -474,7 +474,7 @@ class RoomManager {
     });
 
     socket.on('room:chat', inRoom((room, pid, text) => room.chatMessage(pid, text)));
-    socket.on('room:settings', inRoom((room, pid, s) => room.updateSettings(pid, s)));
+    socket.on('room:settings', inRoom((room, pid, s) => room.updateSettings(pid, s, this.isDeveloper(socket))));
     socket.on('room:resetSettings', inRoom((room, pid) => room.resetSettings(pid)));
     socket.on('room:options', inRoom((room, pid, o) => room.updateRoomOptions(pid, o || {})));
     socket.on('room:setGame', inRoom((room, pid, gameId) => room.setGame(pid, gameId)));

@@ -135,6 +135,13 @@ class VerityBot {
     this.lastSeenAny = now;
   }
 
+  /** A snowball in his face (../gear.js): till `until` he can only make anyone out within `sight` m. */
+  snowed(until, sight, now) {
+    this.snowUntil = until; this.snowSight = sight;
+    if (this.target) { const h = this.g.hiders.get(this.target); if (h && Math.hypot(h.p[0] - this.v.x, h.p[2] - this.v.z) > sight) { this.target = null; this.stalking = false; } }
+    this.lastSeenAny = now;
+  }
+
   /** They vanished from in front of him (invisible): he doesn't know where they are now. */
   lost(id) {
     this.seen.delete(id);
@@ -157,7 +164,9 @@ class VerityBot {
     const dx = h.p[0] - v.x; const dz = h.p[2] - v.z; const d = Math.hypot(dx, dz);
     const revealed = now < h.revealedUntil;
     if (now < this.blindUntil) return false; // (a flashbang: white)
+    if (now < (this.snowUntil || 0) && d > this.snowSight) return false; // (a snowball in his face: only right up close)
     if (!revealed && g.boxed(h)) return false; // (in one of his parcels: he has to open it)
+    if (!revealed && d > 1.5 && g.smokeBetween(v.x, v.z, h.p[0], h.p[2])) return false; // (a smoke grenade's cloud in the way: ./secondary.js)
     if (!revealed && g.invisible(h, now)) return d < g.GR.GEAR.invis.bump; // (invisible: only if they bump into him)
     const L = g.lightAt(h.p[0], h.p[2], now);
     let range = L >= 0.6 ? D.sight : L >= 0.25 ? D.sight * 0.6 : D.dark;

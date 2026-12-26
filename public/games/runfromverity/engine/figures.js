@@ -554,7 +554,105 @@ function buildOrbital(T, U) {
   });
 }
 
-const BUILD = { carbine: buildRifle, pistol: buildPistol, revolver: buildRevolver, shotgun: buildShotgun, rifle: buildAssault, minigun: buildMinigun, flamer: buildFlamer, sniper: buildSniper, rpg: buildRpg, accel: buildAccel, orbital: buildOrbital };
+// ---- the secondaries (2026-12-26: engine/guns.js sec). Smaller and plainer than the main guns: no Gunsmith slots of
+// their own (no FITS: attachments.js), just a magazine to drop on a reload and iron sights.
+
+/** The Service Pistol: a plain polymer 9 mm, olive frame, black slide that kicks back. */
+function buildSidearm(T, U) {
+  const K = gunKit(T, U, { poly: 0x3b4030, metal: 0x1d1f22 });
+  const { M, box, profile, slot, at, iron } = K;
+  const slide = new T.Group(); K.g.add(slide);
+  profile([[0.1, 0.042], [-0.075, 0.042], [-0.08, 0.017], [0.1, 0.017]], 0.028, M.metal, 0.003, slide);
+  for (let k = 0; k < 6; k++) box(0.029, 0.018, 0.0025, M.poly, 0, 0.03, 0.08 - k * 0.005, 0, 0, 0, slide); // rear serrations
+  box(0.03, 0.006, 0.03, M.metal, 0, 0.036, -0.02, 0, 0, 0, slide); // ejection port
+  box(0.004, 0.007, 0.005, M.metal, 0, 0.046, -0.07, 0, 0, 0, slide); // front sight
+  const rear = iron(0, 0.042, 0.09, slide);
+  box(0.004, 0.007, 0.005, M.metal, 0.006, 0.004, 0, 0, 0, 0, rear); box(0.004, 0.007, 0.005, M.metal, -0.006, 0.004, 0, 0, 0, 0, rear);
+  profile([[0.095, 0.017], [-0.075, 0.017], [-0.075, 0.0], [0.095, 0.0]], 0.026, M.poly, 0.003); // frame
+  profile([[-0.03, 0.002], [-0.075, 0.002], [-0.1, -0.098], [-0.062, -0.104], [-0.022, -0.012]], 0.03, M.poly, 0.004); // grip
+  for (let k = 0; k < 5; k++) box(0.031, 0.004, 0.02, M.metal, 0, -0.02 - k * 0.016, 0.075 - k * 0.004, 0.2); // grip texture
+  box(0.006, 0.004, 0.04, M.poly, 0, -0.022, 0.03); box(0.006, 0.02, 0.005, M.poly, 0, -0.012, 0.01); // trigger guard
+  box(0.004, 0.014, 0.004, M.metal, 0, -0.008, 0.036, 0.3); // trigger
+  const wellA = at('magwell', 0, -0.1, 0.085, -0.2);
+  const mg = slot('mag'); mg.position.copy(wellA.position); mg.rotation.copy(wellA.rotation);
+  box(0.019, 0.09, 0.026, M.metal, 0, 0.046, 0, 0, 0, 0, mg); box(0.028, 0.008, 0.034, M.poly, 0, -0.002, 0.002, 0, 0, 0, mg);
+  at('bore', 0, 0.03, -0.1);
+  const o = K.optics([0.005, 0.006, -0.0755], [-0.005, 0.006, -0.0755], 0.003, 0.004);
+  return K.done({ id: 'sidearm', muzzle: K.anchor(0, 0.03, -0.09), ...o, sightPt: [0, 0.05], ironPt: [0, 0.05], grips: [[0, -0.05, 0.075], [0, -0.065, 0.06]], slide });
+}
+
+/** The Machine Pistol: boxy, a long stick magazine, a stubby folding stock and a foregrip strap. */
+function buildMpistol(T, U) {
+  const K = gunKit(T, U, { metal: 0x26282c, poly: 0x121315 });
+  const { M, box, cyl, profile, slot, at, iron } = K;
+  box(0.034, 0.05, 0.19, M.metal, 0, 0.018, -0.02); // receiver
+  box(0.036, 0.008, 0.15, M.poly, 0, 0.047, -0.02); // top cover
+  const slide = new T.Group(); K.g.add(slide);
+  box(0.012, 0.012, 0.02, M.steel, 0.02, 0.03, 0.03, 0, 0, 0, slide); // cocking knob (rides back)
+  cyl(0.009, 0.05, M.metal, 0, 0.022, -0.135, 12); // barrel
+  cyl(0.013, 0.025, M.poly, 0, 0.022, -0.16, 12); // compensator
+  for (let k = 0; k < 3; k++) box(0.004, 0.006, 0.004, M.metal, 0, 0.035, -0.154 + k * 0.008);
+  profile([[0.0, -0.006], [-0.03, -0.006], [-0.05, -0.1], [-0.012, -0.106], [0.016, -0.01]], 0.03, M.poly, 0.004); // grip
+  box(0.006, 0.004, 0.034, M.poly, 0, -0.026, -0.026); box(0.004, 0.014, 0.004, M.metal, 0, -0.012, -0.02, 0.3);
+  const wellA = at('magwell', 0, -0.006, -0.06);
+  const mg = slot('mag'); mg.position.copy(wellA.position);
+  box(0.018, 0.17, 0.026, M.metal, 0, -0.085, 0, 0, 0, 0, mg); box(0.024, 0.008, 0.032, M.poly, 0, -0.172, 0, 0, 0, 0, mg);
+  const st = slot('stock'); // folded stock along the right side
+  box(0.006, 0.012, 0.16, M.steel, 0.022, 0.02, 0.02, 0, 0, 0, st); box(0.006, 0.05, 0.012, M.steel, 0.022, 0.0, -0.06, 0, 0, 0, st);
+  box(0.006, 0.006, 0.08, M.poly, -0.019, -0.01, -0.09); // strap
+  box(0.004, 0.012, 0.005, M.metal, 0, 0.057, -0.1, 0, 0, 0, iron(0, 0.051, 0)); // front post
+  const rr = iron(0, 0.051, 0.06); box(0.016, 0.008, 0.006, M.metal, 0, 0.004, 0, 0, 0, 0, rr);
+  at('bore', 0, 0.022, -0.17);
+  const o = K.optics([0.006, -0.005, -0.111], [-0.006, -0.005, -0.111], 0.003, 0.004);
+  return K.done({ id: 'mpistol', muzzle: K.anchor(0, 0.022, -0.175), ...o, sightPt: [0, 0.062], ironPt: [0, 0.062], grips: [[0, -0.05, 0.025], [0, -0.09, -0.06]], slide });
+}
+
+/** The Snub Revolver: a short barrel, a fat five-shot cylinder that turns, a rubber grip. */
+function buildHandcannon(T, U) {
+  const K = gunKit(T, U, { steel: 0x6d7278, poly: 0x1c1a18 });
+  const { M, box, cyl, profile, at, iron } = K;
+  profile([[0.05, 0.042], [-0.03, 0.042], [-0.04, 0.012], [-0.025, -0.012], [0.05, -0.012]], 0.032, M.steel, 0.003); // frame
+  cyl(0.014, 0.07, M.steel, 0, 0.028, -0.075, 16); // barrel
+  box(0.016, 0.018, 0.07, M.steel, 0, 0.012, -0.07); // ejector shroud
+  box(0.004, 0.008, 0.012, M.steel, 0, 0.046, -0.1, 0, 0, 0, iron(0, 0.04, 0)); // ramp front sight
+  box(0.012, 0.005, 0.02, M.steel, 0, 0.0, 0, 0, 0, 0, iron(0, 0.045, 0.04)); // groove at the back
+  const cylinder = new T.Group(); cylinder.position.set(0, 0.016, -0.01); K.g.add(cylinder);
+  const cc = K.slot('mag', cylinder);
+  cyl(0.028, 0.05, M.steel, 0, 0, 0, 20, cc);
+  for (let k = 0; k < 5; k++) { const a = (k / 5) * PI * 2; box(0.008, 0.008, 0.052, M.poly, Math.cos(a) * 0.026, Math.sin(a) * 0.026, 0, 0, 0, a, cc); }
+  at('magwell', 0, 0, 0, 0, 0, 0, cylinder);
+  box(0.007, 0.02, 0.014, M.steel, 0, 0.047, 0.04, -0.4); // hammer
+  profile([[-0.025, -0.01], [-0.062, -0.1], [-0.025, -0.108], [0.008, -0.01]], 0.036, M.poly, 0.006); // rubber grip
+  for (let k = 0; k < 4; k++) box(0.038, 0.004, 0.024, M.poly, 0, -0.03 - k * 0.018, 0.035 + k * 0.01, 0.35); // finger grooves
+  box(0.006, 0.004, 0.036, M.steel, 0, -0.024, -0.005); box(0.004, 0.015, 0.004, M.steel, 0, -0.012, 0.0, 0.3);
+  at('bore', 0, 0.028, -0.11);
+  const o = K.optics([0.006, 0.004, -0.106], [-0.006, 0.004, -0.106], 0.003, 0.004);
+  return K.done({ id: 'handcannon', muzzle: K.anchor(0, 0.028, -0.115), ...o, sightPt: [0, 0.05], ironPt: [0, 0.05], grips: [[0, -0.05, 0.04], [0, -0.065, 0.025]], cylinder });
+}
+
+/** The Sawn-off: two short side-by-side barrels, a wooden pistol grip, a hinge that breaks open. */
+function buildStubby(T, U) {
+  const K = gunKit(T, U, { wood: 0x5a331b, steel: 0x3a3d42 });
+  const { M, box, cyl, profile, slot, at } = K;
+  box(0.05, 0.05, 0.1, M.steel, 0, 0.01, 0.03); // action
+  const pump = new T.Group(); pump.position.set(0, 0.0, -0.02); K.g.add(pump); // (the barrels: they dip as it breaks open)
+  cyl(0.012, 0.24, M.steel, 0.0125, 0.02, -0.12, 14, pump); cyl(0.012, 0.24, M.steel, -0.0125, 0.02, -0.12, 14, pump);
+  box(0.006, 0.006, 0.24, M.steel, 0, 0.034, -0.12, 0, 0, 0, pump); // rib
+  box(0.04, 0.022, 0.12, M.wood, 0, -0.005, -0.08, 0, 0, 0, pump); // forend
+  const bead = new T.Mesh(new T.SphereGeometry(0.003, 8, 6), M.steel); bead.position.set(0, 0.04, -0.235); pump.add(bead);
+  for (const x of [0.0125, -0.0125]) { const m = new T.Mesh(new T.CircleGeometry(0.009, 12), new T.MeshBasicMaterial({ color: 0x050505 })); m.position.set(x, 0.02, -0.241); m.rotation.y = PI; pump.add(m); }
+  slot('mag', pump);
+  at('magwell', 0, 0.02, 0.0, 0, 0, 0, pump);
+  box(0.006, 0.016, 0.012, M.steel, 0.012, 0.042, 0.07, -0.3); box(0.006, 0.016, 0.012, M.steel, -0.012, 0.042, 0.07, -0.3); // hammers
+  box(0.008, 0.012, 0.03, M.steel, 0, 0.04, 0.05); // top lever
+  profile([[-0.06, 0.0], [-0.08, -0.01], [-0.13, -0.11], [-0.09, -0.118], [-0.05, -0.02]], 0.036, M.wood, 0.006); // pistol grip
+  box(0.006, 0.004, 0.046, M.steel, 0, -0.022, 0.03); box(0.004, 0.015, 0.004, M.steel, 0, -0.01, 0.03, 0.3); box(0.004, 0.015, 0.004, M.steel, 0, -0.01, 0.042, 0.3);
+  at('bore', 0, 0.02, -0.26);
+  const o = K.optics([0.02, 0.0, -0.19], [-0.02, 0.0, -0.19], 0.003, 0.004);
+  return K.done({ id: 'stubby', muzzle: K.anchor(0, 0.02, -0.265), ...o, sightPt: [0, 0.043], ironPt: [0, 0.043], grips: [[0, -0.05, 0.1], [0, -0.01, -0.09]], pump });
+}
+
+const BUILD = { carbine: buildRifle, pistol: buildPistol, revolver: buildRevolver, shotgun: buildShotgun, rifle: buildAssault, minigun: buildMinigun, flamer: buildFlamer, sniper: buildSniper, rpg: buildRpg, accel: buildAccel, orbital: buildOrbital, sidearm: buildSidearm, mpistol: buildMpistol, handcannon: buildHandcannon, stubby: buildStubby };
 
 /**
  * Any of the guns (engine/guns.js), facing −z. Returns { id, group, muzzle, laserTip, lightTip, laserMat,
@@ -807,7 +905,7 @@ export function makeHider(T, U, { name, color, gun: gunId = 'carbine', kit = nul
   };
   arm(gunId, kit, holiday);
   if (unarmed) { gunPivot.visible = false; if (gun.back) gun.back.visible = false; pack.visible = true; } // (🧗 parkour practice: no gun, arms swinging, a punch)
-  let swing = 0; let punchT = 0; let handsBy = null;
+  let swing = 0; let punchT = 0; let handsBy = null; let throwT = 0; // (throwT: a grenade's throw, the left arm: 0.45 s)
   const tag = nameTag(T, name || 'Player');
   tag.position.y = 2.02;
   root.add(tag);
@@ -850,6 +948,12 @@ export function makeHider(T, U, { name, color, gun: gunId = 'carbine', kit = nul
     }
     for (const a of arms) {
       hand.copy(a.grip).applyMatrix4(gunPivot.matrix);
+      if (throwT > 0 && a.side === -1) { // (the left hand lets go of the gun: back behind the head, then over and out in front)
+        const k = 1 - throwT / 0.45;
+        const back = tmp.set(a.s.x * 1.1, a.s.y + 0.22, 0.18); const out = new hand.constructor(a.s.x * 0.3, a.s.y + 0.05, -0.6);
+        const p = k < 0.35 ? k / 0.35 : 1;
+        hand.lerp(k < 0.35 ? back : back.lerp(out, (k - 0.35) / 0.65), p);
+      }
       elbow.copy(a.s).add(hand).multiplyScalar(0.5);
       elbow.x += a.side * 0.08; elbow.y -= 0.07;
       span(a.up, a.s, elbow); span(a.lo, elbow, hand);
@@ -909,6 +1013,8 @@ export function makeHider(T, U, { name, color, gun: gunId = 'carbine', kit = nul
     shot() { motion.shot(); },
     /** A punch (unarmed: the right arm). */
     punch() { punchT = 0.28; },
+    /** A grenade thrown (the left arm comes over). */
+    throwIt() { throwT = 0.45; },
     animate(dt, speed, pitch, flags) {
       motion.update(dt);
       if (poseName !== 'stand') return;
@@ -919,7 +1025,7 @@ export function makeHider(T, U, { name, color, gun: gunId = 'carbine', kit = nul
       phase += dt * (2 + speed * 2.4);
       const a = Math.sin(phase) * Math.min(1, speed / 1.75) * (flags & 4 ? 0.75 : 0.5);
       legs[0].rotation.x = a; legs[1].rotation.x = -a;
-      swing = a; if (punchT > 0) punchT = Math.max(0, punchT - dt);
+      swing = a; if (punchT > 0) punchT = Math.max(0, punchT - dt); if (throwT > 0) throwT = Math.max(0, throwT - dt);
       // running: the rifle comes down across the body (its laser and light go with it)
       lowered += ((flags & 4 ? 1 : 0) - lowered) * Math.min(1, dt * 8);
       gunPivot.rotation.set(Math.max(-1.2, Math.min(1.2, pitch)) * (1 - lowered) - 0.65 * lowered, 0.5 * lowered, 0.25 * lowered);
@@ -1001,6 +1107,10 @@ const VIEW = {
   sniper: { hip: [0.17, -0.2, -0.48, 0.04], ads: [0, -0.085, -0.2] },
   rpg: { hip: [0.16, -0.17, -0.4, 0.03], ads: [0.045, -0.1, -0.26] },
   orbital: { hip: [0.17, -0.2, -0.47, 0.04], ads: [0, -0.08, -0.3] },
+  sidearm: { hip: [0.15, -0.165, -0.34, 0.03], ads: [0, -0.05, -0.3] },
+  mpistol: { hip: [0.15, -0.17, -0.36, 0.03], ads: [0, -0.062, -0.28] },
+  handcannon: { hip: [0.15, -0.17, -0.35, 0.03], ads: [0, -0.05, -0.3] },
+  stubby: { hip: [0.16, -0.18, -0.38, 0.04], ads: [0, -0.043, -0.3] },
 };
 
 /** How far in front of your eye an optic's back end sits when you aim (m): engine/figures.js makeGunView. */

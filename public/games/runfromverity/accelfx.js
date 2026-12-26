@@ -72,6 +72,9 @@ export const AccelFxMixin = {
     return { st: S.st, k, left: Math.max(0, (S.ms - el) / 1000), ms: S.ms };
   },
 
+  /** Your Accelerator's battery, 0…1 (the server's: 'mine' and 'accelBatt'). */
+  accelBatt() { return this.mine && this.mine.batt != null ? this.mine.batt : 1; },
+
   /** Is yours winding up or going (no running, no aiming, slower)? */
   accelBusy() { const S = this.myAccel(); return Boolean(S && (S.st === 'wind' || S.st === 'burst')); },
 
@@ -89,6 +92,11 @@ export const AccelFxMixin = {
     }
     if (this.status !== 'alive' || this.dying) return;
     if (this.terrorUntil > now || now < (this.dazedUntil || 0) || this.ride || this.shieldOn() || this.inParcel() || this.hackOpen || (this.mine && this.mine.obj)) return;
+    if (this.accelBatt() <= 0) {
+      if (this.time - (this.accelNoteAt || 0) > 1.2) { this.accelNoteAt = this.time; this.message('🔋 Battery dead: the Accelerator is out for the rest of this round.', 1400, 'bad'); if (this.audio) this.audio.dryFire(); }
+      this.trigger = false;
+      return;
+    }
     if (S && S.st === 'cool') {
       if (this.time - (this.accelNoteAt || 0) > 1.2) { this.accelNoteAt = this.time; this.message(`Cooling down: ${this.accelHud().left.toFixed(1)} s`, 900); if (this.audio) this.audio.dryFire(); }
       this.trigger = false;
@@ -112,6 +120,12 @@ export const AccelFxMixin = {
 
   /** The server's word ('accel' and 'accelLock' events). */
   onAccelEvent(type, p) {
+    if (type === 'accelBatt') {
+      // (your battery, the server's figure; flat: it cut out, and it won't wind up again this round)
+      if (this.mine) this.mine = { ...this.mine, batt: p.b };
+      if (p.dead && this.time - (this.accelDeadAt || -9) > 2) { this.accelDeadAt = this.time; this.message('🔋 Battery dead: the Accelerator is out for the rest of this round.', 2600, 'bad'); if (this.audio) this.audio.dryFire(); }
+      return;
+    }
     if (!this.accels) return;
     if (type === 'accelLock') { const S = this.accels.get(p.id); if (S) S.lock = p.vi == null ? null : p.vi; return; }
     const mine = p.id === this.ctx.me;

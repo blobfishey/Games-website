@@ -12,5 +12,5 @@ module.exports = {
   9: { kind: 'upgrade', value: 1400 },
   10: { kind: 'money', amount: 1500 },
   11: { kind: 'money', amount: 2000 },
-  12: { kind: 'reserved' },
+  12: { kind: 'ability', item: 'snowball', n: 15, or: 2500 },
 };

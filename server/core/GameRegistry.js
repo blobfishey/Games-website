@@ -74,7 +74,7 @@ class GameRegistry {
     }));
   }
 
-  list({ staff = false } = {}) {
+  list({ staff = false, developer = false } = {}) {
     return [...this.games.values()].map((G) => {
       const { id, name, tagline, description, icon, accent, minPlayers, maxPlayers,
         supportsBots, settings, stats, howToPlay, tags, joinInProgress, leaderboard, decorations } = G.meta;
@@ -82,7 +82,11 @@ class GameRegistry {
         id, name, tagline, description, icon, accent, minPlayers, maxPlayers,
         joinInProgress: Boolean(joinInProgress), leaderboard: leaderboard !== false, decorations: decorations || [],
         helpers: Boolean(G.meta.helpers),
-        supportsBots: Boolean(supportsBots), settings: (settings || []).filter((f) => !f.hidden), stats, tags: tags || [],
+        supportsBots: Boolean(supportsBots),
+        settings: (settings || []).filter((f) => !f.hidden).map((f) => (
+          f.options ? { ...f, options: f.options.filter((o) => developer || !o.devOnly) } : f
+        )),
+        stats, tags: tags || [],
         howToPlay: (howToPlay || []).filter((l) => staff || !(l && l.staff)).map((l) => (typeof l === 'string' ? l : l.text)),
         client: `/games/${id}/client.js`,
         style: fs.existsSync(path.join(__dirname, '..', '..', 'public', 'games', id, 'style.css'))

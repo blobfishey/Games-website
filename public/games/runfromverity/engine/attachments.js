@@ -56,12 +56,12 @@ export const PARTS = {
     twin: { name: 'Fast-mag (taped twin)', icon: '⚡', price: 700, reload: 0.8, ads: 0.95, speed: 0.99, desc: 'Two magazines taped together: flip it over and it\'s in. Heavier.' },
     light: { name: 'Light polymer', icon: '🪶', price: 300, rounds: 'light', reload: 0.94, ads: 1.06, speed: 1.015, desc: 'A light polymer magazine: fewer rounds, but quicker in every way.' },
     saddle: { name: 'Side saddle', icon: '🧷', price: 600, reload: 0.85, ads: 0.96, speed: 0.99, desc: 'Spare shells on the side, right where your hand goes: each one goes in faster.' },
-    core: { name: 'Standard core', icon: '🔋', price: 0, lv: 0, desc: 'The void-gem core it came with (Level 0): four seconds of winding up, a 6.5 second beam (10 ticks a second, 110% of his health in all), 30 m, then six seconds to cool.' },
-    lv1: { name: 'Core Lv 1: Extra Juice', icon: '🔋', price: 2000, lv: 1, desc: 'More juice through the core: a whole beam on his body hits 25% harder (138% of his health, not 110%: 4.7 seconds of it puts him down).' },
-    lv2: { name: 'Core Lv 2: Second Energy Canister', icon: '🔋', price: 6000, lv: 2, needs: 'lv1', desc: 'A second canister feeds it: it winds up in 3.2 seconds (not 4), reaches 33 m, and hits twice as hard as the standard core (230% in all, 2.8 seconds puts him down).' },
-    lv3: { name: 'Core Lv 3: Powerhouse Armor', icon: '🔋', price: 9500, lv: 3, needs: 'lv2', desc: 'A heavier, armoured housing round the core: it hits 3.4 times as hard as the standard core (370%, 1.8 seconds on his body puts him down) and cools in 2.4 seconds (not 6).' },
-    super: { name: 'Core Lv 4: Supercharger', icon: '⚡', price: 24500, lv: 4, needs: 'lv3', desc: 'Twin canisters on a heavier regulator: it winds up in 2 seconds, ticks faster, reaches 36 m, and hits six times as hard as the standard core (670%: a second on his body puts him down).' },
-    lv5: { name: 'Core Lv 5: Vessel of Infinite Destruction', icon: '💜', price: 43500, lv: 5, needs: 'super', desc: 'The top level, with purple trim: it winds up in 1.5 seconds, ticks 20 times a second, reaches 38 m, holds on to him more easily, and hits ten times as hard as the standard core (1,130%: half a second on his body puts him down).' },
+    core: { name: 'Standard core', icon: '🔋', price: 0, lv: 0, desc: 'The void-gem core it came with (Level 0): four seconds of winding up, a 6.5 second beam (10 ticks a second, 110% of his health in all), 30 m, then six seconds to cool. Battery: about 21 seconds of winding up and beam a round (two whole bursts).' },
+    lv1: { name: 'Core Lv 1: Extra Juice', icon: '🔋', price: 2000, lv: 1, desc: 'More juice through the core: a whole beam on his body hits 25% harder (138% of his health, not 110%: 4.7 seconds of it puts him down). The battery lasts 15% longer (24 s).' },
+    lv2: { name: 'Core Lv 2: Second Energy Canister', icon: '🔋', price: 6000, lv: 2, needs: 'lv1', desc: 'A second canister feeds it: it winds up in 3.2 seconds (not 4), reaches 33 m, and hits twice as hard as the standard core (230% in all, 2.8 seconds puts him down). The battery lasts longer again (29 s).' },
+    lv3: { name: 'Core Lv 3: Powerhouse Armor', icon: '🔋', price: 9500, lv: 3, needs: 'lv2', desc: 'A heavier, armoured housing round the core: it hits 3.4 times as hard as the standard core (370%, 1.8 seconds on his body puts him down) and cools in 2.4 seconds (not 6). Battery: 35 s.' },
+    super: { name: 'Core Lv 4: Supercharger', icon: '⚡', price: 24500, lv: 4, needs: 'lv3', desc: 'Twin canisters on a heavier regulator: it winds up in 2 seconds, ticks faster, reaches 36 m, and hits six times as hard as the standard core (670%: a second on his body puts him down). Battery: 44 s.' },
+    lv5: { name: 'Core Lv 5: Vessel of Infinite Destruction', icon: '💜', price: 43500, lv: 5, needs: 'super', desc: 'The top level, with purple trim: it winds up in 1.5 seconds, ticks 20 times a second, reaches 38 m, holds on to him more easily, and hits ten times as hard as the standard core (1,130%: half a second on his body puts him down). The battery lasts three times as long as the standard core\'s (63 s).' },
     moon: { name: 'Moon clips', icon: '🌙', price: 500, reload: 0.8, speed: 0.99, desc: 'All six on one ring: in at once.' },
     tank: { name: 'Standard tank', icon: '🛢️', price: 0, desc: 'The tank it came with: nearly ten seconds of fire.' },
     bigtank: { name: 'Big tank', icon: '🛢️', price: 1100, rounds: 'bigtank', reload: 1.18, speed: 0.97, desc: 'Three more seconds of fire in a fatter tank: heavier to carry, and slower to swap.' },
@@ -274,12 +274,13 @@ export function withKit(g, kit) {
  */
 export const ACCEL_LEVELS = [
   {},
-  { total: 1.38 },
-  { total: 2.3, reach: 33, windMs: 3200 },
-  { total: 3.7, reach: 33, windMs: 3200, coolMs: 2400 },
-  { total: 6.7, reach: 36, windMs: 2000, coolMs: 2400, tickMs: 70 },
-  { total: 11.3, reach: 38, windMs: 1500, coolMs: 2400, tickMs: 50, assist: 0.13, hold: 0.3 },
+  { total: 1.38, drain: 0.0418 },
+  { total: 2.3, reach: 33, windMs: 3200, drain: 0.035 },
+  { total: 3.7, reach: 33, windMs: 3200, coolMs: 2400, drain: 0.0288 },
+  { total: 6.7, reach: 36, windMs: 2000, coolMs: 2400, tickMs: 70, drain: 0.0226 },
+  { total: 11.3, reach: 38, windMs: 1500, coolMs: 2400, tickMs: 50, assist: 0.13, hold: 0.3, drain: 0.016 },
 ];
+// (drain: the battery, 2026-12-25: Level 0 0.048 of a charge a second (guns.js), × 0.87 / 0.73 / 0.6 / 0.47 / 0.33 up the levels)
 /** The core level (0…5) in a kit. */
 export const accelLevel = (kit) => { const p = kit && PARTS.mag[kit.mag]; return p && typeof p.lv === 'number' ? p.lv : 0; };
 /** The core parts that owning this one also makes yours (the levels under it). */
@@ -346,6 +347,7 @@ export const ACCEL_ROWS = [
   ['total', 'A whole beam', (g) => g.accel.total * 100, 'up', (v) => `${Math.round(v)}% of his health`],
   ['tick', 'Ticks', (g) => 1000 / g.accel.tickMs, 'up', (v) => `${Math.round(v)}/s`],
   ['cool', 'Cools for', (g) => g.accel.coolMs / 1000, 'down', (v) => `${v.toFixed(1)} s`],
+  ['batt', 'Battery', (g) => 1 / Math.max(1e-6, g.accel.drain || 0), 'up', (v) => `${Math.round(v)} s of use`],
   ['reach', 'Reach', (g) => g.accel.reach, 'up', (v) => `${Math.round(v)} m`],
   ['speed', 'Move speed', (g) => (g.speed || 1) * 100, 'up', (v) => `${Math.round(v)}%`],
   ['loud', 'Loudness', (g) => g.loud || 0, 'down', (v) => `${Math.round(v)} m`],

@@ -53,6 +53,10 @@ class Advent {
       const w = this.SK.WEARS[rec.item]; const mine = this.skinOf(id, rec.item);
       Object.assign(out, { item: rec.item, name: w ? w.name : rec.item, icon: w ? w.icon : '🎁', role: w ? w.role : '', desc: w ? w.desc : '', on: Boolean(mine && mine.on) });
     }
+    if (rec.kind === 'ability') {
+      const n = this.TR.SEASON_NODE[rec.item];
+      Object.assign(out, { item: rec.item, name: n ? n.name : rec.item, icon: n ? n.icon : '🎁', desc: n ? n.desc : '', total: rec.n || 0, on: this.wallet.equipped(id, GID, 'ability') === rec.item });
+    }
     return out;
   }
 
@@ -177,7 +181,13 @@ Advent.GIVE = {
     (((e.skins ||= {})[GID] ||= {}))[g.item] = { id: g.item, on: true, at: Date.now() };
     return { kind: 'wear', item: g.item };
   },
+  ability(id, e, g) {
+    if (((e.owned && e.owned[GID]) || []).includes(g.item)) { pay(e, g.or || 0); return { kind: 'money', amount: g.or || 0, instead: 'ability' }; }
+    this.wallet.grant(id, GID, g.item);
+    return { kind: 'ability', item: g.item, n: g.n };
+  },
 };
+
 
 function mergeAdvent(base, L, R, out) {
   const B = base || {};

@@ -57,7 +57,7 @@ const COLORS = [
   '#2e86de', '#5f27cd', '#a55eea', '#ff6bcb', '#ee5a24', '#c8d6e5',
 ];
 
-function applySettingsSchema(schema, incoming, previous = {}, { unbounded = false } = {}) {
+function applySettingsSchema(schema, incoming, previous = {}, { unbounded = false, developer = false } = {}) {
   const out = {};
   for (const field of schema || []) {
     const fallback = field.key in previous ? previous[field.key] : field.default;
@@ -80,7 +80,7 @@ function applySettingsSchema(schema, incoming, previous = {}, { unbounded = fals
         out[field.key] = typeof raw === 'boolean' ? raw : Boolean(fallback);
         break;
       case 'select': {
-        const values = field.options.map((o) => o.value);
+        const values = field.options.filter((o) => developer || !o.devOnly).map((o) => o.value);
         out[field.key] = values.includes(raw) ? raw : fallback;
         break;
       }

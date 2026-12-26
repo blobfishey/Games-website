@@ -7,6 +7,7 @@ import { buildExtras } from './extras.js';
 import { buildCuckoo } from './cuckoo.js';
 import { buildDog } from '../dog.js';
 import { buildGift } from '../gift.js';
+import { buildSlots } from './slots.js';
 
 export function mountLobby(host, opts) {
   const stage = createStage(host, { ...opts, space: 'lobby' });
@@ -17,6 +18,7 @@ export function mountLobby(host, opts) {
     buildShell(ctx);
     buildDecor(ctx);
     buildStations(ctx);
+    buildSlots(ctx);
     buildDoors(ctx);
     buildExtras(ctx);
     buildCuckoo(ctx);

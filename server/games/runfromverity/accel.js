@@ -57,12 +57,13 @@ const AccelMixin = {
     const g = this.gunFor(h);
     if (g.mode !== 'accel' || !this.accelCan(h, now)) return;
     if (now < (h.jamUntil || 0)) { if (!h.bot) this.emit('jammed', { until: h.jamUntil }, h.id); return; }
+    if ((h.batt ?? 1) <= 0) { if (!h.bot) this.emit('accelBatt', { b: 0, dead: 1 }, h.id); return; } // (flat: it won't wind up)
     if (A) {
       A.on = true;
       if (A.st === 'wind') A.offAt = 0;
       return;
     }
-    h.acc = { st: 'wind', on: true, since: now, last: now, prog: 0, offAt: 0, at: now, d: lookDir(h.r[0], h.r[1]), lock: null, lockP: null, lostAt: 0, hit: {}, downed: new Set(), ticks: 0, alertAt: 0, sync: now, until: 0 };
+    h.acc = { st: 'wind', on: true, since: now, last: now, prog: 0, offAt: 0, at: now, d: lookDir(h.r[0], h.r[1]), lock: null, lockP: null, lostAt: 0, hit: {}, downed: new Set(), ticks: 0, alertAt: 0, sync: now, until: 0, battAt: now };
     this.emit('accel', { id: h.id, st: 'wind', ms: g.accel.windMs, prog: 0, ...(this.skinned(h, 'accel') ? { sk: 1 } : {}) });
     this.dirty = true;
   },
@@ -74,6 +75,7 @@ const AccelMixin = {
     A.st = 'cool'; A.on = false; A.until = now + g.accel.coolMs; A.since = now;
     if (A.lock != null) { A.lock = null; this.emit('accelLock', { id: h.id, vi: null }); }
     this.emit('accel', { id: h.id, st: 'cool', ms: g.accel.coolMs, why });
+    if (!h.bot) this.emit('accelBatt', { b: Math.round((h.batt ?? 1) * 1000) / 1000, ...(h.batt <= 0 ? { dead: 1 } : {}) }, h.id);
     this.dirty = true;
   },
 
@@ -106,6 +108,15 @@ const AccelMixin = {
         if (now >= A.until) this.accelClear(h, 'ready');
         continue;
       }
+      // the battery: drains while it winds up (trigger held) and while the beam's on; flat, and it cuts out
+      if ((A.st === 'wind' && A.on) || A.st === 'burst') h.batt = Math.max(0, (h.batt ?? 1) - (g.accel.drain || 0) * Math.max(0, now - (A.battAt || now)) / 1000);
+      A.battAt = now;
+      if (h.batt <= 0) {
+        if (A.st === 'burst') this.accelEndBurst(h, now, 'battery'); else this.accelClear(h, 'battery');
+        if (!h.bot) this.emit('accelBatt', { b: 0, dead: 1 }, h.id);
+        continue;
+      }
+      if (!h.bot && now - (A.battSync || 0) >= 500) { A.battSync = now; this.emit('accelBatt', { b: Math.round(h.batt * 1000) / 1000 }, h.id); }
       if (!can) {
         if (A.st === 'burst') this.accelEndBurst(h, now, 'stopped'); else this.accelClear(h, 'stopped');
         continue;

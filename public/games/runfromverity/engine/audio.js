@@ -511,9 +511,46 @@ export class RoomsAudio extends OfficeAudio {
    * thup, the magnum's boom, the shotgun's blast (and its pump), the rifle's snap, the minigun's buzz, the sniper's
    * crack, snap and rolling echo (and its bolt).
    */
+  /** A grenade's pin out and the throw (a ping, a whoosh). */
+  nadeThrow(pos = null, muffle = 0) {
+    const o = pos ? { pos, ref: 4, muffle } : {};
+    this.tone({ freq: 2600, toFreq: 2200, gain: 0.12, dur: 0.12, attack: 0.002, ...o });
+    this.noise({ buf: 'pink', type: 'bandpass', freq: 700, Q: 0.8, gain: 0.3, dur: 0.25, attack: 0.04, delay: 0.12, ...o });
+  }
+
+  /** A smoke grenade going off: a long hiss. */
+  smokeHiss(pos = null, muffle = 0) {
+    const o = pos ? { pos, ref: 6, muffle } : {};
+    this.noise({ buf: 'white', type: 'highpass', freq: 2500, gain: 0.45, dur: 2.6, attack: 0.05, ...o });
+    this.noise({ buf: 'pink', type: 'lowpass', freq: 600, gain: 0.3, dur: 1.2, attack: 0.02, ...o });
+  }
+
   gunshot(pos = null, muffle = 0, gun = 'carbine') {
     const o = pos ? { pos, ref: 5, muffle } : {};
     switch (gun) {
+      // ---- the secondaries (engine/guns.js sec): an unsuppressed 9 mm crack, a buzzing machine pistol, a short fat
+      // revolver boom, a sawn-off's double-wide blast with no rack after it
+      case 'sidearm':
+        this.noise({ buf: 'white', type: 'highpass', freq: 1800, gain: 0.85, dur: 0.05, attack: 0.001, ...o });
+        this.noise({ buf: 'brown', type: 'lowpass', freq: 500, gain: 0.9, dur: 0.18, attack: 0.001, ...o });
+        this.noise({ type: 'bandpass', freq: 3200, Q: 4, gain: 0.2, dur: 0.03, delay: 0.04, ...o }); // the slide
+        return;
+      case 'mpistol':
+        this.noise({ buf: 'white', type: 'bandpass', freq: 1600, Q: 1, gain: 0.7, dur: 0.04, attack: 0.001, ...o });
+        this.noise({ buf: 'brown', type: 'lowpass', freq: 380, gain: 0.6, dur: 0.1, attack: 0.001, ...o });
+        return;
+      case 'handcannon':
+        this.noise({ buf: 'white', type: 'highpass', freq: 1200, gain: 1.3, dur: 0.06, attack: 0.001, ...o });
+        this.noise({ buf: 'brown', type: 'lowpass', freq: 260, gain: 1.8, dur: 0.38, attack: 0.001, ...o });
+        this.tone({ freq: 80, toFreq: 30, gain: 0.9, dur: 0.3, attack: 0.001, ...o });
+        for (const [d, k] of [[0.08, 0.35], [0.18, 0.2], [0.32, 0.1]]) this.noise({ buf: 'pink', type: 'bandpass', freq: 750, Q: 0.6, gain: 0.55 * k, dur: 0.2, delay: d, ...o });
+        return;
+      case 'stubby':
+        this.noise({ buf: 'white', type: 'highpass', freq: 700, gain: 1.6, dur: 0.12, attack: 0.001, ...o });
+        this.noise({ buf: 'brown', type: 'lowpass', freq: 220, gain: 2.6, dur: 0.55, attack: 0.001, ...o });
+        this.tone({ freq: 65, toFreq: 24, gain: 1.3, dur: 0.4, attack: 0.001, ...o });
+        for (const [d, k] of [[0.1, 0.4], [0.24, 0.2]]) this.noise({ buf: 'pink', type: 'bandpass', freq: 650, Q: 0.6, gain: 0.7 * k, dur: 0.25, delay: d, ...o });
+        return;
       case 'pistol':
         this.noise({ buf: 'pink', type: 'lowpass', freq: 900, gain: 0.55, dur: 0.07, attack: 0.001, ...o });
         this.noise({ buf: 'white', type: 'bandpass', freq: 2400, Q: 1.5, gain: 0.25, dur: 0.04, attack: 0.001, ...o });
@@ -1493,6 +1530,19 @@ export class RoomsAudio extends OfficeAudio {
     this.tone({ type: 'triangle', freq: 2900, gain: 0.06, dur: 0.18, ...o });
     this.tone({ type: 'triangle', freq: 3700, gain: 0.04, dur: 0.12, delay: 0.14, ...o });
     this.noise({ type: 'bandpass', freq: 1800, Q: 2, gain: 0.1, dur: 0.4, delay: 0.2, ...o });
+  }
+
+  /** A snowball thrown: a quick soft swish. */
+  snowThrow(pos = null, muffle = 0) {
+    this.noise({ buf: 'pink', type: 'bandpass', freq: 900, Q: 1.2, gain: 0.25, dur: 0.16, attack: 0.03, pos, ref: 3, muffle });
+  }
+
+  /** A snowball bursts: a wet, crunchy splat (big = in his face: louder, closer). */
+  snowSplat(pos = null, muffle = 0, big = false) {
+    const o = { pos, ref: big ? 6 : 4, muffle };
+    this.noise({ buf: 'brown', type: 'lowpass', freq: 700, gain: big ? 1.1 : 0.6, dur: 0.12, attack: 0.001, ...o });
+    this.noise({ buf: 'white', type: 'bandpass', freq: 2400, Q: 0.7, gain: big ? 0.5 : 0.3, dur: 0.22, attack: 0.002, delay: 0.01, ...o });
+    this.noise({ buf: 'pink', type: 'highpass', freq: 3500, gain: 0.15, dur: 0.35, delay: 0.05, ...o });
   }
 
   /** It goes off: a sharp, flat bang (no rumble). Fun mode: a big soft pop and a sparkle instead. */

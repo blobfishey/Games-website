@@ -5,6 +5,13 @@ const round2 = (n) => Math.round(n * 100) / 100;
 const pick = (a) => a[Math.floor(Math.random() * a.length)];
 const lookDir = (yaw, pitch = 0) => [-Math.sin(yaw) * Math.cos(pitch), Math.sin(pitch), -Math.cos(yaw) * Math.cos(pitch)];
 const finite = (...v) => v.every((n) => typeof n === 'number' && Number.isFinite(n));
+/** How far point p is from the segment a–b (3D). */
+const segDist3 = (p, a, b) => {
+  const ab = [b[0] - a[0], b[1] - a[1], b[2] - a[2]]; const ap = [p[0] - a[0], p[1] - a[1], p[2] - a[2]];
+  const L = ab[0] * ab[0] + ab[1] * ab[1] + ab[2] * ab[2];
+  const t = L > 0 ? clamp((ap[0] * ab[0] + ap[1] * ab[1] + ap[2] * ab[2]) / L, 0, 1) : 0;
+  return Math.hypot(ap[0] - ab[0] * t, ap[1] - ab[1] * t, ap[2] - ab[2] * t);
+};
 
 const GearMixin = {
   gearInit() {
@@ -13,6 +20,7 @@ const GearMixin = {
     this.found = null; // the laptop showed them where things are: { kind: 'parts' | 'switches', until }
     this.hackedBy = null; // who's hacked this floor (GEAR.hacker.team: one hack a floor between them)
     this.noisy = new Map(); // noisemakers thrown or playing: id → { id, by, x, z, land, start, end, next }
+    this.snows = new Map(); // snowballs in the air: id → { id, by, pts (every step), t0, k }
   },
 
   /** What someone brings: what they picked in the armory (if it's theirs); a bot, one at random (or the test's). */
@@ -28,6 +36,8 @@ const GearMixin = {
     const wallet = this.room.manager && this.room.manager.wallet;
     if (!wallet) return GR.DEFAULT_GEAR;
     const want = wallet.equipped(id, 'runfromverity', 'ability');
+    if (want && GR.EARNED_GEAR.includes(want) && GR.GEAR[want].season && this.season !== GR.GEAR[want].season) return GR.DEFAULT_GEAR; // (the advent's snowballs: winter only, like the hat)
+    if (want && GR.EARNED_GEAR.includes(want)) return wallet.held(id, 'runfromverity', want, p.staff) ? want : GR.DEFAULT_GEAR; // (door 12 unlocks it: a day pass alone doesn't; staff and Dev mode do)
     return want && GR.GEAR[want] && wallet.owns(id, 'runfromverity', want, p.staff) ? want : GR.DEFAULT_GEAR;
   },
 
@@ -43,7 +53,7 @@ const GearMixin = {
 
   /** A fresh state for it (h: whose, for their upgrades): everything charged, nothing on. */
   freshGear(id, h = null) {
-    const n = (h ? this.gearDef(h, id) : this.GR.gearOf(id)).n || null;
+    const n = id === 'snowball' ? this.snowsLeft(h) : (h ? this.gearDef(h, id) : this.GR.gearOf(id)).n || null;
     return { n, cd: 0, on: id === 'tracker', at: 0, until: 0, box: null, hack: null, rush: 0, crash: 0 }; // (the tracker starts switched on)
   },
 
@@ -51,6 +61,8 @@ const GearMixin = {
     const was = h.gs ? h.gear : null;
     if (h.gs) { this.endGear(h, 'swap'); }
     h.gear = this.GR.GEAR[id] ? id : this.GR.DEFAULT_GEAR;
+    h.snowCannon = h.gear === 'snowball' && !h.bot && this.ownsCannon(h.id); // (the Snow Cannon: owned, this round)
+    h.snowOut = false;
     h.gs = this.freshGear(h.gear, h);
     // (the Barricade Kit takes up room: a block fewer; swapping off it gives it back)
     const BK = this.gearDef(h, 'barricade'); const EX = this.gearDef(h, 'excess'); // (their upgrades on: engine/tree.js)
@@ -89,7 +101,7 @@ const GearMixin = {
   /** Theirs, for their own browser ('mine'). */
   gearMine(h) {
     const S = h.gs || {};
-    return { id: h.gear || 'none', n: S.n, cd: S.cd || 0, on: Boolean(S.on), until: S.until || 0, box: S.box || null, hack: S.hack ? S.hack.at : 0, ...(S.rush ? { rush: S.rush, crash: S.crash } : {}) };
+    return { id: h.gear || 'none', ...(h.snowCannon ? { can: 1 } : {}), ...(h.snowOut ? { out: 1 } : {}), n: S.n, cd: S.cd || 0, on: Boolean(S.on), until: S.until || 0, box: S.box || null, hack: S.hack ? S.hack.at : 0, ...(S.rush ? { rush: S.rush, crash: S.crash } : {}) };
   },
 
   /** What everyone sees of it on them (hiderSnap 'gf'): 1 goggles on, 2 shield up, 8 invisible, 16 in a parcel, 32 the laptop open, 64 on adrenaline (rushing). */
@@ -166,6 +178,7 @@ const GearMixin = {
       case 'hacker': return this.startHack(h, now);
       case 'decoy': return this.throwDecoy(h, p.d, now);
       case 'stim': return this.takeStim(h, now);
+      case 'snowball': return p.k === 'throw' ? this.throwSnow(h, p.d, now) : this.snowOutNow(h, true, now);
       default: return nope(`${GR.gearOf(h.gear).name} works by itself.`);
     }
   },
@@ -364,6 +377,159 @@ const GearMixin = {
     // (it's a bang: he hears where it went off, not who threw it)
     if (this.phase === 'hunt') this.alert('flashbang', f.x, f.z, 1.5, 'A flashbang went off');
     for (const hb of this.hiderBots.values()) if (hb.h && Math.hypot(hb.h.p[0] - f.x, hb.h.p[2] - f.z) < 20) hb.heard('shot', [f.x, 0, f.z], f.by);
+    this.dirty = true;
+  },
+
+  // --------------------------------------------------------------- snowballs
+  /**
+   * Their snowballs as they are for them: 15 a round, or, with the ❄️ Snow Cannon (the Winter branch's $10,000 upgrade,
+   * wallet.owns: so staff, Dev mode and a day pass too), a gun of it: 30 a round, held down to fire. Bots: plain ones.
+   */
+  snowDef(h) {
+    const A = this.gearDef(h, 'snowball');
+    return h && h.snowCannon ? { ...A, ...A.cannon, cannon: true } : { ...A, cannon: false }; // (cannon: GEAR's holds the cannon's numbers; here, whether it is one)
+  },
+
+  /** Does this player own the Snow Cannon (the server's word, every round)? */
+  ownsCannon(id) {
+    const p = this.player(id);
+    const wallet = this.room.manager && this.room.manager.wallet;
+    return Boolean(p && !p.isBot && wallet && wallet.owns(id, 'runfromverity', 'snowcannon', p.staff));
+  },
+
+  /** A full round's worth (15, or 30 with the cannon): every round starts with them, nothing carries over. */
+  snowsLeft(h) {
+    if (!h) return 0;
+    return this.snowDef(h).n;
+  },
+
+  /**
+   * The way a snowball goes from eye along dir: a fast, flat lob that stops at the first wall, block, the floor or the
+   * ceiling (it bursts; no bounce). Every step (for the hit test as it flies), the time with each: [x, y, z, t].
+   */
+  snowFlight(eye, dir, A) {
+    const map = this.map; const solid = this.solid(); const M = this.M;
+    const p = eye.slice();
+    const v = [dir[0] * A.speed, dir[1] * A.speed + 1.2, dir[2] * A.speed];
+    const pts = [[p[0], p[1], p[2], 0]];
+    const dt = 0.01;
+    const wall = (x, z) => M.blocked(map, x, z, 0.06, solid) || x < 0.1 || z < 0.1 || x > map.W - 0.1 || z > map.D - 0.1;
+    for (let k = 1; k <= 250; k++) {
+      v[1] -= 9.8 * dt;
+      const nx = p[0] + v[0] * dt; const ny = p[1] + v[1] * dt; const nz = p[2] + v[2] * dt;
+      if (wall(nx, nz) || ny < 0.05 || ny > M.CEIL - 0.05) { pts.push([p[0], clamp(ny, 0.05, M.CEIL - 0.05), p[2], k * dt]); break; }
+      p[0] = nx; p[1] = ny; p[2] = nz;
+      pts.push([p[0], p[1], p[2], k * dt]);
+    }
+    return pts;
+  },
+
+  /** Snowballs (or the cannon) in their hand, or put away (the main weapon back exactly as it was). */
+  snowOutNow(h, on, now = Date.now()) {
+    on = Boolean(on) && h.gear === 'snowball' && h.status === 'alive';
+    if (Boolean(h.snowOut) === on) return on;
+    if (on && h.onSec) this.holster(h); // (the sidearm away: it's the snow in your hand now)
+    if (on) { h.reloadUntil = 0; if (h.acc) { if (h.acc.st === 'burst') this.accelEndBurst(h, now, 'swap'); h.acc = null; } if (h.flame && h.flame.on) this.flameOff(h, now, 'swap'); }
+    h.snowOut = on;
+    h.drawUntil = now + (on ? 350 : this.G.DRAW_MS);
+    this.emit('snowOut', { id: h.id, on: on ? 1 : 0, can: h.snowCannon ? 1 : 0 });
+    if (!h.bot) this.emit('mine', this.mine(h), h.id);
+    this.dirty = true;
+    return on;
+  },
+
+  throwSnow(h, d, now) {
+    const A = this.snowDef(h); const M = this.M; const S = h.gs;
+    const nope = (text) => { if (!h.bot) this.emit('gearNope', { text }, h.id); return false; };
+    if (!h.snowOut || h.status !== 'alive') return false; // (it has to be in their hand: the ability key)
+    if (now < (h.drawUntil || 0)) return false;
+    if (!(S.n > 0)) { this.gearSync(h); return nope(`No snowballs left this round: ${A.n} more next round.`); }
+    if (now < S.cd || S.box) return false;
+    if (!Array.isArray(d) || !finite(d[0], d[1], d[2])) return false;
+    const len = Math.hypot(d[0], d[1], d[2]);
+    if (!(len > 0.5)) return false;
+    const dir = [d[0] / len, d[1] / len, d[2] / len];
+    const eye = [h.p[0] + dir[0] * 0.3, (h.f & 2 ? M.CROUCH_EYE : M.EYE) - 0.15, h.p[2] + dir[2] * 0.3];
+    const pts = this.snowFlight(eye, dir, A);
+    S.n--;
+    S.cd = now + A.cd;
+    this.endInvis(h, 'threw');
+    this.stopHold(h); this.stopRevive(h);
+    const s = { id: `s${++this.seq}`, by: h.id, pts, t0: now, k: 0 };
+    this.snows.set(s.id, s);
+    const show = pts.filter((q, i) => i % 4 === 0 || i === pts.length - 1).map((q) => [round2(q[0]), round2(q[1]), round2(q[2]), round2(q[3])]);
+    const o = [round2(eye[0] + dir[0] * 0.5), round2(eye[1] + dir[1] * 0.5), round2(eye[2] + dir[2] * 0.5)];
+    this.emit('snowball', { id: s.id, by: h.id, at: now, pts: show, ...(A.cannon ? { can: 1, o, d: dir.map(round2) } : {}) });
+    if (A.cannon) this.snowBurst(h, o, dir, A.slow, now);
+    h.stats.snowballs = (h.stats.snowballs || 0) + 1;
+    this.gearSync(h);
+    return true;
+  },
+
+  /**
+   * The cannon's burst: everyone (not the shooter) within S.r m of its muzzle o, inside the cone along dir, with no wall
+   * between, is slowed to S.k for S.ms (a new shot starts it again; it never goes deeper). Verity bots: typeSpeed (index.js).
+   */
+  snowBurst(h, o, dir, S, now) {
+    const M = this.M; const map = this.map;
+    const inBurst = (x, y, z) => {
+      const v = [x - o[0], y - o[1], z - o[2]]; const d = Math.hypot(v[0], v[1], v[2]);
+      if (d > S.r) return false;
+      if (d > 0.35 && (v[0] * dir[0] + v[1] * dir[1] + v[2] * dir[2]) / d < S.cos) return false;
+      return M.los(map, [o[0], o[2]], [x, z], this.blockRects);
+    };
+    const until = now + S.ms;
+    for (const o2 of this.aliveHiders()) {
+      if (o2 === h || !inBurst(o2.p[0], 1.0, o2.p[2])) continue;
+      o2.slowUntil = until;
+      this.emit('slowed', { id: o2.id, until, k: S.k });
+    }
+    for (const v of this.vs) {
+      if (!this.verityPresent(v) || !inBurst(v.x, 1.0, v.z)) continue;
+      v.slowUntil = until;
+      this.emit('slowed', { vi: v.i, ...(v.id ? { id: v.id } : {}), until, k: S.k });
+    }
+  },
+
+  /** Can a snowball hit this one of him (the flashbang's rule: there, and not down)? */
+  snowable(v) { return this.verityPresent(v) && v.state !== 'down'; },
+
+  /** A snowball's flight up to now: it hits the first of him in its way (head or body), or bursts where it stops. */
+  snowStep(s, now) {
+    const A = this.snowDef(this.hiders.get(s.by) || null);
+    const t = (now - s.t0) / 1000;
+    const vs = this.vs.filter((v) => this.snowable(v));
+    const parts = vs.map((v) => [v, this.parts(v)]);
+    while (s.k < s.pts.length - 1 && s.pts[s.k + 1][3] <= t) {
+      s.k++;
+      const q = s.pts[s.k];
+      for (const [v, ps] of parts) {
+        for (const [a, b, r, kind] of ps) {
+          if (segDist3(q, a, b) > r + A.r) continue;
+          this.snows.delete(s.id);
+          this.snowHit(v, s, kind === 'head', q, now, A);
+          return;
+        }
+      }
+    }
+    if (s.k >= s.pts.length - 1) {
+      this.snows.delete(s.id);
+      const q = s.pts[s.pts.length - 1];
+      this.emit('snowSplat', { id: s.id, x: round2(q[0]), y: round2(q[1]), z: round2(q[2]) });
+    }
+  },
+
+  /** It got him: snow in his face for A.ms (a second one starts the 4 s again; it never stacks). No damage. */
+  snowHit(v, s, head, q, now, A) {
+    v.snowUntil = now + A.ms;
+    if (v.bot) this.botOf(v).snowed(v.snowUntil, A.sight, now);
+    else if (v.id) this.emit('snowed', { until: v.snowUntil, ms: A.ms, head, vi: v.i }, v.id);
+    const by = this.hiders.get(s.by);
+    if (by) by.stats.snowHits = (by.stats.snowHits || 0) + 1;
+    const at = { id: s.id, x: round2(q[0]), y: round2(q[1]), z: round2(q[2]) };
+    if (!v.disguise) this.emit('snowSplat', { ...at, vi: v.i, head: head ? 1 : 0, by: s.by, until: v.snowUntil });
+    else for (const pl of this.room.players) this.emit('snowSplat', this.verityOf(pl.id) ? { ...at, vi: v.i, head: head ? 1 : 0, until: v.snowUntil } : at, pl.id); // (Falsity in disguise: to the hiders it's just a splat)
+    if (!v.disguise) this.addFeed('❄️', `${this.nameOf(s.by)} hit ${this.vName(v)} with a snowball`);
     this.dirty = true;
   },
 
@@ -698,7 +864,9 @@ const GearMixin = {
 
   // ------------------------------------------------------------------- tick
   updateGear(now) {
+    for (const h of this.hiders.values()) if (h.snowOut && (h.status !== 'alive' || h.gear !== 'snowball')) { h.snowOut = false; this.emit('snowOut', { id: h.id, on: 0 }); if (!h.bot) this.emit('mine', this.mine(h), h.id); } // (downed, eaten, gone: put away)
     if (this.flashes.size) for (const f of [...this.flashes.values()]) if (now >= f.at) { this.flashes.delete(f.id); this.flashBoom(f, now); }
+    if (this.snows.size) for (const s of [...this.snows.values()]) this.snowStep(s, now);
     if (this.lightsUp && now >= this.lightsUp.until) this.lightsUp = null;
     if (this.found && now >= this.found.until) this.found = null;
     const A = this.GR.GEAR;

@@ -146,6 +146,7 @@ export const SeekerMixin = {
       if (v.rage) speed *= 1.12;
       if (this.final) speed *= 1.1;
       if (now < this.flinchUntil) speed *= 0.5;
+      speed *= this.slowMul(); // (the Snow Cannon's burst: gearfx.js)
       if (fwd < 0 && !ball) speed *= 0.7;
       if (this.eventId !== 'colossus') speed *= limbSpeed(v && v.limbs, now); // (limbs they've shot out: much slower till they grow back. Colossus: the giant isn't slowed, as on the server: limbMul)
     }

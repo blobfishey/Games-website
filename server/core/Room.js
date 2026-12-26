@@ -377,9 +377,9 @@ class Room {
     this.pushState();
   }
 
-  updateSettings(byId, incoming) {
+  updateSettings(byId, incoming, developer = false) {
     if (!this.isHost(byId) || this.status !== 'lobby' || this.countdown) return;
-    this.settingsByGame[this.gameId] = applySettingsSchema(this.meta.settings, incoming, this.settings);
+    this.settingsByGame[this.gameId] = applySettingsSchema(this.meta.settings, incoming, this.settings, { developer });
     this.pushState();
   }
 

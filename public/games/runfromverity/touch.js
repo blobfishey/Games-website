@@ -14,6 +14,8 @@
 // Settings): look speed, invert, button size, left-handed (the sides swap). Kept clear of the iPad's rounded corners
 // and home bar (env(safe-area-inset-*)).
 
+import { GUNS, NADES } from './engine/guns.js';
+
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 /** Button sizes (px across) by the Button size setting. */
 export const TOUCH_SIZES = { s: 52, m: 60, l: 72 };
@@ -21,7 +23,7 @@ export const TOUCH_SIZES = { s: 52, m: 60, l: 72 };
 export const TOUCH_ICONS = {
   hider: {
     forward: 'the stick', back: 'the stick', left: 'the stick', right: 'the stick', run: '🏃', aim: '🎯', crouch: '🧎', crouchHold: '🧎',
-    use: '✋', reload: '🔄', melee: '👊', laser: '🔴', flash: '🔦', block: '📦', drink: '🥛', tnt: '🧨', drop: '📤', grab: '🤲',
+    use: '✋', reload: '🔄', swap: '🔁', main: '🔫', melee: '👊', laser: '🔴', flash: '🔦', block: '📦', drink: '🥛', tnt: '🧨', drop: '📤', grab: '🤲',
     toss: '🤾', ping: '📍', getup: '✋', gear: '⭐', nvg: '⭐', list: '📋', vote: '🗳️', tcCut: '✂️', tcMark: '🎯', tcJam: '🔧',
   },
   verity: {
@@ -166,6 +168,8 @@ export const TouchMixin = {
     mk('gear', '⭐', 'arc', key('hider', 'gear'), () => { const G = this.myGear(); return hider() && G.id !== 'none' && G.id !== 'excess' && G.id !== 'silencer' && G.id !== 'barricade'; }, { icon: () => this.gearDef().icon });
     mk('grab', '🤲', 'arc', key('hider', 'grab'), () => hider() && Boolean(me().obj || this.objTarget));
     mk('tnt', '🧨', 'arc', key('hider', 'tnt'), () => hider() && (me().tnt || 0) > 0 && !me().obj);
+    mk('main', '🔫', 'arc', key('hider', 'main'), () => hider() && Boolean((me().gear && me().gear.out) || (me().sec && me().sec.on)));
+    mk('swap', '🔁', 'arc', key('hider', 'swap'), () => hider() && Boolean(me().sec) && !me().obj, { icon: () => { const S = me().sec; const o = S && (S.on ? S.main : S); return (S && S.nade && NADES[S.nade].icon) || (o && GUNS[o.gun] && GUNS[o.gun].icon) || '🔁'; } });
     mk('drop', '📤', 'arc', key('hider', 'drop'), () => hider() && Boolean(me().part || (this.cash && this.cash.carrier === this.ctx.me))); // (Cashout's cash box too)
     mk('melee', '👊', 'arc', key('hider', 'melee'), () => hider() && this.himNear(3.5));
     mk('flash', '🔦', 'arc', key('hider', 'flash'), () => hider());

@@ -8,7 +8,7 @@ import { openTree, closeTree } from './upgrades.js';
 import { openGunsmith, closeGunsmith } from './gunsmith.js';
 import { devSwitch } from './devswitch.js';
 import { NODES, NODE, isFree, GID } from './engine/tree.js';
-import { GUNS, gunBlocked } from './engine/guns.js';
+import { GUNS, gunBlocked, NADES } from './engine/guns.js';
 import { VTYPES, DEFAULT_TYPE } from './engine/vtypes.js';
 import { GEAR, DEFAULT_GEAR } from './engine/gear.js';
 import { registerRoomText } from './funtext.js';
@@ -114,12 +114,14 @@ export default {
       const eq = w.equip || {};
       const gun = (!gunBlocked(w, eq[GID]) && GUNS[eq[GID]]) || GUNS.carbine; // (one that's off right now: the carbine)
       const gear = GEAR[eq[`${GID}:ability`]] || GEAR[DEFAULT_GEAR];
+      const secId = eq[`${GID}:secondary`];
+      const sec = (GUNS[secId] && GUNS[secId].sec ? GUNS[secId] : NADES[secId]) || { id: 'secondaries', icon: '▫️', name: 'None' };
       const type = VTYPES[eq[`${GID}:verity`]] || VTYPES[DEFAULT_TYPE];
       const chip = (k, it, focus) => ui.h('button.rv-loadout-chip', { title: 'See it in Upgrade Development', onclick: () => openTree({ focus: NODE[focus] ? focus : 'abilities' }) },
         ui.h('span.rv-loadout-k', k), `${it.icon} ${it.name}`);
       using.replaceChildren(ui.h('span.rv-lobby-using-k', 'You bring'),
         chip('Gun', gun, gun.id), ui.h('button.rv-loadout-chip.gs', { title: 'Its parts: optics, lasers, magazines, muzzles, grips, stocks, finishes', onclick: () => openGunsmith({ gun: gun.id }) }, '🔧 Gunsmith'),
-        chip('Ability', gear, gear.id), chip('As Verity', type, type.id), ...[devSwitch()].filter(Boolean));
+        chip('Secondary', sec, sec.id), chip('Ability', gear, gear.id), chip('As Verity', type, type.id), ...[devSwitch()].filter(Boolean));
     };
     counted();
     const offCount = store.on('wallet', counted);

@@ -6,7 +6,7 @@
 // screen's guide and key lists, and every key hint, use this player's keys (keys.js; the ⌨️ Keys screen).
 
 import * as M from './engine/maze.js';
-import { HP, WOUND, GUNS, gunOf, LIMB, WEAK, weak, shotsToDown, fireToDown, gunBlocked, accelToDown } from './engine/guns.js';
+import { NADES, HP, WOUND, GUNS, gunOf, LIMB, WEAK, weak, shotsToDown, fireToDown, gunBlocked, accelToDown } from './engine/guns.js';
 import { VTYPES, typeOf } from './engine/vtypes.js';
 import { NOT_BALL, FROM_BOX } from './forms.js';
 import { LEVELS } from './engine/levels.js';
@@ -253,7 +253,7 @@ export const HudMixin = {
       role === 'hider' && h('div.rv-rules',
         h('div', `🔫 Every part of him takes it, by where it lands: his head the most (${shotsToDown('carbine').head} carbine headshots put him down), his torso half as much (${shotsToDown('carbine').body} to the torso), an arm or a leg a little, but it goes limp: he's much slower till it grows back (15 s). (More with a bigger team; your gun's card says how many for it.) Then he's gone for a while, up in the vents in the ceiling (the grates), and drops out of one somewhere else. A bullet goes through an arm, a leg or his torso and on into whatever of him is behind (a leg, then his head), a bit weaker for each (the sniper's doesn't slow down); his head stops it. Under a third of his health he's too hurt for his tricks (only his ball and his kill work) till he heals. Wounds heal if you leave him alone, and you don't have many rounds. If he pins a friend, shoot him off them: put him down before he's finished eating and they're free.`),
         h('div', '👁️ He can only take you when all of him is in plain view: never through a wall or round a corner. When he noclips through a wall, you get a moment to shoot or run.'),
-        this.myGun().mode === 'accel' && h('div', `⚡ Your Accelerator (winter only) works like the tower in Tower Defense Simulator: hold the trigger for ${+(this.myGun().accel.windMs / 1000).toFixed(1)} s to wind it up (you can't run or aim while it does, and letting go resets it), then a beam of plasma runs for ${(this.myGun().accel.burstMs / 1000).toFixed(1)} s while you keep holding, locking onto his body if he's near where you aim and in sight. It only ever hurts his body, never a limb or his head: ${accelToDown(this.myGun()).toFixed(1)} s of beam puts him down. Then it cools for ${+(this.myGun().accel.coolMs / 1000).toFixed(1)} s. The Gunsmith's Energy core has five levels, bought in order ($2,000, $6,000, $9,500, the Supercharger at $24,500, $43,500), like the tower's upgrades: a longer reach and faster ticks, a quicker wind-up (3.2 s, then 2 s, then 1.5 s), a stronger beam (130% of his health from Level 3), and at Level 5 a 4 s cooldown and purple trim.`),
+        this.myGun().mode === 'accel' && h('div', `⚡ Your Accelerator (winter only) works like the tower in Tower Defense Simulator: hold the trigger for ${+(this.myGun().accel.windMs / 1000).toFixed(1)} s to wind it up (you can't run or aim while it does, and letting go resets it), then a beam of plasma runs for ${(this.myGun().accel.burstMs / 1000).toFixed(1)} s while you keep holding, locking onto his body if he's near where you aim and in sight. It only ever hurts his body, never a limb or his head: ${accelToDown(this.myGun()).toFixed(1)} s of beam puts him down. Then it cools for ${+(this.myGun().accel.coolMs / 1000).toFixed(1)} s. The Gunsmith's Energy core has five levels, bought in order ($2,000, $6,000, $9,500, the Supercharger at $24,500, $43,500), like the tower's upgrades: a longer reach and faster ticks, a quicker wind-up (3.2 s, then 2 s, then 1.5 s), a stronger beam (130% of his health from Level 3), and at Level 5 a 4 s cooldown and purple trim. It runs on a battery (the bar under the gauge): winding up and the beam drain it fast, about two whole bursts a round at Level 0 and three times as long at Level 5; it doesn't recharge during the round, and flat, it's dead till the next one.`),
         this.myGun().mode === 'flame' && h('div', `🔥 Your flamethrower sprays while the trigger's held: ${fireToDown('flamer').head} s of fire up close with his head in it puts him down, ${fireToDown('flamer').body} s on his torso (much longer at the far end, ${this.myGun().reach} m off). He burns for ${this.myGun().flame.burnMs / 1000} s after and can't heal while he does. Walls, blocks, doors and objects stop it. The gauge is your tank (${fireToDown('flamer').tank} s); ${this.keyHint('hider', 'reload')} swaps it, slowly. No running while it's going, and he hears the roar from far off.`),
         h('div', `🧠 Put him down and the brains he's eaten fall out. Pick one up (${use}), carry it back to its owner's body and hold ${use} there: they're back. If he walks over it first, it's his again.`),
         floors && h('div', `🛗 Three floors. On floor 1 the breakers power the elevator; it goes up when every one of you still alive is inside, and it isn't safe in there (he can walk in, reach in, and he won't let its doors close on him). Anyone he's eaten when it leaves is one of him on the floors above (they come up the stairs, a little after the rest of him). On the way up it breaks down at floor 2, a dark warehouse: pry its doors open, bring back the parts it needs and fit them, then all of you in and press its button. On floor 3 you come out with your gun loaded, and there's the nuke, and nothing else: set it off and you've won. Each floor has its own clock; if floor 1's runs out, the elevator comes for you anyway (and waits a minute), and so it does on floor 2 if you've fixed it.`),
@@ -482,20 +482,36 @@ export const HudMixin = {
     return names.length > 1 ? `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}` : names[0];
   },
 
+  /** Your secondary, under the gun's count: what it is, its rounds (or, with it out, your main gun's), and the swap key. */
+  secSlot(box, me) {
+    const S = me.sec;
+    if (!S) { if (box.secEl) box.secEl.style.display = 'none'; return; }
+    if (!box.secEl) { box.secEl = this.h('div.rv-sec', { style: { fontSize: '12px', opacity: '0.85', marginTop: '3px', whiteSpace: 'nowrap' } }); box.append(box.secEl); }
+    box.secEl.style.display = '';
+    const key = this.touch ? '🔁' : this.keyHint('hider', 'swap');
+    if (S.nade) { const N = NADES[S.nade]; this.setText(box.secEl, `${N.icon} ${N.short} ×${S.n} · hold ${key} to aim, let go to throw`); return; }
+    const other = S.on ? S.main : S;
+    const it = GUNS[other && other.gun];
+    const txt = !it ? '' : S.on ? `${it.icon} ${it.short || it.name} ${Number.isFinite(other.ammo) ? `${other.ammo}/${other.reserve}` : ''} · ${key} back` : `${it.icon} ${it.short || it.name} ${other.ammo}/${other.reserve} · ${key} to draw`;
+    this.setText(box.secEl, txt);
+  },
+
   loadoutChips(role) {
     const h = this.h;
     if (!this.loadoutUi) {
       const el = h('div.rv-loadout-row.rv-start-loadout');
       const chip = (kind) => {
         const eq = (store.state.wallet && store.state.wallet.equip) || {};
-        const id = kind === 'gun' ? (this.mine && this.mine.gun) || (gunBlocked(store.state.wallet, eq.runfromverity) ? 'carbine' : eq.runfromverity)
+        const id = kind === 'gun' ? (this.mine && (this.mine.sec && this.mine.sec.on && this.mine.sec.main ? this.mine.sec.main.gun : this.mine.gun)) || (gunBlocked(store.state.wallet, eq.runfromverity) ? 'carbine' : eq.runfromverity)
+          : kind === 'sec' ? (this.mine ? this.mine.sec && (this.mine.sec.on ? this.mine.gun : this.mine.sec.gun) : eq['runfromverity:secondary'])
           : kind === 'gear' ? (this.mine && this.mine.gear && this.mine.gear.id) || eq['runfromverity:ability']
             : (this.v && this.v.type) || eq['runfromverity:verity'];
+        if (kind === 'sec') { const sid = this.mine && this.mine.sec && this.mine.sec.nade ? this.mine.sec.nade : id; const g = (GUNS[sid] && GUNS[sid].sec ? GUNS[sid] : null) || NADES[sid] || null; return h('span.rv-loadout-chip.static', h('span.rv-loadout-k', 'Secondary'), g ? `${g.icon} ${g.name}` : '▫️ None'); }
         const it = kind === 'gun' ? GUNS[id] || GUNS.carbine : kind === 'gear' ? GEAR[id] || GEAR.none : typeOf(id);
         if (kind === 'gun' && it.mode !== 'orbital') return h('button.rv-loadout-chip.gs', { type: 'button', title: 'Its parts: open the Gunsmith', onclick: (e) => { e.stopPropagation(); openGunsmith({ gun: it.id }); } }, h('span.rv-loadout-k', 'Gun'), `${it.icon} ${it.name} 🔧`); // (click it: the Gunsmith)
         return h('span.rv-loadout-chip.static', h('span.rv-loadout-k', kind === 'gun' ? 'Gun' : kind === 'gear' ? 'Ability' : 'Verity'), `${it.icon} ${it.name}`);
       };
-      const render = () => el.replaceChildren(...((this.role || role) === 'verity' ? ['type'] : ['gun', 'gear']).map(chip));
+      const render = () => el.replaceChildren(...((this.role || role) === 'verity' ? ['type'] : ['gun', 'sec', 'gear']).map(chip));
       this.loadoutUi = { el, update: render };
       this.offLoadout = store.on('wallet', render);
     }
@@ -820,6 +836,7 @@ export const HudMixin = {
     this.setText(hb.ammo.querySelector('.rv-gun-mode'), modes[g.mode] || '');
     hb.ammo.classList.toggle('fuel', g.mode === 'flame' || g.mode === 'accel');
     hb.ammo.classList.toggle('acc', g.mode === 'accel');
+    if (hb.batt && g.mode !== 'accel') hb.batt.style.display = 'none';
     if (g.mode === 'accel') {
       // no magazine: a gauge for the wind-up filling, the beam draining, the cooldown refilling
       const a = this.accelHud();
@@ -829,10 +846,20 @@ export const HudMixin = {
       if (fill.style.width !== w) fill.style.width = w;
       fill.classList.toggle('low', a.st === 'burst' && a.left < 1.5);
       fill.classList.toggle('cool', a.st === 'cool');
-      const t = a.st === 'wind' ? `WIND-UP ${a.left.toFixed(1)} s` : a.st === 'burst' ? `BEAM ${a.left.toFixed(1)} s` : a.st === 'cool' ? `COOLING ${a.left.toFixed(1)} s` : `READY · ${(g.accel.windMs / 1000).toFixed(1)} s wind-up`;
+      const b = this.accelBatt(); // (its battery: accelfx.js)
+      const t = b <= 0 && a.st !== 'burst' ? '🔋 BATTERY DEAD' : `${a.st === 'wind' ? `WIND-UP ${a.left.toFixed(1)} s` : a.st === 'burst' ? `BEAM ${a.left.toFixed(1)} s` : a.st === 'cool' ? `COOLING ${a.left.toFixed(1)} s` : `READY · ${(g.accel.windMs / 1000).toFixed(1)} s wind-up`} · 🔋 ${Math.round(b * 100)}%`;
       this.setText(hb.ammo.querySelector('.rv-fuel-text'), t);
-      hb.ammo.classList.remove('empty', 'uplink');
+      hb.ammo.classList.toggle('empty', b <= 0);
+      hb.ammo.classList.remove('uplink');
+      if (!hb.batt) {
+        hb.batt = this.h('div.rv-batt', { title: 'Accelerator battery', style: { height: '4px', margin: '3px 0 0', borderRadius: '2px', background: 'rgba(255,255,255,0.18)', overflow: 'hidden' } }, this.h('i', { style: { display: 'block', height: '100%', background: '#7cf29a', transition: 'width 0.3s' } }));
+        hb.ammo.append(hb.batt);
+      }
+      const bw = `${(b * 100).toFixed(1)}%`; const bi = hb.batt.firstChild;
+      if (bi.style.width !== bw) { bi.style.width = bw; bi.style.background = b < 0.2 ? '#ff5a4a' : b < 0.45 ? '#ffc94a' : '#7cf29a'; }
+      hb.batt.style.display = '';
     } else if (g.mode === 'flame') {
+      if (hb.batt) hb.batt.style.display = 'none';
       // the tank: a gauge (seconds of fire left in it), and what's spare for the next one
       const sec = (n) => (n * g.flame.tickMs / 1000).toFixed(1);
       const k = clamp((me.ammo ?? 0) / (g.mag || 1), 0, 1);
@@ -865,6 +892,7 @@ export const HudMixin = {
     this.setText(hb.inv.querySelector('.rv-inv-tnt'), me.tnt ? `🧨 ×${me.tnt} · ${this.touch ? '🧨' : 'G'} to throw` : ''); // (only once you've found some)
     this.setText(hb.inv.querySelector('.rv-inv-water'), `🥛 ×${me.water ?? 0}`);
     this.gearSlot(hb.gear); // (your ability: gearfx.js)
+    this.secSlot(hb.ammo, me); // (your secondary: next to the gun)
     hb.inv.querySelector('.rv-inv-laser').classList.toggle('on', Boolean(this.laserOn));
     const fear = clamp((me.fear ?? 0) / 100, 0, 1);
     const ff = hb.meters.querySelector('.rv-fear');
@@ -1101,7 +1129,9 @@ export const HudMixin = {
     const carrying = this.role === 'hider' && this.status === 'alive' && this.mine && this.mine.brain;
     const body = carrying && this.remotes.get(carrying);
     if (body && body.t.s === 'eaten') list.push({ x: body.cur[0], y: 0.4, z: body.cur[2], cls: 'brain body', text: `${this.nameOf(carrying)} · hold ${this.keyHint('hider', 'use')} here` });
-    if (this.role === 'verity') {
+    if (this.role === 'verity' && this.snowNow()) {
+      // (a snowball in his face: no leads, no names, no markers till it's gone: gearfx.js)
+    } else if (this.role === 'verity') {
       for (const a of this.leads) if (this.time - a.t < 5 && a.kind !== 'final') list.push({ x: a.x, y: 1.2, z: a.z, cls: 'lead', text: a.text });
       for (const [, r] of this.remotes) if (r.xrayUntil > this.time && r.t.s === 'alive') { /* drawn in 3D */ }
       if (this.tcMarker) this.tcMarker(list); // (The Turncoat: who it is, for him only: turncoatfx.js)

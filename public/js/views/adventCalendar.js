@@ -156,13 +156,21 @@ const ART = {
     <path d="M47 89H38C32 90 28 88 25 82C26 92 30 96 40 96H47ZM55 89H64C70 90 74 88 77 82C76 92 72 96 62 96H55Z" fill="#228043" stroke="#0f4522" stroke-width="1.2"/>
     ${BELL(25, 81, 3.5)}${BELL(77, 81, 3.5)}
   </svg>`,
+  snowball: `<svg viewBox="0 0 100 100" aria-hidden="true">
+    <ellipse cx="50" cy="90" rx="34" ry="6" fill="#bcd3ea" opacity="0.6"/>
+    <circle cx="34" cy="68" r="17" fill="#f4f8ff" stroke="#9fb8d4" stroke-width="1.5"/><circle cx="66" cy="68" r="17" fill="#f4f8ff" stroke="#9fb8d4" stroke-width="1.5"/>
+    <circle cx="50" cy="44" r="19" fill="#ffffff" stroke="#9fb8d4" stroke-width="1.5"/>
+    <path d="M40 36C44 32 49 31 54 33M28 62C31 58 35 57 39 58M60 62C63 58 67 57 71 58" fill="none" stroke="#dce8f5" stroke-width="3" stroke-linecap="round"/>
+    <g stroke="#7fb2e5" stroke-width="2" stroke-linecap="round"><path d="M82 14V30M74 22H90M76.5 16.5L87.5 27.5M87.5 16.5L76.5 27.5"/><path d="M16 12V24M10 18H22M12 14L20 22M20 14L12 22"/></g>
+    <text x="50" y="50" text-anchor="middle" font-size="13" font-weight="800" fill="#3d6ea8" font-family="system-ui,sans-serif">15</text>
+  </svg>`,
 };
 const WEAR_NAMES = { antlers: '🦌 Reindeer antlers', elf: '🧝 Elf outfit', crown: '👑 Cuck Crown', flagshirt: '🇮🇱 Israel flag shirt', magacap: '🧢 MAGA cap' };
 const art = (item) => h('span.adv-art', { html: ART[item] || '', 'aria-hidden': 'true' });
 const keyOf = (g) => (g && g.kind === 'skin' ? g.gun : g && g.kind === 'wear' ? g.item : null);
 
 const DOOR_WOODS = 4;
-const summary = (g) => (g.kind === 'money' ? money(g.amount) : g.kind === 'upgrade' ? `${g.name} upgrade` : g.kind === 'wear' ? g.name : `${g.name} skin for the ${g.gunName}`);
+const summary = (g) => (g.kind === 'money' ? money(g.amount) : g.kind === 'upgrade' ? `${g.name} upgrade` : g.kind === 'wear' ? g.name : g.kind === 'ability' ? `${g.name} (an ability, ${g.total || 15} a round)` : `${g.name} skin for the ${g.gunName}`);
 
 /** A tab still running the loader from before an update asks for this: it can't open the new calendar, only say so. */
 export function openCalendar() {
@@ -230,6 +238,7 @@ export function mountCalendar(frame, { state, reidentify }) {
     if (g.kind === 'money') return [h('b.adv-peek-i', '💵'), h('span', money(g.amount))];
     if (g.kind === 'upgrade') return [h('b.adv-peek-i', g.icon), h('span', g.name)];
     if (g.kind === 'wear') return [art(g.item), h('span', g.name)];
+    if (g.kind === 'ability') return [art(g.item), h('span', `${g.name} · ${g.total} a round`)];
     return [h('b.adv-peek-i', g.icon), h('span', g.name)];
   }
 
@@ -447,10 +456,14 @@ export function mountCalendar(frame, { state, reidentify }) {
       const amount = h('div.adv-money', '+$0');
       countUp(amount, g.amount, still);
       kids.push(h('div.adv-coins', { 'aria-hidden': 'true' }, '💰'), amount,
-        h('p', g.instead === 'skin' ? 'You already have that skin, so here\'s money instead.' : g.instead === 'wear' ? 'You already have that one, so here\'s money instead.' : g.instead === 'upgrade' ? 'No upgrade left to give you at this level, so here\'s money instead.' : 'Spend it in Upgrade Development, in Run from Verity.'));
+        h('p', g.instead === 'skin' ? 'You already have that skin, so here\'s money instead.' : g.instead === 'wear' ? 'You already have that one, so here\'s money instead.' : g.instead === 'upgrade' ? 'No upgrade left to give you at this level, so here\'s money instead.' : g.instead === 'ability' ? 'You already have the Snowballs, so here\'s money instead.' : 'Spend it in Upgrade Development, in Run from Verity.'));
     } else if (g.kind === 'upgrade') {
       kids.push(h('div.adv-up', h('div.adv-up-i', g.icon), h('div.adv-up-t', g.name), g.branch && h('div.adv-up-b', g.branch)),
         h('p', g.desc), h('p.adv-note', `Yours now: ${money(g.price)} of upgrade, free. It's in Upgrade Development.`));
+    } else if (g.kind === 'ability') {
+      kids.push(h('div.adv-up', h('div.adv-flat', art(g.item)), h('div.adv-up-t', g.name), h('div.adv-up-b', 'A new ability · Run from Verity')),
+        h('p', g.desc),
+        h('p.adv-note', `${g.total} every round, all winter. Pick ❄️ Snowballs as your ability in Upgrade Development (Winter branch); the 🌨️ Snow Cannon there turns them into a gun.`));
     } else if (keyOf(g)) {
       const wear = g.kind === 'wear';
       const canvas = h('canvas', { role: 'img', 'aria-label': wear ? `${g.name}, on show` : `The ${g.gunName} with its ${g.name} skin, turning round` });

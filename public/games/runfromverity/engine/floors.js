@@ -49,13 +49,38 @@ export const FLOORS = {
     goal: 'The nuke vault is on this floor. Find its switches, open its door, and press the button together: set it off and you win.',
     him: 'The nuke is up here. If they set it off, you\'re all gone. Hunt them down first.',
   },
+
+  // The Descent (Developer-only, room setting 'floors': 'descent'): the same three floor types as a normal
+  // three-floor run (same id, so every id-keyed check elsewhere — breakers, nuke switches, botsNuke — treats them
+  // the same), just dialled up: tighter squeeze each floor, and the last one is "Verity Prime" — the finale, with
+  // extra HP on top of squeeze (hpMul, read only here, in index.js depart()) so he's a real boss fight, not just a
+  // faster version of floor 3.
+  dLift: {
+    id: 'lift', n: 1, time: 0.32, hide: null, lift: 'leave', over: 'always', title: 'Floor 1', rules: { squeeze: 0.95 },
+    goal: 'Switch on the breakers to power the elevator. When every one of you still alive is inside, it takes you up. It isn\'t safe in there: he can still get you.',
+    him: 'Their way up is the elevator. Stop them getting in it: anyone you eat before it leaves is one of you on the floors above.',
+  },
+  dParts: {
+    id: 'parts', n: 2, time: 0.24, hide: 16, late: 80_000, lift: 'stuck', level: 'warehouse', button: true, over: 'fixed', title: 'Floor 2', rules: { squeeze: 1.05 },
+    goal: 'The elevator broke down. Pry its doors open, then find the parts it needs out in the warehouse: carry each one back and fit it in the panel at the back of the car. Then everyone in, and press its button.',
+    him: 'Their elevator broke down in your warehouse. They need parts for it from all over the dark: catch them carrying one, and watch the elevator.',
+  },
+  dPrime: {
+    id: 'vault', n: 3, time: 0.22, hide: 10, late: 30_000, lift: 'arrive', title: 'Verity Prime', rules: { squeeze: 1.3 }, hpMul: 1.5,
+    goal: 'This is him at his worst. The nuke vault is here: find its switches, open its door, and press the button together before he finds you first.',
+    him: 'This is your floor. Faster, tougher, and starving. Finish them before they finish you.',
+  },
 };
 
 /** The floors of a three-floor run, in order. */
 export const RUN = ['lift', 'parts', 'vault'];
 
-/** The run for the room's Floors setting: 'three' is the three floors, anything else (or none) the classic round. */
+/** The Descent: the same shape as RUN, escalated, ending in the Verity Prime finale (floors.js dPrime). */
+export const DESCENT = ['dLift', 'dParts', 'dPrime'];
+
+/** The run for the room's Floors setting: 'three' the three floors, 'descent' the Developer-only escalation, anything else (or none) the classic round. */
 export function planFor(setting) {
+  if (setting === 'descent') return DESCENT.slice();
   return setting === 'three' ? RUN.slice() : ['exit'];
 }
 

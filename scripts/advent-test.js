@@ -55,7 +55,7 @@ async function inProcess() {
   ok(!advent.state('u_a', 'a').open && /closed/i.test(throws(() => advent.open('u_a', 1)) || ''), 'December 13: closed');
   on('2026-12-14');
   let st = advent.state('u_a', 'a');
-  ok(st.open && st.waiting === 1 && st.doors.map((d) => d.status).join() === ['ready', ...Array(10).fill('locked'), 'reserved'].join(), 'December 14: only door 1; door 12 the mystery one');
+  ok(st.open && st.waiting === 1 && st.doors.map((d) => d.status).join() === ['ready', ...Array(11).fill('locked')].join(), 'December 14: only door 1; door 12 (the Snowball) locked till Christmas Day');
   ok(st.doors.every((d) => !d.gift), 'nothing is said about what\'s behind a closed door');
   ok(/December 15/.test(throws(() => advent.open('u_a', 2)) || ''), 'door 2 is refused today');
   ok([0, 13, 1.5, NaN, '1', null].every((x) => throws(() => advent.open('u_a', x))), 'made-up door numbers are refused');
@@ -75,8 +75,9 @@ async function inProcess() {
   // ---------------------------------------------------------- catching up, door 12, next year
   on('2026-12-25');
   st = advent.state('u_a', 'a');
-  ok(st.waiting === 10 && st.doors[11].status === 'reserved', 'December 25: the ten missed doors all wait; door 12 doesn\'t count');
-  ok(/something big/i.test(throws(() => advent.open('u_a', 12)) || ''), 'door 12 can\'t be opened, even on Christmas Day');
+  ok(st.waiting === 11 && st.doors[11].status === 'ready', 'December 25: the ten missed doors all wait, and door 12');
+  const snow = advent.open('u_a', 12).gift;
+  ok(snow.kind === 'ability' && snow.item === 'snowball' && snow.total === 15 && wallet.entry('u_a').owned[GID].includes('snowball') && !wallet.entry('u_a').snowballs, 'door 12: the Snowball ability (15 a round, no count kept in the wallet)');
   const before = bal('u_a');
   const got = [1, 3, 4, 5, 6, 7, 8, 9, 10, 11].map((n) => [n, advent.open('u_a', n).gift]);
   const paid = got.reduce((s, [, x]) => s + (x.kind === 'money' ? x.amount : 0), 0);

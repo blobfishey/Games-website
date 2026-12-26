@@ -17,7 +17,8 @@ const { WarzoneMixin } = require('./warzone'); // (Warzone: team against team, s
 const { BringInMixin } = require('./bringin');
 const { TurncoatMixin } = require('./turncoat'); // (The Turncoat Event: the turncoat's tricks, and the vote)
 const { SeasonMixin } = require('./season'); // (the site's winter: presents, the Christmas hat)
-const { SkinsMixin, toggleSkin, WEAR } = require('./skins'); // (holiday gun skins from the advent calendar: looks only)
+const { SkinsMixin, toggleSkin, WEAR } = require('./skins');
+const { SecondaryMixin } = require('./secondary'); // (a sidearm as well as your gun, and grenades) // (holiday gun skins from the advent calendar: looks only)
 const MI = require('./missions'); // (missions: goals that pay a lot: ./missions.js, engine/missions.js)
 const VS = require('./viewstaff');
 
@@ -280,6 +281,7 @@ class RunFromVerity extends BaseGame {
         options: [
           { value: 'three', label: 'Three floors: the elevator, a breakdown in a dark warehouse, and the nuke on floor 3' },
           { value: 'one', label: 'One floor: the classic round (the exit, and the nuke vault if it\'s on)' },
+          { value: 'descent', label: '🔻 The Descent: the same three floors, escalating, ending in a Verity Prime showdown', devOnly: true },
         ],
         description: 'Floor 1: the breakers power an elevator, and when every hider still alive is inside, it goes up (anyone eaten by then is one of him on the floors above). Floor 2: it breaks down at a dark warehouse. Pry its doors open, find and fit the parts it needs (one for each breaker), and press its button. Floor 3: the nuke vault, and setting it off wins.',
       },
@@ -838,6 +840,7 @@ class RunFromVerity extends BaseGame {
     this.WN = WN;
     this.seasonInit(ctx.players); // (the site's season as the round starts: it keeps it. ./season.js)
     this.gearInit(); // (the hiders' abilities: ./gear.js)
+    this.nadeInit(); // (grenades thrown, smoke hanging: ./secondary.js)
     this.diffName = DIFFICULTY[s.difficulty] ? s.difficulty : 'medium';
     this.diff = DIFFICULTY[this.diffName];
     // the round's Event (revealed in the countdown; a round started without one picks here)
@@ -918,6 +921,7 @@ class RunFromVerity extends BaseGame {
     });
     // everyone's gun (what they picked in the armory)
     for (const h of this.hiders.values()) this.arm(h, this.loadoutFor(h.id), true);
+    for (const h of this.hiders.values()) this.armSec(h, this.secFor(h.id), true); // (and their secondary: ./secondary.js)
     // and their ability (the armory's other slot; a bot, one at random)
     for (const h of this.hiders.values()) this.giveGear(h, this.gearFor(h.id), true);
     // the Veritys. A bigger team: more of each to put down (a wound more for every hider past three each, so it's about
@@ -946,6 +950,7 @@ class RunFromVerity extends BaseGame {
       brain: null, reviving: null, // whose brain they're carrying; bringing someone back ({ id, progress, sentAt })
       tnt: 0, tntAt: 0, dazedUntil: 0, // dynamite they're carrying; when they last threw one; knocked silly by a blast
       blindUntil: 0, gear: GR.DEFAULT_GEAR, gs: null, // a flashbang's white; their ability, and how it is (./gear.js)
+      batt: 1, // the Accelerator's battery (a full charge each round; ./accel.js)
       up: this.upsFor(p.id), guns: {}, // their upgrades (engine/tree.js: bots none), and their guns with them on
       eatenAt: 0, escapedAt: 0, grabbedAt: 0, missAt: 0, revivedAt: 0,
       stats: { shots: 0, hits: 0, heads: 0, dmg: 0, knockdowns: 0, limbs: 0, blocks: 0, breakers: 0, fixes: 0, saves: 0, items: 0, ghosts: 0, revives: 0 },
@@ -1127,7 +1132,7 @@ class RunFromVerity extends BaseGame {
     const dead = [...this.hiders.values()].filter((h) => h.status === 'eaten');
     const places = new Map(riders.map((h) => [h.id, { x: h.p[0], z: h.p[2], yaw: h.r[0], in: M.inCar(this.map, h.p[0], h.p[2], 0) }]));
     for (const h of this.hiders.values()) { this.stopHold(h, false); this.stopRevive(h); h.part = null; } // (what they were carrying, floor 2's: it stays)
-    this.flashes.clear(); this.lightsUp = null; this.found = null; this.hackedBy = null; // (the laptop's work, a flashbang in the air: this floor's)
+    this.flashes.clear(); this.snows.clear(); this.nades.clear(); this.smokes.clear(); this.lightsUp = null; this.found = null; this.hackedBy = null; // (the laptop's work, a flashbang in the air: this floor's)
     // up a floor (engine/floors.js RUN: floor 1, the warehouse, floor 3)
     this.floorI = Math.min(this.floorI + 1, this.plan.length - 1);
     this.floorId = this.plan[this.floorI];
@@ -1159,7 +1164,7 @@ class RunFromVerity extends BaseGame {
       h.moveAt = now;
       h.blindUntil = 0;
       this.gearFloor(h); // (a new shield, the laptop and invisibility back; flashbangs left come up too: ./gear.js)
-      if (FL.BALANCE.resupply) { const [a, r] = G.startAmmo(h.gun, this.carbineAmmo, this.gunFor(h).mag); h.ammo = Math.max(h.ammo, a); h.reserve = Math.max(h.reserve, this.spareOf(h, h.gun, r)); h.reloadUntil = 0; } // (a box of it in the car)
+      if (FL.BALANCE.resupply) { const P = this.mainOf(h); const [a, r] = G.startAmmo(P.gun, this.carbineAmmo, this.gunFor(h, P.gun).mag); P.ammo = Math.max(P.ammo, a); P.reserve = Math.max(P.reserve, this.spareOf(h, P.gun, r)); h.reloadUntil = 0; } // (a box of it in the car)
     }
     for (const h of dead) if (!h.bot && RunFromVerity.neverVerity(this.room, h.id)) { h.brain = null; h.reviving = null; this.brainGone(h.id); }
     // (and never more than two of him, or one with "Always one": anyone past that stays out, watching)
@@ -1168,7 +1173,7 @@ class RunFromVerity extends BaseGame {
     const turned = dead.filter((h) => h.bot || !RunFromVerity.neverVerity(this.room, h.id)).filter((h) => (room-- > 0 ? true : cut(h))).map((h) => this.convert(h, now, fromN));
     // every one of him: in one piece, far from the elevator, counting till they come out of it (health worked out again
     // for the ones who rode up)
-    this.maxHp = this.floorHp(riders.length);
+    this.maxHp = Math.round(this.floorHp(riders.length) * ((this.floor && this.floor.hpMul) || 1));
     const spawns = this.veritySpawns(this.vs.length);
     this.vs.forEach((v, k) => this.freshVerity(v, spawns[k] || spawns[0], now));
     this.items = this.placeItems(riders.length, this.settings.ammo);
@@ -1423,7 +1428,7 @@ class RunFromVerity extends BaseGame {
     return sq < 1 ? (1 - (1 - sq) * k) / sq : 1;
   }
   /** × his type's speed (Cruelty's upgraded: engine/tree.js). */
-  typeSpeed(v) { return (this.vtype(v).speed || 1) * TR.mulOf(v.up, `type.${v.type}.speed`); }
+  typeSpeed(v) { return (this.vtype(v).speed || 1) * TR.mulOf(v.up, `type.${v.type}.speed`) * (Date.now() < (v.slowUntil || 0) ? GR.GEAR.snowball.cannon.slow.k : 1); } // (slowUntil: the Snow Cannon's burst, ./gear.js)
 
   /** His ball's speed (m/s): × his crawl (FORM.speed), and his upgrades. */
   ballOf(v) { return this.crawlOf(v) * FORM.speed * TR.mulOf(v.up, 'v.ball'); }
@@ -1510,6 +1515,7 @@ class RunFromVerity extends BaseGame {
 
   /** Hand someone a gun, loaded with this round's ammo for it. */
   arm(h, id, quiet = false) {
+    if (h.onSec) this.holster(h, true); // (the sidearm away first: this is the main gun)
     if (G.GUNS[id] && G.GUNS[id].season && !this.accelSeasonOk(G.GUNS[id])) id = G.DEFAULT_GUN; // (a seasonal gun out of its season: the carbine)
     h.acc = null;
     const g = this.gunFor(h, id);
@@ -1540,6 +1546,14 @@ class RunFromVerity extends BaseGame {
       if (!v || v.type === gunId) return;
       if (this.phase !== 'hide') { this.emit('nope', { text: "You'll be that one next round (you can only change while you count)." }, playerId); return; }
       this.setType(v, gunId);
+      return;
+    }
+    if ((G.GUNS[gunId] && G.GUNS[gunId].sec) || G.NADES[gunId] || gunId === G.NO_SEC) {
+      // a secondary: theirs now while they're hiding at the start (./secondary.js)
+      const h = this.hiders.get(playerId);
+      if (!h || h.status !== 'alive') return;
+      if (this.phase !== 'hide' || this.floorI > 0) { this.emit('nope', { text: "You'll have it next round (you can only change your secondary while you're hiding at the start)." }, h.id); return; }
+      this.armSec(h, this.secFor(playerId));
       return;
     }
     const h = this.hiders.get(playerId);
@@ -1651,6 +1665,7 @@ class RunFromVerity extends BaseGame {
     if (this.parcels.size) this.updateParcels(now, dt);
     if (this.strikes.size) this.updateStrikes(now);
     if (this.tnts.size) for (const t of [...this.tnts.values()]) if (now >= t.at) { this.tnts.delete(t.id); this.tntBoom(t, now); }
+    if (this.nades.size || this.smokes.size) this.nadeTick(now); // (grenades: ./secondary.js)
     if (this.rockets.size) this.updateRockets(now); // (./rpg.js)
     this.updateFlames(now); // (the flamethrowers' streams, and him burning: ./flame.js)
     this.updateAccel(now); // (the Accelerators' wind-ups and beams: ./accel.js)
@@ -2187,7 +2202,7 @@ class RunFromVerity extends BaseGame {
    * Can the bots use the nuke on their own (switches, the door, the button)? On floor 3, where it's the way to win;
    * not in the one-floor round (there they only lend a hand to a person on the button).
    */
-  botsNuke() { return this.floorId === 'vault' || this.eventId === 'warzone'; } // (Warzone: it's one of the ways to win)
+  botsNuke() { return (this.floor && this.floor.id === 'vault') || this.eventId === 'warzone'; } // (Warzone: it's one of the ways to win)
 
   /**
    * Floor 3, every switch on and the vault still shut: the bot that goes and holds its door (the one on it already,
@@ -2588,7 +2603,7 @@ class RunFromVerity extends BaseGame {
     this.addFeed(how === 'crushed' ? '🍩' : '🧠', `${this.vName(v)} ${did}`);
     // what they were carrying spills out (floor 2: the part they were bringing back, too)
     if (h.part) this.dropPart(h);
-    const left = G.toCarbine(h.gun, h.ammo + h.reserve);
+    const P = this.mainOf(h); const left = G.toCarbine(P.gun, P.ammo + P.reserve); // (the main gun's: a sidearm's rounds don't spill)
     if (left > 0) this.dropItem('ammo', h.p[0], h.p[2], left);
     if (h.water > 0) this.dropItem('water', h.p[0] + 0.4, h.p[2], 1);
     if (h.cash > 0) { this.dropItem('cash', h.p[0] - 0.4, h.p[2], h.cash); h.cash = 0; }
@@ -3202,7 +3217,7 @@ class RunFromVerity extends BaseGame {
    */
   shoot(h, p, now) {
     const g = this.gunFor(h); // (their upgrades on it: how fast it fires, how loud: engine/tree.js)
-    if (h.status !== 'alive' || now < h.terrorUntil || now < h.dazedUntil || this.handsFull(h)) return; // (the riot shield up, in a parcel, at the laptop: ./gear.js)
+    if (h.status !== 'alive' || h.snowOut || now < h.terrorUntil || now < h.dazedUntil || now < (h.drawUntil || 0) || this.handsFull(h)) return; // (drawUntil: still drawing after a swap, ./secondary.js; the riot shield up, in a parcel, at the laptop: ./gear.js)
     if (g.mode === 'orbital') { this.endInvis(h, 'shot'); this.orbitalFire(h, p.d, now); return; }
     if (g.mode === 'flame') return; // (it sprays, it doesn't shoot: the 'flame' action, ./flame.js)
     if (g.mode === 'accel') return; // (a beam by the clock: the 'accel' action, ./accel.js)
@@ -3346,7 +3361,7 @@ class RunFromVerity extends BaseGame {
     const g = this.gunFor(h);
     const take = Math.min(g.shells ? 1 : g.mag - h.ammo, h.reserve);
     h.ammo += take; h.reserve -= take;
-    this.refill(h, take); // (unlimited ammo, an Event's: the reserve never goes down: ./events.js)
+    if (!g.sec) this.refill(h, take); // (a sidearm never refills: ./secondary.js; unlimited ammo, an Event's: the reserve never goes down: ./events.js)
     h.reloadUntil = g.shells && h.ammo < g.mag && h.reserve > 0 ? now + g.reloadMs : 0;
     this.emit('ammo', { ammo: h.ammo, reserve: h.reserve, reloading: h.reloadUntil, shell: Boolean(g.shells) }, h.id);
   }
@@ -4021,7 +4036,7 @@ class RunFromVerity extends BaseGame {
       case 'gun': {
         // swapping guns (one they own): only while they're hiding; it's what they bring next time either way
         const id = String(p.id || '');
-        if (!alive || !G.GUNS[id]) return;
+        if (!alive || !G.GUNS[id] || G.GUNS[id].sec) return; // (a secondary goes in its own slot: the wallet's equip, onEquip)
         if (this.eventId === 'roulette') { this.emit('nope', { text: '🎰 The wheel picks your gun this round.' }, h.id); return; }
         if (this.eventId === 'warzone') { this.emit('nope', { text: '⚔️ Everyone starts with the carbine tonight: better guns are lying around the level.' }, h.id); return; }
         const wallet = this.room.manager && this.room.manager.wallet;
@@ -4038,6 +4053,20 @@ class RunFromVerity extends BaseGame {
       }
       case 'reload':
         this.reload(h, now);
+        break;
+      case 'swap': // (the sidearm out, or the main gun back: ./secondary.js)
+        if (!alive) return;
+        if (h.snowOut) this.snowOutNow(h, false, now);
+        this.swapSec(h, now);
+        break;
+      case 'main': // (the main weapon key: the snowballs or the sidearm put away)
+        if (!alive) return;
+        if (h.snowOut) this.snowOutNow(h, false, now);
+        else if (h.onSec) this.swapSec(h, now);
+        break;
+      case 'nade': // (a grenade thrown: ./secondary.js)
+        if (!alive) return;
+        this.throwNade(h, p.d, now);
         break;
       case 'place': {
         if (!alive) return;
@@ -4179,12 +4208,13 @@ class RunFromVerity extends BaseGame {
     switch (it.kind) {
       case 'ammo': {
         // a box is worth about a wound whatever you carry (a sniper round: one)
-        let add = G.boxRounds(h.gun, it.amount);
+        const P = this.mainOf(h); // (it goes to the main gun, even with the sidearm out: ./secondary.js)
+        let add = G.boxRounds(P.gun, it.amount);
         if (this.gearIs(h, 'excess')) add = Math.ceil(add * this.gearDef(h, 'excess').mul); // (Bullet Excess: half as much again)
         if (add && TR.mulOf(h.up, 'guns.box') !== 1) add = Math.ceil(add * TR.mulOf(h.up, 'guns.box')); // (a scavenger: engine/tree.js)
         if (!add) { this.emit('nope', { text: "Your gun doesn't need ammo." }, h.id); return; }
-        if (h.reserve >= G.maxReserve(h.gun)) { this.emit('nope', { text: "You can't carry any more." }, h.id); return; }
-        h.reserve = Math.min(G.maxReserve(h.gun), h.reserve + add);
+        if (P.reserve >= G.maxReserve(P.gun)) { this.emit('nope', { text: "You can't carry any more." }, h.id); return; }
+        P.reserve = Math.min(G.maxReserve(P.gun), P.reserve + add);
         h.stats.items++;
         this.items.delete(it.id);
         this.emit('itemGone', { id: it.id, by: h.id, kind: it.kind, amount: add });
@@ -4214,6 +4244,7 @@ class RunFromVerity extends BaseGame {
       case 'gun':
         // a supply drop's gun: theirs for the round (the same gun again: its ammo)
         if (!G.GUNS[it.gun]) return;
+        this.holster(h);
         if (h.gun === it.gun) { const [a, r] = G.startAmmo(it.gun, this.carbineAmmo, this.gunFor(h).mag); h.reserve = Math.min(G.maxReserve(it.gun), h.reserve + a + r); } else this.arm(h, it.gun);
         break;
       default: return;
@@ -4510,7 +4541,7 @@ class RunFromVerity extends BaseGame {
     return {
       ...base, x: v.x, z: v.z, yaw: round2(v.yaw), pitch: round2(v.pitch), st: v.state,
       lunge: now < v.lungeUntil ? 1 : 0, rage: now < v.rageUntil ? 1 : 0, flinch: now < v.flinchUntil ? 1 : 0,
-      ...(now < (v.stunUntil || 0) ? { stun: 1 } : {}), ...(now < (v.blindUntil || 0) ? { blind: 1 } : {}),
+      ...(now < (v.stunUntil || 0) ? { stun: 1 } : {}), ...(now < (v.blindUntil || 0) ? { blind: 1 } : {}), ...(now < (v.snowUntil || 0) ? { sn: v.snowUntil } : {}), // (sn: a snowball in his face till then: ./gear.js)
       until: v.until, victim: v.victim, fp: v.f & 1, limbs: this.limbSnap(v),
       form: v.form, shift: v.shift ? { from: v.shift.from, to: v.shift.to, at: v.shift.at, until: v.shift.until } : null,
       ...(v.box ? { box: v.box } : {}),
@@ -4626,6 +4657,8 @@ class RunFromVerity extends BaseGame {
       status: h.status, gun: h.gun, ammo: h.ammo, reserve: h.reserve, blocks: h.blocks, water: h.water, fear: Math.round(h.fear),
       reloading: h.reloadUntil || 0, uplink: h.orbitalAt || 0, cash: h.cash || 0, brain: h.brain || null, tnt: h.tnt || 0, part: h.part || null, obj: h.obj || null, objK: h.obj && this.objs.has(h.obj) ? this.objs.get(h.obj).k : null,
       gear: this.gearMine(h), blind: h.blindUntil || 0, // (their ability: ./gear.js)
+      batt: Math.round((h.batt ?? 1) * 1000) / 1000, // (the Accelerator's battery: ./accel.js)
+      sec: this.secMine(h), // (their secondary: ./secondary.js)
       el: this.wearing(h.id, 'elf') ? 1 : 0,
       fs: this.wearing(h.id, 'flagshirt') ? 1 : 0,
       sk: this.skinGuns(h), // (which of their guns are in a holiday skin: ./skins.js)
@@ -4680,6 +4713,7 @@ class RunFromVerity extends BaseGame {
       broken: this.broken,
       strikes: [...this.strikes.values()].map((s) => ({ ...s, delay: G.GUNS.orbital.delayMs, radius: G.GUNS.orbital.radius })),
       tnts: [...this.tnts.values()],
+      nades: [...this.nades.values()], smokes: [...this.smokes.values()], // (grenades, for a browser joining late: spectators too)
       breakersNeed: this.breakersNeed,
       breakers: Object.fromEntries([...this.breakers.values()].map((b) => [b.id, { p: round2(b.progress / this.diff.breaker), done: b.done, task: b.task, ...(b.broken ? { broken: true } : {}), ...(b.hacked && role === 'verity' ? { hacked: true } : {}) }])),
       breakerMode: this.taskMode ? 'task' : 'hold',
@@ -5006,7 +5040,7 @@ class RunFromVerity extends BaseGame {
   }
 }
 
-Object.assign(RunFromVerity.prototype, EventsMixin, FormsMixin, PartsMixin, GearMixin, ObjectsMixin, MI.MissionsMixin, RpgMixin, FlameMixin, AccelMixin, CashoutMixin, SeasonMixin, TurncoatMixin, WarzoneMixin, BringInMixin, SkinsMixin);
+Object.assign(RunFromVerity.prototype, EventsMixin, FormsMixin, PartsMixin, GearMixin, ObjectsMixin, MI.MissionsMixin, RpgMixin, FlameMixin, AccelMixin, CashoutMixin, SeasonMixin, TurncoatMixin, WarzoneMixin, BringInMixin, SkinsMixin, SecondaryMixin);
 
 module.exports = RunFromVerity;
 module.exports.ABILITY = ABILITY;
