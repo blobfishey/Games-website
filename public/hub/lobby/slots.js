@@ -159,7 +159,7 @@ export function buildSlots(ctx) {
   // ------------------------------------------------------------ playing
   function openMachine(M) {
     const p = store.state.profile;
-    if (!p || !p.account) { toast('Sign in to an account to play the slots.', 'info'); return; }
+    if (!p || !(p.account || (store.state.auth && store.state.auth.staff))) { toast('Sign in to an account to play the slots.', 'info'); return; }
     const money = h('b', `$${((store.state.wallet && store.state.wallet.money) || 0).toLocaleString()}`);
     const result = h('p.hint', 'Pick a bet. Three of a kind pays (💎 ×50, 7️⃣ ×20, ⭐ ×10, 🔔 ×5, 🍋 ×3, 🍒 ×2); two cherries on the left give your bet back.');
     const offW = store.on('wallet', () => { money.textContent = `$${((store.state.wallet && store.state.wallet.money) || 0).toLocaleString()}`; });
@@ -169,11 +169,9 @@ export function buildSlots(ctx) {
       result.textContent = '🎰 Spinning…';
       const res = await net.request('slot:spin', { m: M.mi, bet }, 5000);
       if (!res || !res.ok) { busy = false; btns.forEach((b) => { b.disabled = false; }); result.textContent = (res && res.error) || 'That didn\'t work.'; return; }
-      setTimeout(() => {
-        busy = false; btns.forEach((b) => { b.disabled = false; });
-        const show = res.reels.map((i) => SYMBOLS[i]).join(' ');
-        result.textContent = res.win > 0 ? `${show}  ·  🎉 You won $${res.win.toLocaleString()}!` : `${show}  ·  No luck. Again?`;
-      }, SPIN[2] * 1000 + 150);
+      stage.overlay.close();
+      busy = false;
+      if (res.win > 0) setTimeout(() => { toast(`🎰 ${res.reels.map((i) => SYMBOLS[i]).join(' ')}  ·  You won $${res.win.toLocaleString()}!`, 'success'); }, SPIN[2] * 1000 + 150);
     };
     const btns = [];
     for (const b of BETS) btns.push(h('button.btn.btn-go', { type: 'button', onclick: () => go(b, btns) }, `Spin $${b}`));

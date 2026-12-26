@@ -99,7 +99,7 @@ class Casino {
 
   spin(socket, d) {
     const p = socket.data.profile;
-    if (!p || !p.account) return { ok: false, error: 'Sign in to an account to play the slots.' };
+    if (!p || !(p.account || p.staff)) return { ok: false, error: 'Sign in to an account to play the slots.' };
     const bet = Number(d.bet);
     if (!BETS.includes(bet)) return { ok: false, error: 'Bets are $10, $50 or $250.' };
     const mi = Number(d.m);
@@ -128,7 +128,7 @@ class Casino {
   collect(socket) {
     const p = socket.data.profile;
     if (!p || !this.isDev(socket)) return { ok: false, error: 'Only a Developer can open the cash box.' };
-    if (!p.account) return { ok: false, error: 'Sign in to an account first.' };
+    if (!(p.account || p.staff)) return { ok: false, error: 'Sign in to an account first.' };
     const m = this.member(socket);
     if (!this.near(m, CASHBOX)) return { ok: false, error: 'Walk up to the cash box first.' };
     const amount = this.data.house;
